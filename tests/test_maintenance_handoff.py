@@ -60,9 +60,16 @@ class MaintenanceHandoffTests(unittest.TestCase):
         }])
         self.assertEqual(report["semantic_judgment"], "not-evaluated")
         self.assertEqual(self.path.read_bytes(), physical)
-        handoff.apply(self.path, "shorten-quote", report, inspection_sha256=report["inspection_sha256"])
+        receipt = handoff.apply(self.path, "shorten-quote", report, inspection_sha256=report["inspection_sha256"])
         original, = inbox.evidence(self.path, "claim-count-one")["citations"]
         self.assertEqual(original["quote"], SOURCE["text"])
+        inbox.restore(self.path, "undo-shortening", base_position=receipt["position"],
+                      request={"baseRevision": receipt["revision"], "targetPosition": 1, "reason": "Recover original quote."})
+        physical = self.path.read_bytes()
+        detail = inbox.explain(self.path, receipt["position"])
+        self.assertEqual(detail["citation_impact"], report["inspection"]["citation_impact"])
+        self.assertEqual(detail["scope_impact"], report["inspection"]["scope_impact"])
+        self.assertEqual(self.path.read_bytes(), physical)
 
     def test_inspection_names_lost_scope_and_historical_access(self):
         physical = self.path.read_bytes()
@@ -87,7 +94,8 @@ class MaintenanceHandoffTests(unittest.TestCase):
         impact = report["inspection"]["scope_impact"]
         self.assertEqual(impact["added_active_scopes"], ["storage inventory"])
         self.assertEqual(impact["lost_active_scopes"], [{"scope": "inventory", "historical_claim_ids": ["claim-count-one"]}])
-        handoff.apply(self.path, "scope-change", report, inspection_sha256=report["inspection_sha256"])
+        receipt = handoff.apply(self.path, "scope-change", report, inspection_sha256=report["inspection_sha256"])
+        self.assertEqual(inbox.explain(self.path, receipt["position"])["scope_impact"], impact)
         self.assertEqual(inbox.discover(self.path, "lanterns", scope="inventory")["hits"], [])
         record, = inbox.discover(self.path, scope_history="inventory")["records"]
         self.assertEqual(record["historical"]["id"], "claim-count-one")

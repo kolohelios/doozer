@@ -1364,7 +1364,8 @@ redirect changes, processed or reopened source IDs, and their source anchors.
 Restore reports its target journal prefix; replay points to the original patch's
 reconciliation position. The changes come from the two journal prefixes around
 the selected transition, not from comparing against today's state. This is
-recorded rationale, not a verdict, and it does not reconstruct which unrelated
+recorded rationale, not a verdict. It also reports exact scope and quotation
+changes using the same checks as inspection. It does not reconstruct which unrelated
 sources had arrived at the time. Unlike the default watch, this opt-in view
 includes claim text and quotations.
 

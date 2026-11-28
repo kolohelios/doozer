@@ -364,7 +364,9 @@ def explain(path, position):
               "added_claims": added, "removed_claims": removed,
               "redirects_added": {key: value for key, value in after["redirects"].items() if before["redirects"].get(key) != value},
               "redirects_removed": {key: value for key, value in before["redirects"].items() if after["redirects"].get(key) != value},
-              "processed": processed, "returned_to_pending": reopened}
+              "processed": processed, "returned_to_pending": reopened,
+              "scope_impact": wb.scope_impact(before, {**after, "history": state["history"]}),
+              "citation_impact": wb.citation_impact(before, after)}
     source_ids = set(processed) | set(reopened)
     for claim in (*added.values(), *removed.values()):
         source_ids.update(citation["source"] for citation in claim["evidence"])

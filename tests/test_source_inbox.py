@@ -240,6 +240,37 @@ class SourceInboxTests(unittest.TestCase):
             inbox.receive_markdown(self.path, markdown, anchor="fixture://lantern/closing-notes", scope="inventory")
         self.assertEqual(self.path.read_bytes(), physical)
 
+    def test_compare_sources_shows_only_processed_whole_text_at_same_anchor(self):
+        before_id, after_id = "old-note", "new-note"
+        anchor = "fixture://lantern/notes"
+        first = {**SOURCE, "anchor": anchor}
+        second_text = SOURCE["text"].replace("twice", "once")
+        second = {**first, "text": second_text}
+        inbox.receive(self.path, before_id, first)
+        inbox.commit(self.path, "apply-old", **reconciliation(before_id))
+        inbox.receive(self.path, after_id, second)
+        with self.assertRaisesRegex(ValueError, "requires two processed sources"):
+            inbox.compare_sources(self.path, before_id, after_id)
+        request = reconciliation(after_id, base_position=1, revision=1)
+        claim, = request["analysis"]["assertions"]
+        claim.update(text=second_text, evidence=[{"source": after_id, "quote": second_text}])
+        inbox.commit(self.path, "apply-new", **request)
+        inbox.receive(self.path, "other-note", SOURCE)
+        inbox.commit(self.path, "apply-other", **reconciliation("other-note", base_position=2, revision=2))
+        physical = self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "same exact anchor"):
+            inbox.compare_sources(self.path, before_id, "other-note")
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "compare-sources", "--before-id", before_id,
+                                         "--after-id", after_id]), 0)
+        diff = json.loads(output.getvalue())
+        self.assertEqual(diff["anchor"], anchor)
+        self.assertEqual(diff["diff"][-2:], ["-" + SOURCE["text"], "+" + second_text])
+        self.assertIn("does not establish supersession", diff["boundary"])
+        with self.assertRaisesRegex(ValueError, "requires two processed sources"):
+            inbox.compare_sources(self.path, before_id, after_id, at_position=1)
+        self.assertEqual(self.path.read_bytes(), physical)
+
     def test_batch_receipts_survive_lost_acknowledgment_and_redelivery(self):
         records = [{"source_id": key, "source": SOURCE} for key in ("later", "earlier")]
         artifact = self.path.with_suffix(".json")
@@ -494,6 +525,9 @@ class SourceInboxTests(unittest.TestCase):
         inbox.apply_batch(self.path, "apply-one", report, inspection_sha256=report["inspection_sha256"])
         inbox.receive(self.path, "count-two", SOURCE)
         self.assertEqual(inbox.prepare_batch(self.path, ["count-two"])["cited_sources"], {"count-one": retained})
+        inbox.commit(self.path, "apply-two", **reconciliation("count-two", base_position=1, revision=1))
+        with self.assertRaisesRegex(ValueError, "requires whole retained text"):
+            inbox.compare_sources(self.path, "count-one", "count-two")
         physical = self.path.read_bytes()
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(inbox.main(["--db", str(self.path), "show-source", "--source-id", "count-one"]), 0)

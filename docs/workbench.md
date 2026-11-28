@@ -817,7 +817,14 @@ bytes identify the version: unchanged bytes reuse the receipt, while an edit
 creates a separate pending record without superseding the old one. Use
 `source-versions --anchor 'fixture://notes/closing'` to list matching IDs in
 intake order, with their processed or pending status but no source text. The
-list does not select a current version. The local file path is not stored. `--original` is a caller declaration, not provenance
+list does not select a current version. To compare two explicitly selected,
+processed versions, use `compare-sources --before-id ID --after-id ID` on the
+same inbox. It returns a line diff for whole retained texts sharing an exact
+anchor, limited to 2,048 lines per version. It refuses pending records or
+excerpt sets rather than treating incomplete text as a complete document.
+`--at-position N` restricts the comparison to a recorded reconciliation prefix.
+The caller chooses the comparison order; it does not imply supersession.
+The local file path is not stored. `--original` is a caller declaration, not provenance
 verification. For generated guidance, use JSON intake with `kind: projection`
 and recorded `derivedFrom` links instead.
 

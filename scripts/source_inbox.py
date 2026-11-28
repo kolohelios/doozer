@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import closing, contextmanager
+from difflib import unified_diff
 import hashlib
 import json
 import os
@@ -636,6 +637,28 @@ def source_versions(path, anchor, *, limit=20):
             "boundary": "Local receipt order only; shared anchors and recency do not establish supersession or authority."}
 
 
+def compare_sources(path, before_id, after_id, *, at_position=None):
+    """Diff two selected, processed whole-text records at the same anchor."""
+    for key in (before_id, after_id):
+        wb.validate("#ID", key)
+    if before_id == after_id:
+        raise ValueError("select two distinct source IDs")
+    state, positions = _reader_state(path, at_position)
+    if any(_source_status(state, key, at_position) != "processed" for key in (before_id, after_id)):
+        raise ValueError("source comparison requires two processed sources")
+    before, after = (state["received"][key] for key in (before_id, after_id))
+    if before["anchor"] != after["anchor"]:
+        raise ValueError("source comparison requires the same exact anchor")
+    if "excerpts" in before or "excerpts" in after:
+        raise ValueError("source comparison requires whole retained text; inspect excerpts separately")
+    left, right = (source["text"].splitlines(keepends=True) for source in (before, after))
+    if max(len(left), len(right)) > 2048:
+        raise ValueError("source comparison exceeds the local line limit")
+    return _reader_result({"anchor": before["anchor"], "before_id": before_id, "after_id": after_id,
+                           "diff": list(unified_diff(left, right, fromfile=before_id, tofile=after_id)),
+                           "boundary": "Caller-selected text comparison; order does not establish supersession or authority."}, positions)
+
+
 def show_source(path, source_id, *, at_position=None):
     """Display one processed record, preserving retained excerpt boundaries."""
     wb.validate("#ID", source_id)
@@ -817,12 +840,15 @@ def main(argv=None):
     versions = modes.add_parser("source-versions", help="List received source versions at an exact anchor without text")
     versions.add_argument("--anchor", required=True)
     versions.add_argument("--limit", type=int, default=20)
+    source_diff = modes.add_parser("compare-sources", help="Diff two processed whole-text versions at the same exact anchor")
+    source_diff.add_argument("--before-id", required=True)
+    source_diff.add_argument("--after-id", required=True)
     source_view = modes.add_parser("show-source", help="Show one processed source and its retained metadata")
     source_view.add_argument("--source-id", required=True)
     source_search = modes.add_parser("search-sources", help="Find processed sources by words in their retained text")
     source_search.add_argument("--query", required=True)
     source_search.add_argument("--limit", type=int, default=10)
-    for reader in (trail, search, browse_mode, usage, source_view, source_search):
+    for reader in (trail, search, browse_mode, usage, source_view, source_search, source_diff):
         reader.add_argument("--at-position", type=int, help="Read a recorded reconciliation prefix, not historical intake")
     comparison = modes.add_parser("compare", help="Compare lexical search at two recorded reconciliation positions")
     comparison.add_argument("--query", required=True)
@@ -881,6 +907,8 @@ def main(argv=None):
         print(json.dumps(search_sources(args.db, args.query, limit=args.limit, at_position=args.at_position), indent=2))
     elif args.mode == "source-versions":
         print(json.dumps(source_versions(args.db, args.anchor, limit=args.limit), indent=2))
+    elif args.mode == "compare-sources":
+        print(json.dumps(compare_sources(args.db, args.before_id, args.after_id, at_position=args.at_position), indent=2))
     elif args.mode == "show-source":
         print(json.dumps(show_source(args.db, args.source_id, at_position=args.at_position), indent=2))
     elif args.mode == "source-usage":

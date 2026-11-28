@@ -125,6 +125,22 @@ def receive(path, source_id, source):
     return receive_batch(path, [{"source_id": source_id, "source": source}])[0]
 
 
+def receive_markdown(path, markdown, *, anchor, scope):
+    """Receive exact UTF-8 Markdown bytes under an explicitly supplied anchor."""
+    with Path(markdown).open("rb") as stream:
+        raw = stream.read(MAX_SOURCE_BYTES + 1)
+    if len(raw) > MAX_SOURCE_BYTES:
+        raise ValueError("Markdown file exceeds local inbox byte bound")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("Markdown file must be UTF-8") from None
+    content_sha256 = hashlib.sha256(raw).hexdigest()
+    source_id = "markdown-" + state_digest({"anchor": anchor, "content_sha256": content_sha256})
+    receipt = receive(path, source_id, {"kind": "document", "anchor": anchor, "scope": scope, "text": text})
+    return {**receipt, "content_sha256": content_sha256}
+
+
 def _has_table(db, name):
     return db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone() is not None
 
@@ -721,6 +737,12 @@ def main(argv=None):
     accept.add_argument("--source", required=True, help="JSON source record")
     bulk = modes.add_parser("receive-batch", help="Atomically receive an ordered JSON array of source records")
     bulk.add_argument("--sources", required=True, help="JSON array of {source_id, source} records")
+    markdown = modes.add_parser("receive-markdown", help="Receive one local UTF-8 Markdown document")
+    markdown.add_argument("--file", required=True)
+    markdown.add_argument("--anchor", required=True, help="Stable caller-supplied document anchor")
+    markdown.add_argument("--scope", required=True)
+    markdown.add_argument("--original", action="store_true", required=True,
+                          help="Declare this an original document, not a generated projection")
     reconcile = modes.add_parser("commit")
     reconcile.add_argument("--operation-id", required=True)
     reconcile.add_argument("--request", required=True, help="Saved JSON envelope: base_position, patch, batch, analysis, route")
@@ -797,6 +819,8 @@ def main(argv=None):
             raise ValueError("source batch file exceeds local byte bound")
         records = json.loads(raw, object_pairs_hook=provenance.unique_object)
         print(json.dumps(receive_batch(args.db, records)))
+    elif args.mode == "receive-markdown":
+        print(json.dumps(receive_markdown(args.db, args.file, anchor=args.anchor, scope=args.scope)))
     elif args.mode in ("commit", "maintain", "restore", "replay"):
         with Path(args.request).open("rb") as stream:
             raw = stream.read(MAX_COMMIT_BYTES + 1)

@@ -504,6 +504,22 @@ def scope_impact(before, after):
             "boundary": "Exact labels only. Historical access does not restore active scope or establish applicability."}
 
 
+def citation_impact(before, after):
+    """Report exact quotations not carried to a retired claim's replacement."""
+    losses = []
+    for key in sorted(before["claims"].keys() - after["claims"].keys()):
+        replacement = resolve(after, key)
+        if replacement is None:
+            continue
+        carried = {(c["source"], c["quote"]) for c in replacement["evidence"]}
+        missing = [copy.deepcopy(c) for c in before["claims"][key]["evidence"]
+                   if (c["source"], c["quote"]) not in carried]
+        if missing:
+            losses.append({"retired_claim_id": key, "replacement_id": replacement["id"], "missing_exact_citations": missing})
+    return {"changes": losses,
+            "boundary": "Exact citations on the replacement only; history retains the original citations. Not a semantic verdict."}
+
+
 def compare_discovery(before, after, query, *, scope=None):
     """Compare lexical access without inferring a change in meaning."""
     if not discovery_terms(query):

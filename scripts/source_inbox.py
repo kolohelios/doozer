@@ -525,6 +525,7 @@ def inspect_batch(path, prepared, proposal, *, query=None, scope=None):
     report = {"version": BATCH_INSPECTION_VERSION, "request": request,
               "before": wb.project(state), "after": wb.project(updated),
               "scope_impact": wb.scope_impact(state, updated),
+              "citation_impact": wb.citation_impact(state, updated),
               "recovery": wb.rehearse_recovery(state, updated),
               "semantic_judgment": "not-evaluated", "status": "inspected-in-isolated-copy"}
     if query is not None:

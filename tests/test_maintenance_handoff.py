@@ -47,6 +47,23 @@ class MaintenanceHandoffTests(unittest.TestCase):
         self.assertEqual(saved["journal"][-1]["patch"], self.patch)
         self.assertEqual(wb.resolve(saved, "claim-count-one")["id"], "scoped-count")
 
+    def test_inspection_reports_replaced_quote_without_losing_source_path(self):
+        physical = self.path.read_bytes()
+        preserved = handoff.inspect(self.path, self.raw)
+        self.assertEqual(preserved["inspection"]["citation_impact"]["changes"], [])
+        candidate = copy.deepcopy(self.patch)
+        candidate["operations"][0]["assertion"]["evidence"][0]["quote"] = "lanterns twice"
+        report = handoff.inspect(self.path, json.dumps(candidate).encode())
+        self.assertEqual(report["inspection"]["citation_impact"]["changes"], [{
+            "retired_claim_id": "claim-count-one", "replacement_id": "scoped-count",
+            "missing_exact_citations": [{"source": "count-one", "quote": SOURCE["text"]}],
+        }])
+        self.assertEqual(report["semantic_judgment"], "not-evaluated")
+        self.assertEqual(self.path.read_bytes(), physical)
+        handoff.apply(self.path, "shorten-quote", report, inspection_sha256=report["inspection_sha256"])
+        original, = inbox.evidence(self.path, "claim-count-one")["citations"]
+        self.assertEqual(original["quote"], SOURCE["text"])
+
     def test_inspection_names_lost_scope_and_historical_access(self):
         physical = self.path.read_bytes()
         candidate = copy.deepcopy(self.local_patch)

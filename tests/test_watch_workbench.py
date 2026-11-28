@@ -146,6 +146,30 @@ class WatchWorkbenchTests(unittest.TestCase):
         self.assertLess(rehearsal, commit)
         self.assertNotIn("circulation fan", "\n".join(lines))
 
+    def test_markdown_revision_changes_active_guidance_only_after_apply(self):
+        anchor = "fixture://lantern/closing-notes"
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "markdown.sqlite"
+            lines, checkpoints = [], []
+
+            def pause():
+                checkpoints.append((inbox.browse(path, "inventory"), inbox.source_versions(path, anchor)))
+
+            with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+                self.assertEqual(watch.play_markdown_revision(path, emit=lines.append, pause=pause), 0)
+            first, pending, applied, restored = checkpoints
+            self.assertEqual(pending[0]["claims"], first[0]["claims"])
+            self.assertEqual([row["status"] for row in pending[1]["versions"]], ["processed", "pending"])
+            self.assertEqual([row["id"] for row in applied[0]["claims"]], ["closure-2"])
+            self.assertEqual(restored[0]["claims"], first[0]["claims"])
+            self.assertEqual(restored[1]["versions"], pending[1]["versions"])
+            self.assertEqual(inbox.browse(path, "inventory")["claims"], applied[0]["claims"])
+            self.assertEqual(inbox.source_versions(path, anchor)["versions"], applied[1]["versions"])
+            self.assertEqual(inbox.activity(path)["positions"], (4, 2))
+            self.assertEqual(inbox.evidence(path, "closure-1")["status"], "historical-claim")
+        self.assertIn("Versions  · 1: processed, 2: pending", lines)
+        self.assertTrue(any(line.startswith("Replayed  · reconciliation 4,") for line in lines))
+
     def test_contextual_reply_demo_restores_and_replays_scoped_discovery(self):
         scope = "automatic-retries"
         with TemporaryDirectory() as directory:

@@ -168,6 +168,26 @@ class ProvenanceTests(unittest.TestCase):
             self.assertEqual(node["doozer:sourceKind"], "projection")
             self.assertEqual(lookup[node["prov:wasDerivedFrom"]["@id"]]["doozer:representationKind"], "knowledge-snapshot")
 
+    def test_retelling_disposition_links_to_prior_basis_without_new_support(self):
+        result = self.export(self.experiment["recovery"]["state"])
+        graph = Graph().parse(data=json.dumps(result), format="json-ld")
+        echo = URIRef(next(n["@id"] for n in self.nodes(result, "source-record") if n["doozer:sourceId"] == "echo"))
+        incident = URIRef(next(n["@id"] for n in self.nodes(result, "source-record") if n["doozer:sourceId"] == "incident"))
+        target = URIRef(next(n["@id"] for n in self.nodes(result, "assertion-record") if n["doozer:claimId"] == "retry-safety-scoped"))
+        dispositions = list(graph.subjects(D.processedSource, echo))
+        self.assertEqual(len(dispositions), 2)
+        activities = []
+        for disposition in dispositions:
+            activity = graph.value(disposition, P.wasGeneratedBy)
+            activities.append(activity)
+            self.assertIn((activity, D.sourceDispositions, disposition), graph)
+            self.assertEqual(graph.value(disposition, D.dispositionMode), Literal("dependent-no-op"))
+            self.assertEqual(graph.value(disposition, D.dispositionClaims), target)
+            basis = graph.value(disposition, D.dispositionBasis)
+            self.assertEqual(graph.value(basis, P.wasQuotedFrom), incident)
+        self.assertEqual(sum(graph.value(activity, D.replayOf) in activities for activity in activities), 1)
+        self.assertFalse(list(graph.subjects(P.wasQuotedFrom, echo)))
+
     def test_contextual_no_is_not_agreement_or_derivation_and_stop_is_retained(self):
         result = self.export()
         sources = {n["doozer:sourceId"]: n for n in self.nodes(result, "source-record")}

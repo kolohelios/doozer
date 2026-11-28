@@ -64,22 +64,22 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
             nodes[identifier]["doozer:declaredDerivationSourceIdsJSON"] = encoded(source["derivedFrom"])
             nodes[identifier]["prov:wasDerivedFrom"] = [ref(sources[parent]) for parent in source["derivedFrom"] if parent in sources]
 
+    def quotation(citation):
+        source_id, text = citation["source"], citation["quote"]
+        matches = wb.quote_locations(state["received"][source_id], text)
+        return entity("quotation", {"source": sources[source_id], "quote": text}, **{
+            "prov:value": text, "prov:wasQuotedFrom": ref(sources[source_id]),
+            "doozer:quoteOffsetBasis": matches["basis"], "doozer:quoteMatchesTruncated": matches["truncated"],
+            "doozer:quoteByteMatches": [{"doozer:startByte": row["startByte"], "doozer:endByte": row["endByte"]}
+                                       for row in matches["matches"]]})
+
     claims = {}
     for key, claim in sorted(state["history"].items()):
         wb.validate("#Assertion", claim)
         if key != claim["id"]:
             raise ValueError("claim history identity mismatch")
         wb.check_evidence(claim, state["received"], canonical=True)
-        quotations = []
-        for citation in claim["evidence"]:
-            source_id, text = citation["source"], citation["quote"]
-            matches = wb.quote_locations(state["received"][source_id], text)
-            quote = entity("quotation", {"source": sources[source_id], "quote": text}, **{
-                "prov:value": text, "prov:wasQuotedFrom": ref(sources[source_id]),
-                "doozer:quoteOffsetBasis": matches["basis"], "doozer:quoteMatchesTruncated": matches["truncated"],
-                "doozer:quoteByteMatches": [{"doozer:startByte": row["startByte"], "doozer:endByte": row["endByte"]}
-                                           for row in matches["matches"]]})
-            quotations.append(ref(quote))
+        quotations = [ref(quotation(citation)) for citation in claim["evidence"]]
         claims[key] = entity("assertion-record", claim, **{
             "doozer:claimId": key, "doozer:recordJSON": encoded(claim), "doozer:cites": quotations})
         # Citations do not prove entailment or the proposer's actual reasoning process.
@@ -113,6 +113,24 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
                                "doozer:journalPosition": position - 1, "prov:used": [ref(snapshots[-1]), ref(submitted)]}
             if kind == "patch":
                 nodes[activity]["doozer:maintenance"] = record["maintenance"]
+                dispositions = []
+                if set(payload["accounting"]) != set(record["batch"]):
+                    raise ValueError("journal accounting disagrees with its source batch")
+                for source_id, disposition in sorted(payload["accounting"].items()):
+                    if source_id not in available or not set(disposition["claims"]) <= view["claims"].keys():
+                        raise ValueError("journal disposition refers to unavailable source or claim")
+                    basis = disposition.get("basis", [])
+                    if basis:
+                        prior_sources = {key: state["received"][key] for key in record["beforeProcessed"]}
+                        wb.check_evidence({"evidence": basis}, prior_sources, canonical=True)
+                    identifier = entity("source-disposition", {"activity": activity, "source": source_id}, **{
+                        "prov:wasGeneratedBy": ref(activity), "doozer:processedSource": ref(sources[source_id]),
+                        "doozer:dispositionMode": disposition["mode"], "doozer:reason": disposition["reason"],
+                        "doozer:dispositionClaims": [ref(claims[key]) for key in disposition["claims"]],
+                        "doozer:dispositionBasis": [ref(quotation(citation)) for citation in basis]})
+                    dispositions.append(ref(identifier))
+                if dispositions:
+                    nodes[activity]["doozer:sourceDispositions"] = dispositions
                 for operation in payload["operations"]:
                     if operation["op"] == "add":
                         claim = operation["assertion"]

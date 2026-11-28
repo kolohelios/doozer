@@ -489,6 +489,7 @@ not canonical storage; this does not adopt RDF/OWL as the semantic engine.
 | Exact citation excerpt | Entity `prov:wasQuotedFrom` source | Byte ranges show literal matches, not the intended occurrence |
 | Immutable assertion record | Entity with `doozer:cites` excerpt references | Citation is not proof of entailment or the proposer's actual derivation |
 | Journal patch/restore commit | `prov:Activity` using recorded inputs | Describes local commit, not an invented model reasoning event |
+| Source processing disposition | Entity linked to its commit, source, target claims, and any quoted basis | Records handling, not independent corroboration |
 | Each journal-prefix snapshot | `prov:Collection` of active assertion entities | Processing-only events can change snapshots without semantic-revision increments |
 | Handbook/agent context | Derived projection entity | Never independent corroboration |
 | Responsible person/organization/software | `prov:Agent`, when recorded | Optional source attribution yields `wasAttributedTo`; activity actors remain absent unless recorded |

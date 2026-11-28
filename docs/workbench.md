@@ -827,6 +827,10 @@ named pending `--after-id` against a processed `--before-id`, add
 not process it. Pending comparisons use the current inbox only;
 `--at-position N` is available for processed-only comparisons.
 The caller chooses the comparison order; it does not imply supersession.
+Use `prepare-batch --compare-versions BEFORE_ID AFTER_ID` to attach the same
+diff to a batch. The old version must already be shown as cited or explicitly
+selected evidence, and the new version must be in the pending batch. The diff
+counts toward the preparation byte limit and does not expand the citation list.
 Watch two synthetic file versions go through intake and authored reconciliation:
 
 ```sh

@@ -929,8 +929,10 @@ nix develop --command python -m scripts.source_inbox --db runs/inbox.sqlite \
   --operation-id reviewed-batch
 ```
 
-The hash detects changes to the reviewed report; the existing transaction checks
-the state binding and revalidates the request. The preview is not a semantic
+The hash detects changes to the reviewed report. Apply also checks fingerprints
+of the validation code, CUE contract, and toolchain lock. If those differ,
+inspect again before applying. The transaction checks the state binding and
+revalidates the request. The preview is not a semantic
 verdict or an authenticated approval, and it does not change the standalone
 commit contract.
 

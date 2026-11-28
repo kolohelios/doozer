@@ -266,6 +266,21 @@ class SourceInboxTests(unittest.TestCase):
         request = reconciliation(after_id, base_position=1, revision=1)
         claim, = request["analysis"]["assertions"]
         claim.update(text=second_text, evidence=[{"source": after_id, "quote": second_text}])
+        plain = inbox.prepare_batch(self.path, [after_id])
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "prepare-batch", "--source-id", after_id,
+                                         "--compare-versions", before_id, after_id]), 0)
+        compared = json.loads(output.getvalue())
+        self.assertEqual(compared.pop("source_comparison")["diff"], pending["diff"])
+        self.assertEqual(compared, plain)
+        prepared = inbox.prepare_batch(self.path, [after_id], compare_pair=(before_id, after_id))
+        proposal = {key: request[key] for key in ("patch", "analysis", "route")}
+        self.assertEqual(inbox.inspect_batch(self.path, prepared, proposal)["request"],
+                         inbox.inspect_batch(self.path, plain, proposal)["request"])
+        prepared["source_comparison"]["diff"] = ["changed"]
+        with self.assertRaisesRegex(ValueError, "no longer matches"):
+            inbox.inspect_batch(self.path, prepared, proposal)
+        self.assertEqual(self.path.read_bytes(), physical)
         inbox.commit(self.path, "apply-new", **request)
         inbox.receive(self.path, "other-note", SOURCE)
         inbox.commit(self.path, "apply-other", **reconciliation("other-note", base_position=2, revision=2))

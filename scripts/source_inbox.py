@@ -449,9 +449,10 @@ def snapshot(path):
     return {"state": state, "reconciliation_position": position, "status": "receipt-snapshot", "network_calls": 0}
 
 
-def prepare_batch(path, source_ids, *, evidence_ids=(), nominate_evidence=False):
+def prepare_batch(path, source_ids, *, evidence_ids=(), nominate_evidence=False, compare_pair=None):
     """Prepare a local read-only starting point for a saved reconciliation patch."""
-    return _prepare_batch(snapshot(path), source_ids, evidence_ids, nominate_evidence=nominate_evidence)
+    return _prepare_batch(snapshot(path), source_ids, evidence_ids,
+                          nominate_evidence=nominate_evidence, compare_pair=compare_pair)
 
 
 def _retained_source_view(source):
@@ -462,7 +463,7 @@ def _retained_source_view(source):
     return record
 
 
-def _prepare_batch(saved, source_ids, evidence_ids=(), *, nominate_evidence=False):
+def _prepare_batch(saved, source_ids, evidence_ids=(), *, nominate_evidence=False, compare_pair=None):
     if (not isinstance(source_ids, list) or not 1 <= len(source_ids) <= MAX_BATCH_SOURCES
             or any(not isinstance(key, str) for key in source_ids) or len(set(source_ids)) != len(source_ids)):
         raise ValueError("select between 1 and 64 distinct pending source IDs")
@@ -496,6 +497,14 @@ def _prepare_batch(saved, source_ids, evidence_ids=(), *, nominate_evidence=Fals
         terms = set().union(*(wb.discovery_terms(received[key]["text"]) for key in source_ids
                               if received[key]["kind"] != "projection"))
         prepared["evidence_nominations"] = _rank_sources(state, terms, cited=cited, limit=8, exclude=shown)
+    if compare_pair is not None:
+        if (not isinstance(compare_pair, (list, tuple)) or len(compare_pair) != 2
+                or any(not isinstance(key, str) for key in compare_pair)):
+            raise ValueError("select one processed and one incoming version ID")
+        before_id, after_id = compare_pair
+        if before_id not in cited | extra or after_id not in source_ids:
+            raise ValueError("version comparison requires shown processed evidence and selected incoming text")
+        prepared["source_comparison"] = _compare_source_text(state, before_id, after_id, pending_after=True)
     if len(provenance.encoded(prepared).encode()) > MAX_PREPARATION_BYTES:
         raise ValueError("batch preparation exceeds local byte bound; no evidence was trimmed")
     return prepared
@@ -510,8 +519,11 @@ def inspect_batch(path, prepared, proposal, *, query=None, scope=None):
     saved = snapshot(path)
     binding = prepared["commit_binding"]
     extra = list(prepared.get("additional_evidence", {}))
+    comparison = prepared.get("source_comparison")
+    pair = (comparison["before_id"], comparison["after_id"]) if comparison is not None else None
     if (binding["expected_state_sha256"] != state_digest(saved["state"])
-            or prepared != _prepare_batch(saved, binding["batch"], extra, nominate_evidence="evidence_nominations" in prepared)):
+            or prepared != _prepare_batch(saved, binding["batch"], extra,
+                                          nominate_evidence="evidence_nominations" in prepared, compare_pair=pair)):
         raise ValueError("batch preparation no longer matches this inbox")
     request = {**binding, **proposal}
     if len(provenance.encoded(request).encode()) > MAX_COMMIT_BYTES:
@@ -649,7 +661,11 @@ def compare_sources(path, before_id, after_id, *, at_position=None, pending_afte
     if before_id == after_id:
         raise ValueError("select two distinct source IDs")
     state, positions = _reader_state(path, at_position)
-    before_status, after_status = (_source_status(state, key, at_position) for key in (before_id, after_id))
+    return _reader_result(_compare_source_text(state, before_id, after_id, pending_after=pending_after), positions)
+
+
+def _compare_source_text(state, before_id, after_id, *, pending_after):
+    before_status, after_status = (_source_status(state, key, None) for key in (before_id, after_id))
     if pending_after:
         if (before_status, after_status) != ("processed", "pending"):
             raise ValueError("pending comparison requires a processed before source and a pending after source")
@@ -663,10 +679,10 @@ def compare_sources(path, before_id, after_id, *, at_position=None, pending_afte
     left, right = (source["text"].splitlines(keepends=True) for source in (before, after))
     if max(len(left), len(right)) > 2048:
         raise ValueError("source comparison exceeds the local line limit")
-    return _reader_result({"anchor": before["anchor"], "before_id": before_id, "after_id": after_id,
-                           "before_status": before_status, "after_status": after_status,
-                           "diff": list(unified_diff(left, right, fromfile=before_id, tofile=after_id)),
-                           "boundary": "Caller-selected text comparison; order does not establish supersession or authority."}, positions)
+    return {"anchor": before["anchor"], "before_id": before_id, "after_id": after_id,
+            "before_status": before_status, "after_status": after_status,
+            "diff": list(unified_diff(left, right, fromfile=before_id, tofile=after_id)),
+            "boundary": "Caller-selected text comparison; order does not establish supersession or authority."}
 
 
 def show_source(path, source_id, *, at_position=None):
@@ -816,6 +832,8 @@ def main(argv=None):
     batch_preview.add_argument("--source-id", action="append", required=True, help="Pending source ID; repeat to select a batch")
     batch_preview.add_argument("--evidence-id", action="append", default=[], help="Explicitly include an already-processed source as evidence")
     batch_preview.add_argument("--nominate-evidence", action="store_true", help="Suggest older sources by overlap with selected incoming text")
+    batch_preview.add_argument("--compare-versions", nargs=2, metavar=("BEFORE_ID", "AFTER_ID"),
+                               help="Compare shown processed evidence with one selected pending version")
     inspection = modes.add_parser("inspect-batch", help="Preview a saved reconciliation patch against a prepared batch")
     inspection.add_argument("--prepared", required=True, help="Saved prepare-batch JSON")
     inspection.add_argument("--proposal", required=True, help="JSON with patch, analysis, and route")
@@ -895,7 +913,7 @@ def main(argv=None):
         print(json.dumps(apply(args.db, args.operation_id, **request)))
     elif args.mode == "prepare-batch":
         print(json.dumps(prepare_batch(args.db, args.source_id, evidence_ids=args.evidence_id,
-                                       nominate_evidence=args.nominate_evidence), indent=2))
+                                       nominate_evidence=args.nominate_evidence, compare_pair=args.compare_versions), indent=2))
     elif args.mode == "inspect-batch":
         prepared = _read_bounded_json(args.prepared, MAX_COMMIT_BYTES)
         proposal = _read_bounded_json(args.proposal, MAX_COMMIT_BYTES)

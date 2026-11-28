@@ -612,6 +612,30 @@ def _source_status(state, source_id, at_position):
     return "processed" if source_id in state["processed"] else "pending"
 
 
+def source_versions(path, anchor, *, limit=20):
+    """List locally received versions at an exact anchor without selecting one."""
+    if not isinstance(anchor, str) or not anchor.strip():
+        raise ValueError("source versions require a nonempty exact anchor")
+    if type(limit) is not int or not 1 <= limit <= 256:
+        raise ValueError("source version limit must be between 1 and 256")
+    with _reader(path) as db:
+        reconciliation, state = _load(db)
+        _, intake = _heads(db)
+        processed = set(state["processed"])
+        versions = []
+        total = 0
+        for position, key in db.execute("SELECT position, source_id FROM source_inbox ORDER BY position"):
+            if state["received"][key]["anchor"] != anchor:
+                continue
+            total += 1
+            if len(versions) < limit:
+                versions.append({"source_id": key, "intake_position": position,
+                                 "status": "processed" if key in processed else "pending"})
+    return {"anchor": anchor, "versions": versions, "version_count": total, "truncated": total > limit,
+            "positions": {"reconciliation": reconciliation, "intake": intake},
+            "boundary": "Local receipt order only; shared anchors and recency do not establish supersession or authority."}
+
+
 def show_source(path, source_id, *, at_position=None):
     """Display one processed record, preserving retained excerpt boundaries."""
     wb.validate("#ID", source_id)
@@ -790,6 +814,9 @@ def main(argv=None):
     usage = modes.add_parser("source-usage", help="List active and historical claims citing an exact source ID")
     usage.add_argument("--source-id", required=True)
     usage.add_argument("--processing-history", action="store_true", help="Include recorded dispositions and processing changes")
+    versions = modes.add_parser("source-versions", help="List received source versions at an exact anchor without text")
+    versions.add_argument("--anchor", required=True)
+    versions.add_argument("--limit", type=int, default=20)
     source_view = modes.add_parser("show-source", help="Show one processed source and its retained metadata")
     source_view.add_argument("--source-id", required=True)
     source_search = modes.add_parser("search-sources", help="Find processed sources by words in their retained text")
@@ -852,6 +879,8 @@ def main(argv=None):
         print(json.dumps(claim_timeline(args.db, args.claim), indent=2))
     elif args.mode == "search-sources":
         print(json.dumps(search_sources(args.db, args.query, limit=args.limit, at_position=args.at_position), indent=2))
+    elif args.mode == "source-versions":
+        print(json.dumps(source_versions(args.db, args.anchor, limit=args.limit), indent=2))
     elif args.mode == "show-source":
         print(json.dumps(show_source(args.db, args.source_id, at_position=args.at_position), indent=2))
     elif args.mode == "source-usage":

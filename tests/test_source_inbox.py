@@ -400,7 +400,7 @@ class SourceInboxTests(unittest.TestCase):
         request = reconciliation("count-two", base_position=1, revision=1)
         claim, = request["analysis"]["assertions"]
         claim["scope"] = "storage inventory"
-        claim["evidence"].append({"source": "count-one", "quote": SOURCE["text"]})
+        claim["evidence"].append({"source": "count-one", "quote": "lanterns twice"})
         request["patch"]["operations"].append({"op": "retire", "id": "claim-count-one",
                                                 "replacement": claim["id"], "reason": "Replace the scoped entry."})
         proposal = {key: request[key] for key in ("patch", "analysis", "route")}
@@ -412,6 +412,10 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(compared["scope_impact"]["added_active_scopes"], ["storage inventory"])
         self.assertEqual(compared["scope_impact"]["lost_active_scopes"],
                          [{"scope": "inventory", "historical_claim_ids": ["claim-count-one"]}])
+        self.assertEqual(compared["citation_impact"]["changes"], [{
+            "retired_claim_id": "claim-count-one", "replacement_id": "claim-count-two",
+            "missing_exact_citations": [{"source": "count-one", "quote": SOURCE["text"]}],
+        }])
         comparison = compared["reader_comparison"]
         self.assertEqual(comparison["lost_hit_ids"], ["claim-count-one"])
         self.assertEqual(comparison["after"]["hits"], [])

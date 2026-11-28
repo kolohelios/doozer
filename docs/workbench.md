@@ -905,7 +905,11 @@ batches that change coverage without changing claims or semantic revision.
 The report lists exact scope labels gained or lost. Add `--query 'lanterns'`
 (and optionally `--scope inventory`) to compare lexical hits before and after.
 These checks are included in the inspection hash but do not change the commit
-request or judge semantic preservation.
+request or judge semantic preservation. Both batch and source-free inspection
+also report `citation_impact`: exact quotations that a retired claim's
+replacement does not carry, even when the replacement still cites the same
+source. Those quotations remain in history. This is a review cue, not a finding
+of lost meaning or a new commit gate.
 
 Nothing is committed by inspection. To apply the reviewed inspection without
 copying its request by hand:

@@ -831,12 +831,14 @@ Use `prepare-batch --compare-versions BEFORE_ID AFTER_ID` to attach the same
 diff to a batch. The old version must already be shown as cited or explicitly
 selected evidence, and the new version must be in the pending batch. The diff
 counts toward the preparation byte limit and does not expand the citation list.
+Inspection retains the verified diff in the hashed report, not the commit request.
 Watch two synthetic file versions go through intake and authored reconciliation:
 
 ```sh
 nix develop --command python -m scripts.watch_workbench --markdown-revision --step
 ```
 
+In step mode the demo shows the source diff before pausing for explicit apply.
 The second version stays pending until the saved patch is applied. The demo
 then restores the earlier view and replays the revision, preserving both file
 receipts throughout. It uses a disposable inbox and does not call a model.

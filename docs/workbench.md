@@ -820,9 +820,12 @@ intake order, with their processed or pending status but no source text. The
 list does not select a current version. To compare two explicitly selected,
 processed versions, use `compare-sources --before-id ID --after-id ID` on the
 same inbox. It returns a line diff for whole retained texts sharing an exact
-anchor, limited to 2,048 lines per version. It refuses pending records or
-excerpt sets rather than treating incomplete text as a complete document.
-`--at-position N` restricts the comparison to a recorded reconciliation prefix.
+anchor, limited to 2,048 lines per version. It refuses excerpt sets rather
+than treating incomplete text as a complete document. To review an explicitly
+named pending `--after-id` against a processed `--before-id`, add
+`--pending-after`. This exposes the selected pending text in the diff but does
+not process it. Pending comparisons use the current inbox only;
+`--at-position N` is available for processed-only comparisons.
 The caller chooses the comparison order; it does not imply supersession.
 Watch two synthetic file versions go through intake and authored reconciliation:
 

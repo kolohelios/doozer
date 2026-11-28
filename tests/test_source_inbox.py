@@ -251,6 +251,18 @@ class SourceInboxTests(unittest.TestCase):
         inbox.receive(self.path, after_id, second)
         with self.assertRaisesRegex(ValueError, "requires two processed sources"):
             inbox.compare_sources(self.path, before_id, after_id)
+        physical = self.path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "compare-sources", "--before-id", before_id,
+                                         "--after-id", after_id, "--pending-after"]), 0)
+        pending = json.loads(output.getvalue())
+        self.assertEqual((pending["before_status"], pending["after_status"]), ("processed", "pending"))
+        self.assertEqual(pending["diff"][-2:], ["-" + SOURCE["text"], "+" + second_text])
+        self.assertEqual(self.path.read_bytes(), physical)
+        with self.assertRaisesRegex(ValueError, "not a reconciliation prefix"):
+            inbox.compare_sources(self.path, before_id, after_id, at_position=1, pending_after=True)
+        with self.assertRaisesRegex(ValueError, "requires a processed before source"):
+            inbox.compare_sources(self.path, after_id, before_id, pending_after=True)
         request = reconciliation(after_id, base_position=1, revision=1)
         claim, = request["analysis"]["assertions"]
         claim.update(text=second_text, evidence=[{"source": after_id, "quote": second_text}])

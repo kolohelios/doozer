@@ -824,6 +824,16 @@ anchor, limited to 2,048 lines per version. It refuses pending records or
 excerpt sets rather than treating incomplete text as a complete document.
 `--at-position N` restricts the comparison to a recorded reconciliation prefix.
 The caller chooses the comparison order; it does not imply supersession.
+Watch two synthetic file versions go through intake and authored reconciliation:
+
+```sh
+nix develop --command python -m scripts.watch_workbench --markdown-revision --step
+```
+
+The second version stays pending until the saved patch is applied. The demo
+then restores the earlier view and replays the revision, preserving both file
+receipts throughout. It uses a disposable inbox and does not call a model.
+
 The local file path is not stored. `--original` is a caller declaration, not provenance
 verification. For generated guidance, use JSON intake with `kind: projection`
 and recorded `derivedFrom` links instead.

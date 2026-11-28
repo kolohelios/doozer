@@ -299,6 +299,62 @@ def play_prepared_batch(path, *, emit, pause=None, contextual_reply=False):
     return 0
 
 
+def play_markdown_revision(path, *, emit, pause=None):
+    if Path(path).exists():
+        raise ValueError("playback requires a new inbox")
+    emit("Synthetic Markdown revisions — authored patches, no model calls.")
+    anchor, scope = "fixture://lantern/closing-notes", "inventory"
+    previous = None
+
+    def show():
+        nonlocal previous
+        previous = poll(path, emit=emit, previous=previous)
+        versions = inbox.source_versions(path, anchor)["versions"]
+        view = inbox.browse(path, scope)
+        emit("Versions  · " + ", ".join(f"{v['intake_position']}: {v['status']}" for v in versions))
+        emit("Inventory · " + ("; ".join(claim["text"] for claim in view["claims"]) or "no active guidance"))
+
+    with TemporaryDirectory(prefix="doozer-markdown-") as directory:
+        markdown = Path(directory) / "closing.md"
+        for index, text in enumerate(("Count the lanterns twice.", "Count the lanterns once."), 1):
+            markdown.write_bytes(f"# Closure\n\n{text}\n".encode())
+            source_id = inbox.receive_markdown(path, markdown, anchor=anchor, scope=scope)["source_id"]
+            show()
+            if index == 2 and pause:
+                pause()
+            batch = inbox.prepare_batch(path, [source_id])
+            claim = {"id": f"closure-{index}", "text": text, "scope": scope, "attribution": "expressed",
+                     "evidence": [{"source": source_id, "quote": text}]}
+            operations = [{"op": "add", "assertion": claim}]
+            if index == 2:
+                claim["text"] = "The revised closure note says to count the lanterns once; the earlier note said twice."
+                claim["attribution"] = "inferred"
+                claim["evidence"] += batch["current_claims"][0]["evidence"]
+                operations.append({"op": "retire", "id": "closure-1", "replacement": claim["id"],
+                                   "reason": "The authored fixture adopts the revised instruction and retains the prior source path."})
+            proposal = {"patch": {"baseRevision": batch["base_revision"], "operations": operations,
+                                  "accounting": {source_id: {"mode": "represented", "claims": [claim["id"]],
+                                                             "reason": "Record the selected document version."}},
+                                  "rationale": "Apply the authored fixture's selected instruction."},
+                        "analysis": {"assertions": [claim]}, "route": {"action": "analyze"}}
+            inspected = inbox.inspect_batch(path, batch, proposal)
+            applied = inbox.apply_batch(path, f"authored-markdown-{index}", inspected,
+                                        inspection_sha256=inspected["inspection_sha256"])
+            show()
+            if pause:
+                pause()
+    restored = inbox.restore(path, "undo-markdown-revision", base_position=applied["position"],
+                             request={"baseRevision": applied["revision"], "targetPosition": applied["position"] - 1,
+                                      "reason": "Restore the prior instruction without deleting the newer file receipt."})
+    show()
+    if pause:
+        pause()
+    inbox.replay(path, "redo-markdown-revision", base_position=restored["position"],
+                 journal_position=applied["position"] - 1, base_revision=restored["revision"])
+    show()
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--step", action="store_true", help="Pause for Enter between fixture rounds")
@@ -306,13 +362,14 @@ def main(argv=None):
     demos.add_argument("--maintenance", action="store_true", help="Extend playback with consolidation, no-op, restore, and replay")
     demos.add_argument("--exact-duplicates", action="store_true", help="Show deterministic duplicate cleanup in a disposable inbox")
     demos.add_argument("--prepared-batch", action="store_true", help="Show an authored batch preview and commit in a disposable inbox")
+    demos.add_argument("--markdown-revision", action="store_true", help="Show Markdown intake, authored reconciliation, and recovery")
     parser.add_argument("--contextual-reply", action="store_true", help="Use the recorded retry correction with --prepared-batch")
     parser.add_argument("--db", help="Read durable activity from an existing inbox instead of playing the fixture")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--follow", action="store_true", help="Poll --db once per second until interrupted")
     mode.add_argument("--explain", type=int, metavar="POSITION", help="Show one reconciliation transition, including claim text and citations")
     args = parser.parse_args(argv)
-    if (not args.db and (args.follow or args.explain is not None)) or (args.db and (args.step or args.maintenance or args.exact_duplicates or args.prepared_batch)):
+    if (not args.db and (args.follow or args.explain is not None)) or (args.db and (args.step or args.maintenance or args.exact_duplicates or args.prepared_batch or args.markdown_revision)):
         parser.error("--follow and --explain require --db; demo options cannot be combined with --db")
     if args.contextual_reply and not args.prepared_batch:
         parser.error("--contextual-reply requires --prepared-batch")
@@ -342,6 +399,8 @@ def main(argv=None):
             pause = (lambda: input("Enter to continue… ")) if args.step else None
             if args.exact_duplicates:
                 return play_exact_duplicates(path, emit=emit, pause=pause)
+            if args.markdown_revision:
+                return play_markdown_revision(path, emit=emit, pause=pause)
             if args.prepared_batch:
                 return play_prepared_batch(path, emit=emit, pause=pause, contextual_reply=args.contextual_reply)
             return play(path, emit=emit, pause=pause, maintenance=args.maintenance)

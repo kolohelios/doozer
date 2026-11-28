@@ -219,6 +219,22 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(inbox.show_source(self.path, first["source_id"])["record"]["text"].encode(), raw)
         self.assertEqual(inbox.show_source(self.path, second["source_id"])["status"], "pending")
         physical = self.path.read_bytes()
+        anchor = "fixture://lantern/closing-notes"
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "source-versions", "--anchor", anchor]), 0)
+        versions = json.loads(output.getvalue())
+        self.assertEqual(versions["versions"], [
+            {"source_id": first["source_id"], "intake_position": 1, "status": "processed"},
+            {"source_id": second["source_id"], "intake_position": 2, "status": "pending"},
+        ])
+        self.assertEqual(versions["positions"], {"reconciliation": 1, "intake": 2})
+        self.assertNotIn("Café", output.getvalue())
+        limited = inbox.source_versions(self.path, anchor, limit=1)
+        self.assertEqual(limited["version_count"], 2)
+        self.assertTrue(limited["truncated"])
+        self.assertEqual(limited["versions"], versions["versions"][:1])
+        self.assertEqual(inbox.source_versions(self.path, anchor + "/other")["versions"], [])
+        self.assertEqual(self.path.read_bytes(), physical)
         markdown.write_bytes(b"\xff")
         with self.assertRaisesRegex(ValueError, "must be UTF-8"):
             inbox.receive_markdown(self.path, markdown, anchor="fixture://lantern/closing-notes", scope="inventory")

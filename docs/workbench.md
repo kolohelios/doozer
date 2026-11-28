@@ -814,8 +814,10 @@ nix develop --command python -m scripts.source_inbox --db runs/inbox.sqlite \
 
 The receipt includes the UTF-8 file's SHA-256. The supplied anchor and file
 bytes identify the version: unchanged bytes reuse the receipt, while an edit
-creates a separate pending record without superseding the old one. The local
-file path is not stored. `--original` is a caller declaration, not provenance
+creates a separate pending record without superseding the old one. Use
+`source-versions --anchor 'fixture://notes/closing'` to list matching IDs in
+intake order, with their processed or pending status but no source text. The
+list does not select a current version. The local file path is not stored. `--original` is a caller declaration, not provenance
 verification. For generated guidance, use JSON intake with `kind: projection`
 and recorded `derivedFrom` links instead.
 

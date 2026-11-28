@@ -188,6 +188,42 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(wb.project(state), ordered)
         self.assertEqual(inbox.refresh_projection(self.path)["projection"], ordered)
 
+    def test_markdown_intake_preserves_exact_bytes_and_immutable_versions(self):
+        markdown = self.path.with_suffix(".md")
+        raw = "# Closing notes\r\n\r\nCount the lanterns twice. Café.\r\n".encode()
+        markdown.write_bytes(raw)
+        args = ["--db", str(self.path), "receive-markdown", "--file", str(markdown),
+                "--anchor", "fixture://lantern/closing-notes", "--scope", "inventory"]
+        with self.assertRaises(SystemExit), patch("sys.stderr", new_callable=io.StringIO):
+            inbox.main(args)
+        self.assertFalse(self.path.exists())
+
+        def receive():
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(inbox.main([*args, "--original"]), 0)
+            return json.loads(output.getvalue())
+
+        first = receive()
+        self.assertEqual(receive(), first)
+        self.assertEqual(first["content_sha256"], hashlib.sha256(raw).hexdigest())
+        revised = raw.replace(b"twice", b"once")
+        markdown.write_bytes(revised)
+        second = receive()
+        self.assertNotEqual(second["source_id"], first["source_id"])
+        self.assertEqual([first["position"], second["position"]], [1, 2])
+        prepared = inbox.prepare_batch(self.path, [first["source_id"], second["source_id"]])
+        self.assertEqual([record["text"].encode() for record in prepared["incoming"].values()], [raw, revised])
+        self.assertEqual(prepared["base_revision"], 0)
+        request = reconciliation(first["source_id"])
+        inbox.commit(self.path, "first-document", **request)
+        self.assertEqual(inbox.show_source(self.path, first["source_id"])["record"]["text"].encode(), raw)
+        self.assertEqual(inbox.show_source(self.path, second["source_id"])["status"], "pending")
+        physical = self.path.read_bytes()
+        markdown.write_bytes(b"\xff")
+        with self.assertRaisesRegex(ValueError, "must be UTF-8"):
+            inbox.receive_markdown(self.path, markdown, anchor="fixture://lantern/closing-notes", scope="inventory")
+        self.assertEqual(self.path.read_bytes(), physical)
+
     def test_batch_receipts_survive_lost_acknowledgment_and_redelivery(self):
         records = [{"source_id": key, "source": SOURCE} for key in ("later", "earlier")]
         artifact = self.path.with_suffix(".json")

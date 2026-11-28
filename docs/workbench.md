@@ -804,6 +804,21 @@ nix develop --command python -m scripts.source_inbox --db runs/inbox.sqlite \
 nix develop --command python -m scripts.workbench --inspect runs/inbox-snapshot.json
 ```
 
+To receive an original local Markdown document without wrapping it in JSON:
+
+```sh
+nix develop --command python -m scripts.source_inbox --db runs/inbox.sqlite \
+  receive-markdown --file runs/note.md --anchor 'fixture://notes/closing' \
+  --scope inventory --original
+```
+
+The receipt includes the UTF-8 file's SHA-256. The supplied anchor and file
+bytes identify the version: unchanged bytes reuse the receipt, while an edit
+creates a separate pending record without superseding the old one. The local
+file path is not stored. `--original` is a caller declaration, not provenance
+verification. For generated guidance, use JSON intake with `kind: projection`
+and recorded `derivedFrom` links instead.
+
 The source JSON requires `kind`, `text`, `anchor`, and `scope`; the input size
 limit is 256 KiB. Use synthetic data, and keep the database and snapshots in
 ignored `runs/`. `received-pending` describes the original intake acknowledgment,

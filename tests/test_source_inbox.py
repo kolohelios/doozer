@@ -275,8 +275,12 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(compared, plain)
         prepared = inbox.prepare_batch(self.path, [after_id], compare_pair=(before_id, after_id))
         proposal = {key: request[key] for key in ("patch", "analysis", "route")}
-        self.assertEqual(inbox.inspect_batch(self.path, prepared, proposal)["request"],
-                         inbox.inspect_batch(self.path, plain, proposal)["request"])
+        report = inbox.inspect_batch(self.path, prepared, proposal)
+        self.assertEqual(report["request"], inbox.inspect_batch(self.path, plain, proposal)["request"])
+        self.assertEqual(report["source_comparison"], prepared["source_comparison"])
+        edited = {**report, "source_comparison": {**report["source_comparison"], "diff": ["changed"]}}
+        with self.assertRaisesRegex(ValueError, "exact batch inspection hash required"):
+            inbox.apply_batch(self.path, "edited-diff", edited, inspection_sha256=report["inspection_sha256"])
         prepared["source_comparison"]["diff"] = ["changed"]
         with self.assertRaisesRegex(ValueError, "no longer matches"):
             inbox.inspect_batch(self.path, prepared, proposal)

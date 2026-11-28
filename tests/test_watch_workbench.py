@@ -168,6 +168,12 @@ class WatchWorkbenchTests(unittest.TestCase):
             self.assertEqual(inbox.activity(path)["positions"], (4, 2))
             self.assertEqual(inbox.evidence(path, "closure-1")["status"], "historical-claim")
         self.assertIn("Versions  · 1: processed, 2: pending", lines)
+        self.assertIn("    -Count the lanterns twice.", lines)
+        self.assertIn("    +Count the lanterns once.", lines)
+        preview = lines.index("Inspected · authored replacement not yet committed")
+        commit = next(i for i, line in enumerate(lines) if line.endswith(": authored-markdown-2"))
+        self.assertLess(lines.index("    +Count the lanterns once."), preview)
+        self.assertLess(preview, commit)
         self.assertTrue(any(line.startswith("Replayed  · reconciliation 4,") for line in lines))
 
     def test_contextual_reply_demo_restores_and_replays_scoped_discovery(self):

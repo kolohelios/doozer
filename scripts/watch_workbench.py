@@ -316,13 +316,13 @@ def play_markdown_revision(path, *, emit, pause=None):
 
     with TemporaryDirectory(prefix="doozer-markdown-") as directory:
         markdown = Path(directory) / "closing.md"
+        prior_id = None
         for index, text in enumerate(("Count the lanterns twice.", "Count the lanterns once."), 1):
             markdown.write_bytes(f"# Closure\n\n{text}\n".encode())
             source_id = inbox.receive_markdown(path, markdown, anchor=anchor, scope=scope)["source_id"]
             show()
-            if index == 2 and pause:
-                pause()
-            batch = inbox.prepare_batch(path, [source_id])
+            batch = inbox.prepare_batch(path, [source_id], compare_pair=(prior_id, source_id) if prior_id is not None else None)
+            prior_id = source_id
             claim = {"id": f"closure-{index}", "text": text, "scope": scope, "attribution": "expressed",
                      "evidence": [{"source": source_id, "quote": text}]}
             operations = [{"op": "add", "assertion": claim}]
@@ -338,6 +338,13 @@ def play_markdown_revision(path, *, emit, pause=None):
                                   "rationale": "Apply the authored fixture's selected instruction."},
                         "analysis": {"assertions": [claim]}, "route": {"action": "analyze"}}
             inspected = inbox.inspect_batch(path, batch, proposal)
+            if "source_comparison" in inspected:
+                emit("Source diff · processed → pending; not a supersession decision")
+                for line in inspected["source_comparison"]["diff"]:
+                    emit("    " + line.rstrip("\r\n"))
+                emit("Inspected · authored replacement not yet committed")
+                if pause:
+                    pause()
             applied = inbox.apply_batch(path, f"authored-markdown-{index}", inspected,
                                         inspection_sha256=inspected["inspection_sha256"])
             show()

@@ -17,7 +17,7 @@ MAX_BATCH_BYTES = 1024 * 1024
 MAX_BATCH_SOURCES = 64
 MAX_PREPARATION_BYTES = 128 * 1024
 MAX_BATCH_INSPECTION_BYTES = 4 * 1024 * 1024
-BATCH_INSPECTION_VERSION = "local-batch-inspection-v2"
+BATCH_INSPECTION_VERSION = "local-batch-inspection-v3"
 MAX_COMMIT_BYTES = 1024 * 1024
 PROJECTION_VERSION = 1
 COMMIT_SCHEMA = """
@@ -510,6 +510,11 @@ def _prepare_batch(saved, source_ids, evidence_ids=(), *, nominate_evidence=Fals
     return prepared
 
 
+def _batch_validator_fingerprints():
+    paths = (Path(__file__), Path(wb.__file__), Path(provenance.__file__), wb.CONTRACTS, wb.ROOT / "flake.lock")
+    return {str(path.relative_to(wb.ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in paths}
+
+
 def inspect_batch(path, prepared, proposal, *, query=None, scope=None):
     """Preview a saved reconciliation request without writing to the inbox."""
     if scope is not None and query is None:
@@ -537,6 +542,7 @@ def inspect_batch(path, prepared, proposal, *, query=None, scope=None):
     if not cited <= prepared["incoming"].keys() | prepared["cited_sources"].keys() | set(extra):
         raise ValueError("proposal cites a source outside the prepared batch context")
     report = {"version": BATCH_INSPECTION_VERSION, "request": request,
+              "validator_sha256": _batch_validator_fingerprints(),
               "before": wb.project(state), "after": wb.project(updated),
               "scope_impact": wb.scope_impact(state, updated),
               "citation_impact": wb.citation_impact(state, updated),
@@ -558,6 +564,8 @@ def apply_batch(path, operation_id, report, *, inspection_sha256):
             or report.get("inspection_sha256") != inspection_sha256
             or state_digest({key: value for key, value in report.items() if key != "inspection_sha256"}) != inspection_sha256):
         raise ValueError("exact batch inspection hash required")
+    if report.get("validator_sha256") != _batch_validator_fingerprints():
+        raise ValueError("batch validator changed since inspection; inspect again")
     request = report.get("request")
     if (not isinstance(request, dict) or set(request) != {"base_position", "expected_state_sha256", "batch", "patch", "analysis", "route"}
             or not isinstance(request["expected_state_sha256"], str)):

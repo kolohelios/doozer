@@ -401,6 +401,13 @@ class SourceInboxTests(unittest.TestCase):
             inbox.inspect_batch(self.path, tampered, proposal)
         self.assertEqual(self.path.read_bytes(), physical)
         digest = inspected["inspection_sha256"]
+        fingerprints = inspected["validator_sha256"]
+        self.assertIn("experiments/workbench/contracts.cue", fingerprints)
+        changed = {**fingerprints, "scripts/workbench.py": "0" * 64}
+        with patch.object(inbox, "_batch_validator_fingerprints", return_value=changed):
+            with self.assertRaisesRegex(ValueError, "batch validator changed since inspection"):
+                inbox.apply_batch(self.path, "apply-one", inspected, inspection_sha256=digest)
+        self.assertEqual(self.path.read_bytes(), physical)
         edited = {**inspected, "after": {**inspected["after"], "claims": []}}
         with self.assertRaisesRegex(ValueError, "exact batch inspection hash"):
             inbox.apply_batch(self.path, "apply-one", edited, inspection_sha256=digest)

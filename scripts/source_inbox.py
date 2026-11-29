@@ -29,6 +29,12 @@ CREATE TABLE IF NOT EXISTS reconciliation_receipts (
     revision INTEGER NOT NULL
 )
 """
+INSPECTION_RECEIPT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS batch_inspection_receipts (
+    position INTEGER PRIMARY KEY REFERENCES reconciliation_receipts(position),
+    inspection_sha256 TEXT NOT NULL
+)
+"""
 REJECTION_SCHEMA = """
 CREATE TABLE IF NOT EXISTS reconciliation_rejections (
     position INTEGER PRIMARY KEY,
@@ -167,6 +173,12 @@ def _load(db):
 
 def commit(path, operation_id, *, base_position, patch, batch, analysis, route, expected_state_sha256=None):
     """Atomically persist a validated ingestion patch and its idempotency receipt."""
+    return _commit(path, operation_id, base_position=base_position, patch=patch, batch=batch,
+                   analysis=analysis, route=route, expected_state_sha256=expected_state_sha256)
+
+
+def _commit(path, operation_id, *, base_position, patch, batch, analysis, route,
+            expected_state_sha256=None, inspection_sha256=None):
     if not isinstance(batch, list) or any(not isinstance(key, str) for key in batch):
         raise ValueError("batch must be a list of source IDs")
 
@@ -176,7 +188,8 @@ def commit(path, operation_id, *, base_position, patch, batch, analysis, route, 
     operands = {"patch": patch, "batch": batch, "analysis": analysis, "route": route}
     if expected_state_sha256 is not None:
         operands["expected_state_sha256"] = expected_state_sha256
-    return _transition(path, operation_id, base_position, operands, apply, record_rejection=True)
+    return _transition(path, operation_id, base_position, operands, apply, record_rejection=True,
+                       inspection_sha256=inspection_sha256)
 
 
 def maintain(path, operation_id, *, base_position, patch, analysis, route, expected_state_sha256=None):
@@ -209,14 +222,16 @@ def replay(path, operation_id, *, base_position, journal_position, base_revision
                                                      base_revision=args["replay"]["base_revision"]))
 
 
-def _transition(path, operation_id, base_position, operands, apply, *, record_rejection=False, allow_no_change=False):
+def _transition(path, operation_id, base_position, operands, apply, *, record_rejection=False,
+                allow_no_change=False, inspection_sha256=None):
     wb.validate("#ID", operation_id)
     if type(base_position) is not int or base_position < 0:
         raise ValueError("base_position must be a nonnegative commit position")
     request = provenance.encoded({"base_position": base_position, **operands}).encode()
     if len(request) > MAX_COMMIT_BYTES:
         raise ValueError("commit exceeds local byte bound")
-    digest = hashlib.sha256(request).hexdigest()
+    digest = (hashlib.sha256(request).hexdigest() if inspection_sha256 is None
+              else state_digest({"request": json.loads(request), "inspection_sha256": inspection_sha256}))
     rejection = None
     with _writer(path) as db:
         row = (db.execute("SELECT position, request_digest, revision FROM reconciliation_receipts WHERE operation_id = ?",
@@ -253,11 +268,17 @@ def _transition(path, operation_id, base_position, operands, apply, *, record_re
                 db.execute(COMMIT_SCHEMA)
                 db.execute(STATE_SCHEMA)
                 db.execute("INSERT INTO reconciliation_receipts VALUES (?, ?, ?, ?)", (position, operation_id, digest, revision))
+                if inspection_sha256 is not None:
+                    db.execute(INSPECTION_RECEIPT_SCHEMA)
+                    db.execute("INSERT INTO batch_inspection_receipts VALUES (?, ?)", (position, inspection_sha256))
                 db.execute("INSERT INTO reconciliation_state VALUES (1, ?, ?) ON CONFLICT(singleton) DO UPDATE "
                            "SET position = excluded.position, payload = excluded.payload", (position, provenance.encoded(material)))
     if rejection is not None:
         raise rejection
-    return {"operation_id": operation_id, "position": position, "revision": revision, "status": "committed-locally"}
+    receipt = {"operation_id": operation_id, "position": position, "revision": revision, "status": "committed-locally"}
+    if inspection_sha256 is not None:
+        receipt["inspection_sha256"] = inspection_sha256
+    return receipt
 
 
 @contextmanager
@@ -348,6 +369,8 @@ def explain(path, position):
         if position > latest:
             raise ValueError("unknown reconciliation position")
         row = db.execute("SELECT operation_id, revision FROM reconciliation_receipts WHERE position = ?", (position,)).fetchone()
+        inspection = (db.execute("SELECT inspection_sha256 FROM batch_inspection_receipts WHERE position = ?",
+                                 (position,)).fetchone() if _has_table(db, "batch_inspection_receipts") else None)
     if row is None or len(state["journal"]) != latest:
         raise ValueError("reconciliation receipt disagrees with the journal")
     operation, revision = row
@@ -382,6 +405,8 @@ def explain(path, position):
         for disposition in detail["accounting"].values():
             source_ids.update(citation["source"] for citation in disposition.get("basis", []))
     detail["source_anchors"] = {key: state["received"][key]["anchor"] for key in sorted(source_ids)}
+    if inspection is not None:
+        detail["inspection_sha256"] = inspection[0]
     return detail
 
 
@@ -573,7 +598,7 @@ def apply_batch(path, operation_id, report, *, inspection_sha256):
     if (not isinstance(request, dict) or set(request) != {"base_position", "expected_state_sha256", "batch", "patch", "analysis", "route"}
             or not isinstance(request["expected_state_sha256"], str)):
         raise ValueError("batch inspection requires a snapshot-bound request")
-    return commit(path, operation_id, **request)
+    return _commit(path, operation_id, **request, inspection_sha256=inspection_sha256)
 
 
 def _read_bounded_json(path, limit):

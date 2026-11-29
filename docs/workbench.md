@@ -951,7 +951,14 @@ nix develop --command python -m scripts.source_inbox --db runs/inbox.sqlite \
   --operation-id reviewed-batch
 ```
 
-The hash detects changes to the reviewed report. Apply also checks fingerprints
+The hash detects changes to the reviewed report. A successful `apply-batch`
+records the inspection hash atomically with the patch and includes it in the
+receipt and `watch_workbench --explain POSITION`. Keep the report separately;
+the inbox does not store it or authenticate the reviewer. Exact redelivery
+returns the same receipt; another report for the same patch cannot reuse that
+operation ID. Restore and replay leave the original receipt intact, and replay
+points back to the original position rather than recording a new inspection.
+Apply also checks fingerprints
 of the validation code, CUE contract, and toolchain lock. If those differ,
 inspect again before applying. The transaction checks the state binding and
 revalidates the request. The preview is not a semantic

@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from rdflib import Graph, Literal, Namespace, RDF, URIRef
+from rdflib.compare import isomorphic
 
 from scripts import provenance as prov, retry_maintenance, workbench as wb
 
@@ -56,6 +57,45 @@ class ProvenanceTests(unittest.TestCase):
             graph = Graph().parse(data=outputs[0].decode(), format="json-ld")
             self.assertEqual(len(set(graph.subjects(RDF.type, P.Activity))), 2)
             self.assertEqual(inbox.projection(db), cached)
+            self.assertEqual(db.read_bytes(), before)
+
+    def test_opt_in_inspection_hash_is_attached_only_to_original_commit(self):
+        from scripts import source_inbox as inbox
+        from tests.test_source_inbox import SOURCE, reconciliation
+
+        with TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            root = Path(directory)
+            db = root / "inbox.sqlite"
+            inbox.receive(db, "count-one", SOURCE)
+            request = reconciliation()
+            proposal = {key: request[key] for key in ("patch", "analysis", "route")}
+            report = inbox.inspect_batch(db, inbox.prepare_batch(db, ["count-one"]), proposal)
+            digest = report["inspection_sha256"]
+            inbox.apply_batch(db, "apply-one", report, inspection_sha256=digest)
+            inbox.restore(db, "undo-one", base_position=1,
+                          request={"baseRevision": 1, "targetPosition": 0, "reason": "Return to pending."})
+            inbox.replay(db, "redo-one", base_position=2, journal_position=0, base_revision=2)
+            before = db.read_bytes()
+
+            def export(name, *options):
+                output = root / f"{name}.jsonld"
+                self.assertEqual(prov.main(["--db", str(db), "--dataset-id", "inspection-fixture",
+                                            "--output", str(output), *options]), 0)
+                return Graph().parse(data=output.read_text(), format="json-ld")
+
+            default = export("default")
+            annotated = export("annotated", "--include-inspections")
+            marks = list(annotated.subject_objects(D.inspectionSha256))
+            self.assertEqual(len(marks), 1)
+            commit, value = marks[0]
+            self.assertEqual(value, Literal(digest))
+            self.assertIn((commit, RDF.type, P.Activity), default)
+            self.assertEqual(len(list(annotated.subjects(D.replayOf, commit))), 1)
+            annotated.remove((commit, D.inspectionSha256, value))
+            self.assertTrue(isomorphic(annotated, default))
+            for position in (0, 1):
+                prefix = export(f"prefix-{position}", "--include-inspections", "--at-position", str(position))
+                self.assertEqual(list(prefix.subject_objects(D.inspectionSha256)), marks if position else [])
             self.assertEqual(db.read_bytes(), before)
 
     def test_prefix_export_omits_later_payloads_and_keeps_record_ids(self):

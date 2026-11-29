@@ -16,7 +16,7 @@ def encoded(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
-def project(state, *, dataset_id, projection_title="Retry safety", reconciliation_only=False):
+def project(state, *, dataset_id, projection_title="Retry safety", reconciliation_only=False, inspection_hashes=None):
     """Describe recorded provenance, not truth, authenticated authorship, or authority."""
     if not isinstance(dataset_id, str) or not dataset_id.strip():
         raise ValueError("an explicit dataset identity is required")
@@ -111,6 +111,8 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
             activity = identity("local-commit", {"position": position - 1, "record": record})
             nodes[activity] = {"@id": activity, "@type": "prov:Activity", "doozer:eventKind": kind,
                                "doozer:journalPosition": position - 1, "prov:used": [ref(snapshots[-1]), ref(submitted)]}
+            if inspection_hashes is not None and position in inspection_hashes:
+                nodes[activity]["doozer:inspectionSha256"] = inspection_hashes[position]
             if kind == "patch":
                 nodes[activity]["doozer:maintenance"] = record["maintenance"]
                 dispositions = []
@@ -179,17 +181,23 @@ def main(argv=None):
     inputs.add_argument("--input", help="Existing workbench JSON artifact with a state member")
     inputs.add_argument("--db", help="Existing SQLite inbox; read directly without refreshing the projection")
     parser.add_argument("--dataset-id", required=True)
+    parser.add_argument("--include-inspections", action="store_true", help="Include recorded inspection hashes from --db")
     parser.add_argument("--at-position", type=int, help="Limit export to a recorded reconciliation prefix, not historical intake")
     parser.add_argument("--projection-title", default="Retry safety", help="Projection label; legacy default retained")
     parser.add_argument("--output", required=True)
     args = parser.parse_args(argv)
+    if args.include_inspections and args.db is None:
+        parser.error("--include-inspections requires --db")
+    inspection_hashes = None
     path = Path(args.output)
     if path.exists():
         raise ValueError("output exists; no overwrite")
     if args.db is not None:
         from scripts import source_inbox
 
-        state = source_inbox.snapshot(args.db)["state"]
+        saved = source_inbox.snapshot(args.db, include_inspections=args.include_inspections)
+        state = saved["state"]
+        inspection_hashes = saved.get("inspection_hashes")
         if len(encoded(state).encode()) > MAX_INPUT_BYTES:
             raise ValueError("inbox snapshot exceeds local export bound")
     else:
@@ -201,7 +209,8 @@ def main(argv=None):
     if args.at_position is not None:
         state = wb.reconciliation_prefix(state, args.at_position)
     result = project(state, dataset_id=args.dataset_id,
-                     projection_title=args.projection_title, reconciliation_only=args.at_position is not None)
+                     projection_title=args.projection_title, reconciliation_only=args.at_position is not None,
+                     inspection_hashes=inspection_hashes)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x") as stream:
         stream.write(json.dumps(result, indent=2, allow_nan=False) + "\n")

@@ -468,11 +468,15 @@ def pending(path, *, limit=20):
             "pending_count": total, "pending": rows, "truncated": total > limit}
 
 
-def snapshot(path):
-    """Read receipt and reconciliation state from the same database snapshot."""
+def snapshot(path, *, include_inspections=False):
+    """Read reconciliation state and optional inspection hashes in one snapshot."""
     with _reader(path) as db:
         position, state = _load(db)
-    return {"state": state, "reconciliation_position": position, "status": "receipt-snapshot", "network_calls": 0}
+        result = {"state": state, "reconciliation_position": position, "status": "receipt-snapshot", "network_calls": 0}
+        if include_inspections:
+            result["inspection_hashes"] = (dict(db.execute("SELECT position, inspection_sha256 FROM batch_inspection_receipts"))
+                                           if _has_table(db, "batch_inspection_receipts") else {})
+    return result
 
 
 def prepare_batch(path, source_ids, *, evidence_ids=(), nominate_evidence=False, compare_pair=None):

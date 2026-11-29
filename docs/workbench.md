@@ -535,7 +535,7 @@ For a durable inbox, use `--db runs/inbox.sqlite` instead of `--input`. The
 exporter takes one read-only SQLite snapshot and does not refresh the cached
 projection. It exports the same graph as the snapshot artifact for the same
 dataset ID and title. Add `--include-inspections` with `--db` to export recorded
-batch inspection hashes as `doozer:inspectionSha256` on the original commit
+batch and source-free maintenance inspection hashes as `doozer:inspectionSha256` on the original commit
 activities. This adds no report contents or reviewer identity and does not
 change graph IDs. A replay points to the original activity rather than claiming
 another inspection. With either input, `--at-position N` limits the graph to
@@ -1064,7 +1064,8 @@ the reviewed hash and revalidates through the durable maintenance gate. A new
 receipt, intervening reconciliation, or change to the gate invalidates the
 handoff. The state check runs inside the write transaction. The hash binds the
 inspection to a logical snapshot, not an authenticated reviewer or physical
-SQLite file. Existing saved-patch commands remain available; this workflow does
+SQLite file. A committed change retains the inspection hash in its receipt;
+a no-op creates no receipt. Existing saved-patch commands remain available; this workflow does
 not grant publication or model-call permission.
 
 For a deterministic baseline, preview exact duplicate retirements without a

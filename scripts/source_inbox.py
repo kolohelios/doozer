@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS reconciliation_receipts (
     revision INTEGER NOT NULL
 )
 """
+# Keep the original table name so existing batch inspection receipts remain readable.
 INSPECTION_RECEIPT_SCHEMA = """
 CREATE TABLE IF NOT EXISTS batch_inspection_receipts (
     position INTEGER PRIMARY KEY REFERENCES reconciliation_receipts(position),
@@ -194,6 +195,12 @@ def _commit(path, operation_id, *, base_position, patch, batch, analysis, route,
 
 def maintain(path, operation_id, *, base_position, patch, analysis, route, expected_state_sha256=None):
     """Persist maintenance over already processed evidence, without source intake."""
+    return _maintain(path, operation_id, base_position=base_position, patch=patch, analysis=analysis,
+                     route=route, expected_state_sha256=expected_state_sha256)
+
+
+def _maintain(path, operation_id, *, base_position, patch, analysis, route,
+              expected_state_sha256=None, inspection_sha256=None):
     def apply(state, args):
         request = args["maintenance"]
         return wb.maintain(state, request["patch"], request["analysis"], request["route"])
@@ -201,7 +208,8 @@ def maintain(path, operation_id, *, base_position, patch, analysis, route, expec
     operands = {"maintenance": {"patch": patch, "analysis": analysis, "route": route}}
     if expected_state_sha256 is not None:
         operands["expected_state_sha256"] = expected_state_sha256
-    return _transition(path, operation_id, base_position, operands, apply, record_rejection=True, allow_no_change=True)
+    return _transition(path, operation_id, base_position, operands, apply, record_rejection=True,
+                       allow_no_change=True, inspection_sha256=inspection_sha256)
 
 
 def state_digest(state):

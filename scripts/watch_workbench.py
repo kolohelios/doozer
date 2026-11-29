@@ -345,6 +345,9 @@ def play_markdown_revision(path, *, emit, pause=None):
                 emit("Source diff · processed → pending; not a supersession decision")
                 for line in inspected["source_comparison"]["diff"]:
                     emit("    " + line.rstrip("\r\n"))
+                for row in inspected["version_quote_check"]["claims"]:
+                    emit(f"Quote check · {row['claim_id']} ({row['scope']}): "
+                         f"{row['missing_quotes']}/{row['checked_quotes']} absent verbatim in pending version")
                 emit("Inspected · authored replacement not yet committed")
                 if pause:
                     pause()

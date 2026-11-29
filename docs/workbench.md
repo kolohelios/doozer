@@ -836,6 +836,12 @@ diff to a batch. The old version must already be shown as cited or explicitly
 selected evidence, and the new version must be in the pending batch. The diff
 counts toward the preparation byte limit and does not expand the citation list.
 Inspection retains the verified diff in the hashed report, not the commit request.
+It also reports which active claims quote the before version and how many of
+those quotes are absent verbatim from the after version. Use
+`compare-sources --check-citations` for the same read-only check without a patch.
+The check examines up to 64 distinct quotes per comparison (counted per claim)
+and reports truncation. Literal matches do not establish support, and missing
+matches do not invalidate citations to the earlier version.
 Watch two synthetic file versions go through intake and authored reconciliation:
 
 ```sh

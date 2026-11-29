@@ -17,6 +17,7 @@ MAX_BATCH_BYTES = 1024 * 1024
 MAX_BATCH_SOURCES = 64
 MAX_PREPARATION_BYTES = 128 * 1024
 MAX_BATCH_INSPECTION_BYTES = 4 * 1024 * 1024
+MAX_VERSION_QUOTE_CHECKS = 64
 BATCH_INSPECTION_VERSION = "local-batch-inspection-v3"
 MAX_COMMIT_BYTES = 1024 * 1024
 PROJECTION_VERSION = 1
@@ -550,6 +551,7 @@ def inspect_batch(path, prepared, proposal, *, query=None, scope=None):
               "semantic_judgment": "not-evaluated", "status": "inspected-in-isolated-copy"}
     if comparison is not None:
         report["source_comparison"] = comparison
+        report["version_quote_check"] = _version_quote_check(state, *pair)
     if query is not None:
         report["reader_comparison"] = wb.compare_discovery(state, updated, query, scope=scope)
     report["inspection_sha256"] = state_digest(report)
@@ -670,7 +672,7 @@ def source_versions(path, anchor, *, limit=20, with_usage=False):
     return result
 
 
-def compare_sources(path, before_id, after_id, *, at_position=None, pending_after=False):
+def compare_sources(path, before_id, after_id, *, at_position=None, pending_after=False, check_citations=False):
     """Diff two selected whole-text records at the same anchor."""
     if pending_after and at_position is not None:
         raise ValueError("pending comparison requires the current inbox, not a reconciliation prefix")
@@ -679,7 +681,10 @@ def compare_sources(path, before_id, after_id, *, at_position=None, pending_afte
     if before_id == after_id:
         raise ValueError("select two distinct source IDs")
     state, positions = _reader_state(path, at_position)
-    return _reader_result(_compare_source_text(state, before_id, after_id, pending_after=pending_after), positions)
+    result = _compare_source_text(state, before_id, after_id, pending_after=pending_after)
+    if check_citations:
+        result["version_quote_check"] = _version_quote_check(state, before_id, after_id)
+    return _reader_result(result, positions)
 
 
 def _compare_source_text(state, before_id, after_id, *, pending_after):
@@ -701,6 +706,27 @@ def _compare_source_text(state, before_id, after_id, *, pending_after):
             "before_status": before_status, "after_status": after_status,
             "diff": list(unified_diff(left, right, fromfile=before_id, tofile=after_id)),
             "boundary": "Caller-selected text comparison; order does not establish supersession or authority."}
+
+
+def _version_quote_check(state, before_id, after_id):
+    """Check whether active claims' literal before-source quotes occur in the after text."""
+    after_text = state["received"][after_id]["text"]  # Caller has rejected excerpt sets.
+    rows = []
+    checked = 0
+    truncated = False
+    for key, claim in sorted(state["claims"].items()):
+        quotes = sorted({c["quote"] for c in claim["evidence"] if c["source"] == before_id})
+        remaining = MAX_VERSION_QUOTE_CHECKS - checked
+        selected = quotes[:remaining]
+        if selected:
+            rows.append({"claim_id": key, "scope": claim["scope"], "checked_quotes": len(selected),
+                         "missing_quotes": sum(quote not in after_text for quote in selected)})
+            checked += len(selected)
+        if len(quotes) > remaining:
+            truncated = True
+            break
+    return {"claims": rows, "truncated": truncated,
+            "boundary": "Literal occurrence only, not support or supersession. Existing citations are unchanged."}
 
 
 def show_source(path, source_id, *, at_position=None):
@@ -897,6 +923,7 @@ def main(argv=None):
     source_diff.add_argument("--before-id", required=True)
     source_diff.add_argument("--after-id", required=True)
     source_diff.add_argument("--pending-after", action="store_true", help="Include the explicitly named pending after source")
+    source_diff.add_argument("--check-citations", action="store_true", help="Check whether active before-source quotes occur in the after text")
     source_view = modes.add_parser("show-source", help="Show one processed source and its retained metadata")
     source_view.add_argument("--source-id", required=True)
     source_search = modes.add_parser("search-sources", help="Find processed sources by words in their retained text")
@@ -963,7 +990,7 @@ def main(argv=None):
         print(json.dumps(source_versions(args.db, args.anchor, limit=args.limit, with_usage=args.with_usage), indent=2))
     elif args.mode == "compare-sources":
         print(json.dumps(compare_sources(args.db, args.before_id, args.after_id, at_position=args.at_position,
-                                         pending_after=args.pending_after), indent=2))
+                                         pending_after=args.pending_after, check_citations=args.check_citations), indent=2))
     elif args.mode == "show-source":
         print(json.dumps(show_source(args.db, args.source_id, at_position=args.at_position), indent=2))
     elif args.mode == "source-usage":

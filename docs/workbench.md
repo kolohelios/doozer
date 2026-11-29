@@ -817,7 +817,11 @@ bytes identify the version: unchanged bytes reuse the receipt, while an edit
 creates a separate pending record without superseding the old one. Use
 `source-versions --anchor 'fixture://notes/closing'` to list matching IDs in
 intake order, with their processed or pending status but no source text. The
-list does not select a current version. To compare two explicitly selected,
+list does not select a current version. Add `--with-usage` to count distinct
+active and historical claims that directly cite each listed version. Use
+`source-usage --source-id ID` for the claim IDs and scopes. A restored version
+can be pending and still have historical citations; counts are not a measure
+of authority or support. To compare two explicitly selected,
 processed versions, use `compare-sources --before-id ID --after-id ID` on the
 same inbox. It returns a line diff for whole retained texts sharing an exact
 anchor, limited to 2,048 lines per version. It refuses excerpt sets rather

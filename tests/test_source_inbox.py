@@ -229,6 +229,14 @@ class SourceInboxTests(unittest.TestCase):
         ])
         self.assertEqual(versions["positions"], {"reconciliation": 1, "intake": 2})
         self.assertNotIn("Café", output.getvalue())
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "source-versions", "--anchor", anchor, "--with-usage"]), 0)
+        counted = json.loads(output.getvalue())
+        self.assertNotIn("Café", output.getvalue())
+        for row, expected in zip(counted["versions"], ({"active": 1, "historical": 0}, {"active": 0, "historical": 0})):
+            usage = inbox.source_usage(self.path, row["source_id"])
+            self.assertEqual(row["citing_claim_counts"], expected)
+            self.assertEqual(row["citing_claim_counts"], {k: len(usage[k]) for k in expected})
         limited = inbox.source_versions(self.path, anchor, limit=1)
         self.assertEqual(limited["version_count"], 2)
         self.assertTrue(limited["truncated"])

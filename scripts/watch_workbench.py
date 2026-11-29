@@ -309,9 +309,12 @@ def play_markdown_revision(path, *, emit, pause=None):
     def show():
         nonlocal previous
         previous = poll(path, emit=emit, previous=previous)
-        versions = inbox.source_versions(path, anchor)["versions"]
+        versions = inbox.source_versions(path, anchor, with_usage=True)["versions"]
         view = inbox.browse(path, scope)
         emit("Versions  · " + ", ".join(f"{v['intake_position']}: {v['status']}" for v in versions))
+        emit("Claim use · " + "; ".join(
+            f"{v['intake_position']}: {v['citing_claim_counts']['active']} active, "
+            f"{v['citing_claim_counts']['historical']} historical" for v in versions))
         emit("Inventory · " + ("; ".join(claim["text"] for claim in view["claims"]) or "no active guidance"))
 
     with TemporaryDirectory(prefix="doozer-markdown-") as directory:

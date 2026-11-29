@@ -821,7 +821,11 @@ list does not select a current version. Add `--with-usage` to count distinct
 active and historical claims that directly cite each listed version. Use
 `source-usage --source-id ID` for the claim IDs and scopes. A restored version
 can be pending and still have historical citations; counts are not a measure
-of authority or support. To compare two explicitly selected,
+of authority or support. Add `--at-position N` to see only versions visible
+in that reconciliation prefix, ordered by source ID. Intake positions are
+unknown in this view. `not-processed` means processing is not in effect for
+a known version; it does not reconstruct the historical pending queue.
+To compare two explicitly selected,
 processed versions, use `compare-sources --before-id ID --after-id ID` on the
 same inbox. It returns a line diff for whole retained texts sharing an exact
 anchor, limited to 2,048 lines per version. It refuses excerpt sets rather

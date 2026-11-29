@@ -640,28 +640,27 @@ def _source_status(state, source_id, at_position):
     return "processed" if source_id in state["processed"] else "pending"
 
 
-def source_versions(path, anchor, *, limit=20, with_usage=False):
+def source_versions(path, anchor, *, limit=20, with_usage=False, at_position=None):
     """List locally received versions at an exact anchor without selecting one."""
     if not isinstance(anchor, str) or not anchor.strip():
         raise ValueError("source versions require a nonempty exact anchor")
     if type(limit) is not int or not 1 <= limit <= 256:
         raise ValueError("source version limit must be between 1 and 256")
-    with _reader(path) as db:
-        reconciliation, state = _load(db)
-        _, intake = _heads(db)
-        processed = set(state["processed"])
-        versions = []
-        total = 0
-        for position, key in db.execute("SELECT position, source_id FROM source_inbox ORDER BY position"):
-            if state["received"][key]["anchor"] != anchor:
-                continue
-            total += 1
-            if len(versions) < limit:
-                versions.append({"source_id": key, "intake_position": position,
-                                 "status": "processed" if key in processed else "pending"})
+    if at_position is None:
+        with _reader(path) as db:
+            reconciliation, state = _load(db)
+            _, intake = _heads(db)
+            versions, total = _version_rows(state, anchor, limit, db.execute(
+                "SELECT position, source_id FROM source_inbox ORDER BY position"), unprocessed="pending")
+        positions = {"reconciliation": reconciliation, "intake": intake}
+        order = "Local receipt order only"
+    else:
+        state, positions = _reader_state(path, at_position)
+        versions, total = _version_rows(state, anchor, limit, ((None, key) for key in sorted(state["received"])),
+                                        unprocessed="not-processed")
+        order = "Reconciliation-visible versions in source ID order only"
     result = {"anchor": anchor, "versions": versions, "version_count": total, "truncated": total > limit,
-              "positions": {"reconciliation": reconciliation, "intake": intake},
-              "boundary": "Local receipt order only; shared anchors and recency do not establish supersession or authority."}
+              "boundary": f"{order}; shared anchors and recency do not establish supersession or authority."}
     if with_usage:
         counts = {row["source_id"]: {"active": 0, "historical": 0} for row in versions}
         for source_id, membership, _, _ in _claim_citations(state, counts.keys()):
@@ -669,7 +668,21 @@ def source_versions(path, anchor, *, limit=20, with_usage=False):
         for row in versions:
             row["citing_claim_counts"] = counts[row["source_id"]]
         result["usage_boundary"] = "Distinct directly citing claims only; historical citations can remain after restore reopens processing."
-    return result
+    return _reader_result(result, positions)
+
+
+def _version_rows(state, anchor, limit, receipts, *, unprocessed):
+    processed = set(state["processed"])
+    versions = []
+    total = 0
+    for position, key in receipts:
+        if state["received"][key]["anchor"] != anchor:
+            continue
+        total += 1
+        if len(versions) < limit:
+            versions.append({"source_id": key, "intake_position": position,
+                             "status": "processed" if key in processed else unprocessed})
+    return versions, total
 
 
 def compare_sources(path, before_id, after_id, *, at_position=None, pending_after=False, check_citations=False):
@@ -929,7 +942,7 @@ def main(argv=None):
     source_search = modes.add_parser("search-sources", help="Find processed sources by words in their retained text")
     source_search.add_argument("--query", required=True)
     source_search.add_argument("--limit", type=int, default=10)
-    for reader in (trail, search, browse_mode, usage, source_view, source_search, source_diff):
+    for reader in (trail, search, browse_mode, usage, versions, source_view, source_search, source_diff):
         reader.add_argument("--at-position", type=int, help="Read a recorded reconciliation prefix, not historical intake")
     comparison = modes.add_parser("compare", help="Compare lexical search at two recorded reconciliation positions")
     comparison.add_argument("--query", required=True)
@@ -987,7 +1000,8 @@ def main(argv=None):
     elif args.mode == "search-sources":
         print(json.dumps(search_sources(args.db, args.query, limit=args.limit, at_position=args.at_position), indent=2))
     elif args.mode == "source-versions":
-        print(json.dumps(source_versions(args.db, args.anchor, limit=args.limit, with_usage=args.with_usage), indent=2))
+        print(json.dumps(source_versions(args.db, args.anchor, limit=args.limit, with_usage=args.with_usage,
+                                         at_position=args.at_position), indent=2))
     elif args.mode == "compare-sources":
         print(json.dumps(compare_sources(args.db, args.before_id, args.after_id, at_position=args.at_position,
                                          pending_after=args.pending_after, check_citations=args.check_citations), indent=2))

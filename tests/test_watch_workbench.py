@@ -176,6 +176,27 @@ class WatchWorkbenchTests(unittest.TestCase):
                 self.assertEqual(view["positions"]["intake"], 2)
             self.assertEqual(inbox.activity(path)["positions"], (4, 2))
             self.assertEqual(inbox.evidence(path, "closure-1")["status"], "historical-claim")
+            first_id, second_id = [v["source_id"] for v in replayed["versions"]]
+            inbox.receive(path, "never-reconciled", {"kind": "document", "anchor": anchor,
+                                                      "scope": "inventory", "text": "Unprocessed third revision."})
+            physical = path.read_bytes()
+            for position, expected in (
+                (0, {}),
+                (1, {first_id: ("processed", 1, 0)}),
+                (2, {first_id: ("processed", 1, 1), second_id: ("processed", 1, 0)}),
+                (3, {first_id: ("processed", 1, 1), second_id: ("not-processed", 0, 1)}),
+                (4, {first_id: ("processed", 1, 1), second_id: ("processed", 1, 0)}),
+            ):
+                prefix = inbox.source_versions(path, anchor, with_usage=True, at_position=position)
+                self.assertEqual(prefix["positions"], {"reconciliation": position, "intake": None})
+                self.assertEqual(prefix["version_count"], len(expected))
+                self.assertEqual([row["source_id"] for row in prefix["versions"]], sorted(expected))
+                for row in prefix["versions"]:
+                    status, active, historical = expected[row["source_id"]]
+                    self.assertIsNone(row["intake_position"])
+                    self.assertEqual(row["status"], status)
+                    self.assertEqual(row["citing_claim_counts"], {"active": active, "historical": historical})
+            self.assertEqual(path.read_bytes(), physical)
         self.assertIn("Versions  · 1: processed, 2: pending", lines)
         self.assertIn("Claim use · 1: 1 active, 1 historical; 2: 0 active, 1 historical", lines)
         self.assertIn("    -Count the lanterns twice.", lines)

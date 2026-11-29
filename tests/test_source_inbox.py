@@ -242,6 +242,14 @@ class SourceInboxTests(unittest.TestCase):
         self.assertTrue(limited["truncated"])
         self.assertEqual(limited["versions"], versions["versions"][:1])
         self.assertEqual(inbox.source_versions(self.path, anchor + "/other")["versions"], [])
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "source-versions", "--anchor", anchor,
+                                         "--with-usage", "--at-position", "1"]), 0)
+        prefix = json.loads(output.getvalue())
+        self.assertEqual(prefix["positions"], {"reconciliation": 1, "intake": None})
+        self.assertEqual(prefix["versions"], [{**counted["versions"][0], "intake_position": None}])
+        self.assertNotIn(second["source_id"], output.getvalue())
+        self.assertNotIn("Café", output.getvalue())
         self.assertEqual(self.path.read_bytes(), physical)
         markdown.write_bytes(b"\xff")
         with self.assertRaisesRegex(ValueError, "must be UTF-8"):

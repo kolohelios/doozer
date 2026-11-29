@@ -638,7 +638,7 @@ def _source_status(state, source_id, at_position):
     return "processed" if source_id in state["processed"] else "pending"
 
 
-def source_versions(path, anchor, *, limit=20):
+def source_versions(path, anchor, *, limit=20, with_usage=False):
     """List locally received versions at an exact anchor without selecting one."""
     if not isinstance(anchor, str) or not anchor.strip():
         raise ValueError("source versions require a nonempty exact anchor")
@@ -657,9 +657,17 @@ def source_versions(path, anchor, *, limit=20):
             if len(versions) < limit:
                 versions.append({"source_id": key, "intake_position": position,
                                  "status": "processed" if key in processed else "pending"})
-    return {"anchor": anchor, "versions": versions, "version_count": total, "truncated": total > limit,
-            "positions": {"reconciliation": reconciliation, "intake": intake},
-            "boundary": "Local receipt order only; shared anchors and recency do not establish supersession or authority."}
+    result = {"anchor": anchor, "versions": versions, "version_count": total, "truncated": total > limit,
+              "positions": {"reconciliation": reconciliation, "intake": intake},
+              "boundary": "Local receipt order only; shared anchors and recency do not establish supersession or authority."}
+    if with_usage:
+        counts = {row["source_id"]: {"active": 0, "historical": 0} for row in versions}
+        for source_id, membership, _, _ in _claim_citations(state, counts.keys()):
+            counts[source_id][membership] += 1
+        for row in versions:
+            row["citing_claim_counts"] = counts[row["source_id"]]
+        result["usage_boundary"] = "Distinct directly citing claims only; historical citations can remain after restore reopens processing."
+    return result
 
 
 def compare_sources(path, before_id, after_id, *, at_position=None, pending_after=False):
@@ -720,20 +728,26 @@ def _source_processing_history(state, source_id):
     return events
 
 
+def _claim_citations(state, source_ids):
+    for key, claim in state["history"].items():
+        matches = {citation["source"] for citation in claim["evidence"]} & source_ids
+        membership = "active" if key in state["claims"] else "historical"
+        for source_id in matches:
+            yield source_id, membership, key, claim["scope"]
+
+
 def source_usage(path, source_id, *, at_position=None, processing_history=False):
     """List active and historical citations to one exact source ID."""
     wb.validate("#ID", source_id)
     state, positions = _reader_state(path, at_position)
     source = state["received"].get(source_id)
     status = _source_status(state, source_id, at_position)
-    active, historical = [], []
-    for key, claim in sorted(state["history"].items()):
-        if any(citation["source"] == source_id for citation in claim["evidence"]):
-            target = active if key in state["claims"] else historical
-            target.append({"id": key, "scope": claim["scope"]})
+    usage = {"active": [], "historical": []}
+    for _, membership, key, scope in sorted(_claim_citations(state, {source_id})):
+        usage[membership].append({"id": key, "scope": scope})
     result = {"revision": state["revision"], "source_id": source_id, "status": status,
               "anchor": source["anchor"] if status == "processed" else None,
-              "active": active, "historical": historical,
+              **usage,
               "boundary": "Direct citations only; not reply links, derivation, or evidence of entailment."}
     if processing_history:
         result["processing_history"] = _source_processing_history(state, source_id)
@@ -878,6 +892,7 @@ def main(argv=None):
     versions = modes.add_parser("source-versions", help="List received source versions at an exact anchor without text")
     versions.add_argument("--anchor", required=True)
     versions.add_argument("--limit", type=int, default=20)
+    versions.add_argument("--with-usage", action="store_true", help="Count active and historical claims citing each version")
     source_diff = modes.add_parser("compare-sources", help="Diff selected whole-text versions at the same exact anchor")
     source_diff.add_argument("--before-id", required=True)
     source_diff.add_argument("--after-id", required=True)
@@ -945,7 +960,7 @@ def main(argv=None):
     elif args.mode == "search-sources":
         print(json.dumps(search_sources(args.db, args.query, limit=args.limit, at_position=args.at_position), indent=2))
     elif args.mode == "source-versions":
-        print(json.dumps(source_versions(args.db, args.anchor, limit=args.limit), indent=2))
+        print(json.dumps(source_versions(args.db, args.anchor, limit=args.limit, with_usage=args.with_usage), indent=2))
     elif args.mode == "compare-sources":
         print(json.dumps(compare_sources(args.db, args.before_id, args.after_id, at_position=args.at_position,
                                          pending_after=args.pending_after), indent=2))

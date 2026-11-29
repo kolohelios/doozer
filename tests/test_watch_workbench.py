@@ -153,7 +153,7 @@ class WatchWorkbenchTests(unittest.TestCase):
             lines, checkpoints = [], []
 
             def pause():
-                checkpoints.append((inbox.browse(path, "inventory"), inbox.source_versions(path, anchor)))
+                checkpoints.append((inbox.browse(path, "inventory"), inbox.source_versions(path, anchor, with_usage=True)))
 
             with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
                 self.assertEqual(watch.play_markdown_revision(path, emit=lines.append, pause=pause), 0)
@@ -162,12 +162,22 @@ class WatchWorkbenchTests(unittest.TestCase):
             self.assertEqual([row["status"] for row in pending[1]["versions"]], ["processed", "pending"])
             self.assertEqual([row["id"] for row in applied[0]["claims"]], ["closure-2"])
             self.assertEqual(restored[0]["claims"], first[0]["claims"])
-            self.assertEqual(restored[1]["versions"], pending[1]["versions"])
             self.assertEqual(inbox.browse(path, "inventory")["claims"], applied[0]["claims"])
-            self.assertEqual(inbox.source_versions(path, anchor)["versions"], applied[1]["versions"])
+            replayed = inbox.source_versions(path, anchor, with_usage=True)
+            self.assertEqual(replayed["versions"], applied[1]["versions"])
+            for view, statuses, counts in (
+                (pending[1], ["processed", "pending"], [(1, 0), (0, 0)]),
+                (applied[1], ["processed", "processed"], [(1, 1), (1, 0)]),
+                (restored[1], ["processed", "pending"], [(1, 1), (0, 1)]),
+            ):
+                self.assertEqual([v["status"] for v in view["versions"]], statuses)
+                self.assertEqual([v["citing_claim_counts"] for v in view["versions"]],
+                                 [{"active": a, "historical": h} for a, h in counts])
+                self.assertEqual(view["positions"]["intake"], 2)
             self.assertEqual(inbox.activity(path)["positions"], (4, 2))
             self.assertEqual(inbox.evidence(path, "closure-1")["status"], "historical-claim")
         self.assertIn("Versions  · 1: processed, 2: pending", lines)
+        self.assertIn("Claim use · 1: 1 active, 1 historical; 2: 0 active, 1 historical", lines)
         self.assertIn("    -Count the lanterns twice.", lines)
         self.assertIn("    +Count the lanterns once.", lines)
         preview = lines.index("Inspected · authored replacement not yet committed")

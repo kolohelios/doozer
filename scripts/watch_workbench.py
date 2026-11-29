@@ -348,6 +348,11 @@ def play_markdown_revision(path, *, emit, pause=None):
                 for row in inspected["version_quote_check"]["claims"]:
                     emit(f"Quote check · {row['claim_id']} ({row['scope']}): "
                          f"{row['missing_quotes']}/{row['checked_quotes']} absent verbatim in pending version")
+                usage = inspected["source_usage_impact"]
+                for row in usage["changes"]:
+                    emit(f"Active link · {row['change']}: {row['claim_id']} ({row['scope']}) → {row['source_id']}")
+                if usage["truncated"]:
+                    emit(f"Active link · showing {len(usage['changes'])} of {usage['change_count']} changes")
                 emit("Inspected · authored replacement not yet committed")
                 if pause:
                     pause()

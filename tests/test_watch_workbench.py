@@ -225,6 +225,11 @@ class WatchWorkbenchTests(unittest.TestCase):
         commit = next(i for i, line in enumerate(lines) if line.endswith(": authored-markdown-2"))
         self.assertLess(lines.index("    +Count the lanterns once."), preview)
         self.assertLess(lines.index("Quote check · closure-1 (inventory): 1/1 absent verbatim in pending version"), preview)
+        active_links = [line for line in lines[:preview] if line.startswith("Active link ·")]
+        self.assertCountEqual(active_links, [
+            f"Active link · {row['change']}: {row['claim_id']} ({row['scope']}) → {row['source_id']}"
+            for row in comparison["changes"]
+        ])
         self.assertLess(preview, commit)
         self.assertTrue(any(line.startswith("Replayed  · reconciliation 4,") for line in lines))
 

@@ -196,6 +196,26 @@ class WatchWorkbenchTests(unittest.TestCase):
                     self.assertIsNone(row["intake_position"])
                     self.assertEqual(row["status"], status)
                     self.assertEqual(row["citing_claim_counts"], {"active": active, "historical": historical})
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(inbox.main(["--db", str(path), "compare-source-usage", "--anchor", anchor,
+                                             "--from-position", "1", "--to-position", "2"]), 0)
+            comparison = json.loads(output.getvalue())
+            self.assertEqual(comparison["change_count"], 3)
+            self.assertFalse(comparison["truncated"])
+            self.assertEqual({(row["source_id"], row["claim_id"], row["change"]) for row in comparison["changes"]},
+                             {(first_id, "closure-1", "removed"), (first_id, "closure-2", "added"),
+                              (second_id, "closure-2", "added")})
+            self.assertTrue(all(row["scope"] == "inventory" for row in comparison["changes"]))
+            self.assertNotIn("Count the lanterns", output.getvalue())
+            self.assertNotIn("never-reconciled", output.getvalue())
+            limited = inbox.compare_source_usage(path, anchor, from_position=1, to_position=2, limit=1)
+            self.assertTrue(limited["truncated"])
+            self.assertEqual(limited["changes"], comparison["changes"][:1])
+            undone = inbox.compare_source_usage(path, anchor, from_position=2, to_position=3)
+            invert = {"added": "removed", "removed": "added"}
+            self.assertEqual(undone["changes"], [{**row, "change": invert[row["change"]]} for row in comparison["changes"]])
+            net = inbox.compare_source_usage(path, anchor, from_position=2, to_position=4)
+            self.assertEqual(net["changes"], [])
             self.assertEqual(path.read_bytes(), physical)
         self.assertIn("Versions  · 1: processed, 2: pending", lines)
         self.assertIn("Claim use · 1: 1 active, 1 historical; 2: 0 active, 1 historical", lines)

@@ -251,21 +251,32 @@ class SourceInboxTests(unittest.TestCase):
     def test_compare_sources_shows_only_processed_whole_text_at_same_anchor(self):
         before_id, after_id = "old-note", "new-note"
         anchor = "fixture://lantern/notes"
-        first = {**SOURCE, "anchor": anchor}
-        second_text = SOURCE["text"].replace("twice", "once")
+        retained_quote = "Inventory closes at dusk."
+        first = {**SOURCE, "anchor": anchor, "text": SOURCE["text"] + " " + retained_quote}
+        second_text = retained_quote + " " + SOURCE["text"].replace("twice", "once")
         second = {**first, "text": second_text}
         inbox.receive(self.path, before_id, first)
-        inbox.commit(self.path, "apply-old", **reconciliation(before_id))
+        old_request = reconciliation(before_id)
+        old_request["analysis"]["assertions"][0]["evidence"].append({"source": before_id, "quote": retained_quote})
+        inbox.commit(self.path, "apply-old", **old_request)
         inbox.receive(self.path, after_id, second)
         with self.assertRaisesRegex(ValueError, "requires two processed sources"):
             inbox.compare_sources(self.path, before_id, after_id)
         physical = self.path.read_bytes()
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(inbox.main(["--db", str(self.path), "compare-sources", "--before-id", before_id,
-                                         "--after-id", after_id, "--pending-after"]), 0)
+                                         "--after-id", after_id, "--pending-after", "--check-citations"]), 0)
         pending = json.loads(output.getvalue())
         self.assertEqual((pending["before_status"], pending["after_status"]), ("processed", "pending"))
-        self.assertEqual(pending["diff"][-2:], ["-" + SOURCE["text"], "+" + second_text])
+        self.assertEqual(pending["diff"][-2:], ["-" + first["text"], "+" + second_text])
+        check = pending["version_quote_check"]
+        self.assertFalse(check["truncated"])
+        self.assertEqual(check["claims"], [{"claim_id": "claim-old-note", "scope": "inventory",
+                                            "checked_quotes": 2, "missing_quotes": 1}])
+        with patch.object(inbox, "MAX_VERSION_QUOTE_CHECKS", 1):
+            bounded = inbox.compare_sources(self.path, before_id, after_id, pending_after=True, check_citations=True)
+        self.assertTrue(bounded["version_quote_check"]["truncated"])
+        self.assertEqual(bounded["version_quote_check"]["claims"][0]["checked_quotes"], 1)
         self.assertEqual(self.path.read_bytes(), physical)
         with self.assertRaisesRegex(ValueError, "not a reconciliation prefix"):
             inbox.compare_sources(self.path, before_id, after_id, at_position=1, pending_after=True)
@@ -286,6 +297,7 @@ class SourceInboxTests(unittest.TestCase):
         report = inbox.inspect_batch(self.path, prepared, proposal)
         self.assertEqual(report["request"], inbox.inspect_batch(self.path, plain, proposal)["request"])
         self.assertEqual(report["source_comparison"], prepared["source_comparison"])
+        self.assertEqual(report["version_quote_check"], check)
         edited = {**report, "source_comparison": {**report["source_comparison"], "diff": ["changed"]}}
         with self.assertRaisesRegex(ValueError, "exact batch inspection hash required"):
             inbox.apply_batch(self.path, "edited-diff", edited, inspection_sha256=report["inspection_sha256"])
@@ -304,7 +316,8 @@ class SourceInboxTests(unittest.TestCase):
                                          "--after-id", after_id]), 0)
         diff = json.loads(output.getvalue())
         self.assertEqual(diff["anchor"], anchor)
-        self.assertEqual(diff["diff"][-2:], ["-" + SOURCE["text"], "+" + second_text])
+        self.assertEqual(diff["diff"], pending["diff"])
+        self.assertNotIn("version_quote_check", diff)
         self.assertIn("does not establish supersession", diff["boundary"])
         with self.assertRaisesRegex(ValueError, "requires two processed sources"):
             inbox.compare_sources(self.path, before_id, after_id, at_position=1)

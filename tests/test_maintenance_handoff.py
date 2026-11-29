@@ -45,6 +45,12 @@ class MaintenanceHandoffTests(unittest.TestCase):
         self.assertEqual(handoff.apply(self.path, "maintain-one", report, inspection_sha256=digest), receipt)
         self.assertEqual(receipt["inspection_sha256"], digest)
         self.assertEqual(inbox.explain(self.path, receipt["position"])["inspection_sha256"], digest)
+        verified = inbox.verify_inspection(self.path, receipt["position"], report)
+        self.assertEqual(verified["inspection_sha256"], digest)
+        self.assertEqual(verified["operation_id"], "maintain-one")
+        altered = {**report, "inspection": {**report["inspection"], "before": None}}
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            inbox.verify_inspection(self.path, receipt["position"], altered)
         with self.assertRaisesRegex(ValueError, "operation identity reused with different content"):
             inbox.maintain(self.path, "maintain-one", **report["inspection"]["request"])
         snapshot = inbox.snapshot(self.path, include_inspections=True)

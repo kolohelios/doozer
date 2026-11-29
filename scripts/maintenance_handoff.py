@@ -186,7 +186,7 @@ def apply(path, operation_id, report, *, inspection_sha256):
         patch = proposal
     if patch != request["patch"]:
         raise ValueError("saved patch and inspected request disagree")
-    return inbox.maintain(path, operation_id, **request)
+    return inbox._maintain(path, operation_id, **request, inspection_sha256=inspection_sha256)
 
 
 def compact_duplicates(path, *, max_retirements):

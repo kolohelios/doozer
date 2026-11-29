@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from scripts import maintenance_handoff as handoff, source_inbox as inbox, workbench as wb
+from scripts import maintenance_handoff as handoff, provenance, source_inbox as inbox, workbench as wb
 from tests.test_source_inbox import SOURCE, reconciliation
 
 
@@ -43,9 +43,30 @@ class MaintenanceHandoffTests(unittest.TestCase):
         digest = report["inspection_sha256"]
         receipt = handoff.apply(self.path, "maintain-one", report, inspection_sha256=digest)
         self.assertEqual(handoff.apply(self.path, "maintain-one", report, inspection_sha256=digest), receipt)
-        saved = inbox.snapshot(self.path)["state"]
+        self.assertEqual(receipt["inspection_sha256"], digest)
+        self.assertEqual(inbox.explain(self.path, receipt["position"])["inspection_sha256"], digest)
+        with self.assertRaisesRegex(ValueError, "operation identity reused with different content"):
+            inbox.maintain(self.path, "maintain-one", **report["inspection"]["request"])
+        snapshot = inbox.snapshot(self.path, include_inspections=True)
+        saved = snapshot["state"]
+        exported = provenance.project(saved, dataset_id="maintenance-fixture",
+                                      inspection_hashes=snapshot["inspection_hashes"])
+        marked = [node for node in exported["@graph"] if "doozer:inspectionSha256" in node]
+        self.assertEqual(len(marked), 1)
+        self.assertEqual(marked[0]["doozer:inspectionSha256"], digest)
+        self.assertTrue(marked[0]["doozer:maintenance"])
         self.assertEqual(saved["journal"][-1]["patch"], self.patch)
         self.assertEqual(wb.resolve(saved, "claim-count-one")["id"], "scoped-count")
+
+    def test_inspected_no_op_does_not_record_receipt(self):
+        raw = json.dumps({**self.patch, "operations": [], "rationale": "Keep the existing claims."}).encode()
+        report = handoff.inspect(self.path, raw)
+        physical = self.path.read_bytes()
+        receipt = handoff.apply(self.path, "maintain-no-op", report, inspection_sha256=report["inspection_sha256"])
+        self.assertEqual(receipt["status"], "no-change")
+        self.assertNotIn("inspection_sha256", receipt)
+        self.assertEqual(inbox.snapshot(self.path, include_inspections=True)["inspection_hashes"], {})
+        self.assertEqual(self.path.read_bytes(), physical)
 
     def test_inspection_reports_replaced_quote_without_losing_source_path(self):
         physical = self.path.read_bytes()

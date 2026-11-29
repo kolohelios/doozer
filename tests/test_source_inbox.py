@@ -454,16 +454,32 @@ class SourceInboxTests(unittest.TestCase):
             inbox.apply_batch(self.path, "apply-one", inspected, inspection_sha256=digest)
         self.assertEqual(inbox.snapshot(self.path)["reconciliation_position"], 0)
         self.assertEqual(inbox.activity(self.path)["rejections"], [])
-        inspected = inbox.inspect_batch(self.path, inbox.prepare_batch(self.path, ["count-one"]), proposal)
+        prepared = inbox.prepare_batch(self.path, ["count-one"])
+        inspected = inbox.inspect_batch(self.path, prepared, proposal)
+        alternative = inbox.inspect_batch(self.path, prepared, proposal, query="lanterns")
+        self.assertEqual(inspected["request"], alternative["request"])
         digest = inspected["inspection_sha256"]
+        self.assertNotEqual(digest, alternative["inspection_sha256"])
         artifact = self.path.with_suffix(".inspection.json")
         artifact.write_text(json.dumps(inspected, indent=2))
+        with patch.object(inbox, "_sync_directory", side_effect=OSError("lost acknowledgment")):
+            with self.assertRaisesRegex(OSError, "lost acknowledgment"):
+                inbox.apply_batch(self.path, "apply-one", inspected, inspection_sha256=digest)
+        self.assertEqual(inbox.explain(self.path, 1)["inspection_sha256"], digest)
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(inbox.main(["--db", str(self.path), "apply-batch", "--inspection", str(artifact),
                                          "--sha256", digest, "--operation-id", "apply-one"]), 0)
         receipt = json.loads(output.getvalue())
         self.assertEqual(wb.project(inbox.snapshot(self.path)["state"]), inspected["after"])
+        self.assertEqual(receipt["inspection_sha256"], digest)
+        self.assertEqual(inbox.explain(self.path, 1)["inspection_sha256"], digest)
+        physical = self.path.read_bytes()
         self.assertEqual(inbox.apply_batch(self.path, "apply-one", inspected, inspection_sha256=digest), receipt)
+        with self.assertRaisesRegex(ValueError, "operation identity reused with different content"):
+            inbox.apply_batch(self.path, "apply-one", alternative, inspection_sha256=alternative["inspection_sha256"])
+        with self.assertRaisesRegex(ValueError, "operation identity reused with different content"):
+            inbox.commit(self.path, "apply-one", **inspected["request"])
+        self.assertEqual(self.path.read_bytes(), physical)
 
     def test_inspect_batch_reports_reader_scope_loss_without_changing_request(self):
         inbox.receive(self.path, "count-one", SOURCE)

@@ -176,6 +176,12 @@ class WatchWorkbenchTests(unittest.TestCase):
                 self.assertEqual(view["positions"]["intake"], 2)
             self.assertEqual(inbox.activity(path)["positions"], (4, 2))
             self.assertEqual(inbox.evidence(path, "closure-1")["status"], "historical-claim")
+            original = inbox.explain(path, 2)
+            self.assertRegex(original["inspection_sha256"], r"^[0-9a-f]{64}$")
+            self.assertNotIn("inspection_sha256", inbox.explain(path, 3))
+            replay = inbox.explain(path, 4)
+            self.assertEqual(replay["replayed_position"], 2)
+            self.assertNotIn("inspection_sha256", replay)
             first_id, second_id = [v["source_id"] for v in replayed["versions"]]
             inbox.receive(path, "never-reconciled", {"kind": "document", "anchor": anchor,
                                                       "scope": "inventory", "text": "Unprocessed third revision."})

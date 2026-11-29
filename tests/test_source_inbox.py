@@ -309,11 +309,17 @@ class SourceInboxTests(unittest.TestCase):
         edited = {**report, "source_comparison": {**report["source_comparison"], "diff": ["changed"]}}
         with self.assertRaisesRegex(ValueError, "exact batch inspection hash required"):
             inbox.apply_batch(self.path, "edited-diff", edited, inspection_sha256=report["inspection_sha256"])
-        prepared["source_comparison"]["diff"] = ["changed"]
+        tampered = {**prepared, "source_comparison": edited["source_comparison"]}
         with self.assertRaisesRegex(ValueError, "no longer matches"):
-            inbox.inspect_batch(self.path, prepared, proposal)
+            inbox.inspect_batch(self.path, tampered, proposal)
         self.assertEqual(self.path.read_bytes(), physical)
-        inbox.commit(self.path, "apply-new", **request)
+        usage = report["source_usage_impact"]
+        self.assertEqual(usage["changes"], [{"source_id": after_id, "claim_id": "claim-new-note",
+                                             "scope": "inventory", "change": "added"}])
+        self.assertNotIn("source_usage_impact", inbox.inspect_batch(self.path, plain, proposal))
+        inbox.apply_batch(self.path, "apply-new", report, inspection_sha256=report["inspection_sha256"])
+        recorded = inbox.compare_source_usage(self.path, anchor, from_position=1, to_position=2)
+        self.assertEqual(usage, {key: recorded[key] for key in usage})
         inbox.receive(self.path, "other-note", SOURCE)
         inbox.commit(self.path, "apply-other", **reconciliation("other-note", base_position=2, revision=2))
         physical = self.path.read_bytes()

@@ -552,6 +552,7 @@ def inspect_batch(path, prepared, proposal, *, query=None, scope=None):
     if comparison is not None:
         report["source_comparison"] = comparison
         report["version_quote_check"] = _version_quote_check(state, *pair)
+        report["source_usage_impact"] = _source_usage_delta(state, updated, comparison["anchor"])
     if query is not None:
         report["reader_comparison"] = wb.compare_discovery(state, updated, query, scope=scope)
     report["inspection_sha256"] = state_digest(report)
@@ -859,25 +860,30 @@ def _comparison_prefixes(path, from_position, to_position):
     return tuple(wb.reconciliation_prefix(state, position) for position in (from_position, to_position))
 
 
+def _source_usage_delta(before, after, anchor, *, limit=20):
+    def links(state):
+        return {(citation["source"], key, claim["scope"])
+                for key, claim in state["claims"].items() for citation in claim["evidence"]
+                if state["received"][citation["source"]]["anchor"] == anchor}
+
+    old, new = links(before), links(after)
+    changes = sorted([(link, "removed") for link in old - new] + [(link, "added") for link in new - old])
+    return {"anchor": anchor,
+            "changes": [{"source_id": source, "claim_id": claim, "scope": scope, "change": change}
+                        for (source, claim, scope), change in changes[:limit]],
+            "change_count": len(changes), "truncated": len(changes) > limit,
+            "boundary": "Net changes in active direct citation links only; no historical intake or semantic judgment."}
+
+
 def compare_source_usage(path, anchor, *, from_position, to_position, limit=20):
     """Compare exact active claim-to-version links, not just citation counts."""
     if not isinstance(anchor, str) or not anchor.strip():
         raise ValueError("usage comparison requires a nonempty exact anchor")
     if type(limit) is not int or not 1 <= limit <= 256:
         raise ValueError("usage comparison limit must be between 1 and 256")
-
-    def links(state):
-        versions = {key for key, source in state["received"].items() if source["anchor"] == anchor}
-        return {(source, claim, scope) for source, membership, claim, scope in _claim_citations(state, versions)
-                if membership == "active"}
-
-    before, after = map(links, _comparison_prefixes(path, from_position, to_position))
-    changes = sorted([(link, "removed") for link in before - after] + [(link, "added") for link in after - before])
-    return {"anchor": anchor, "from_position": from_position, "to_position": to_position,
-            "changes": [{"source_id": source, "claim_id": claim, "scope": scope, "change": change}
-                        for (source, claim, scope), change in changes[:limit]],
-            "change_count": len(changes), "truncated": len(changes) > limit,
-            "boundary": "Net changes in active direct citation links only; no historical intake or semantic judgment."}
+    before, after = _comparison_prefixes(path, from_position, to_position)
+    return {**_source_usage_delta(before, after, anchor, limit=limit),
+            "from_position": from_position, "to_position": to_position}
 
 
 def compare(path, query, *, from_position, to_position, scope=None):

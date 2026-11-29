@@ -852,12 +852,37 @@ def browse(path, scope, *, at_position=None):
                            "boundary": "Exact active scope only; no inference about applicability or completeness."}, positions)
 
 
-def compare(path, query, *, from_position, to_position, scope=None):
-    """Compare two reconciliation prefixes of one read-only inbox snapshot."""
+def _comparison_prefixes(path, from_position, to_position):
     if type(from_position) is not int or type(to_position) is not int or from_position >= to_position:
         raise ValueError("comparison requires two increasing reconciliation positions")
     state = snapshot(path)["state"]
-    before, after = (wb.reconciliation_prefix(state, position) for position in (from_position, to_position))
+    return tuple(wb.reconciliation_prefix(state, position) for position in (from_position, to_position))
+
+
+def compare_source_usage(path, anchor, *, from_position, to_position, limit=20):
+    """Compare exact active claim-to-version links, not just citation counts."""
+    if not isinstance(anchor, str) or not anchor.strip():
+        raise ValueError("usage comparison requires a nonempty exact anchor")
+    if type(limit) is not int or not 1 <= limit <= 256:
+        raise ValueError("usage comparison limit must be between 1 and 256")
+
+    def links(state):
+        versions = {key for key, source in state["received"].items() if source["anchor"] == anchor}
+        return {(source, claim, scope) for source, membership, claim, scope in _claim_citations(state, versions)
+                if membership == "active"}
+
+    before, after = map(links, _comparison_prefixes(path, from_position, to_position))
+    changes = sorted([(link, "removed") for link in before - after] + [(link, "added") for link in after - before])
+    return {"anchor": anchor, "from_position": from_position, "to_position": to_position,
+            "changes": [{"source_id": source, "claim_id": claim, "scope": scope, "change": change}
+                        for (source, claim, scope), change in changes[:limit]],
+            "change_count": len(changes), "truncated": len(changes) > limit,
+            "boundary": "Net changes in active direct citation links only; no historical intake or semantic judgment."}
+
+
+def compare(path, query, *, from_position, to_position, scope=None):
+    """Compare two reconciliation prefixes of one read-only inbox snapshot."""
+    before, after = _comparison_prefixes(path, from_position, to_position)
     result = wb.compare_discovery(before, after, query, scope=scope)
     for key, position in (("before", from_position), ("after", to_position)):
         result[key] = _reader_result(result[key], {"reconciliation": position, "intake": None})
@@ -947,8 +972,12 @@ def main(argv=None):
     comparison = modes.add_parser("compare", help="Compare lexical search at two recorded reconciliation positions")
     comparison.add_argument("--query", required=True)
     comparison.add_argument("--scope", help="Restrict both searches to this exact scope")
-    comparison.add_argument("--from-position", type=int, required=True)
-    comparison.add_argument("--to-position", type=int, required=True)
+    usage_diff = modes.add_parser("compare-source-usage", help="Compare active citation links at one exact anchor")
+    usage_diff.add_argument("--anchor", required=True)
+    usage_diff.add_argument("--limit", type=int, default=20)
+    for diff in (comparison, usage_diff):
+        diff.add_argument("--from-position", type=int, required=True)
+        diff.add_argument("--to-position", type=int, required=True)
     args = parser.parse_args(argv)
     if args.mode == "discover" and (args.query is None) != (args.scope_history is not None):
         search.error("--query is required except with --scope-history")
@@ -1002,6 +1031,9 @@ def main(argv=None):
     elif args.mode == "source-versions":
         print(json.dumps(source_versions(args.db, args.anchor, limit=args.limit, with_usage=args.with_usage,
                                          at_position=args.at_position), indent=2))
+    elif args.mode == "compare-source-usage":
+        print(json.dumps(compare_source_usage(args.db, args.anchor, from_position=args.from_position,
+                                              to_position=args.to_position, limit=args.limit), indent=2))
     elif args.mode == "compare-sources":
         print(json.dumps(compare_sources(args.db, args.before_id, args.after_id, at_position=args.at_position,
                                          pending_after=args.pending_after, check_citations=args.check_citations), indent=2))

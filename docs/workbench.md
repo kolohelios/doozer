@@ -825,6 +825,11 @@ of authority or support. Add `--at-position N` to see only versions visible
 in that reconciliation prefix, ordered by source ID. Intake positions are
 unknown in this view. `not-processed` means processing is not in effect for
 a known version; it does not reconstruct the historical pending queue.
+Use `compare-source-usage --anchor ANCHOR --from-position N --to-position M`
+to list net additions and removals of active citations by source ID, claim ID,
+and scope. This catches claim replacements even when citation counts stay
+constant. It shows no source or claim text, and does not report intermediate
+events. `--limit` bounds the displayed changes (default 20, maximum 256).
 To compare two explicitly selected,
 processed versions, use `compare-sources --before-id ID --after-id ID` on the
 same inbox. It returns a line diff for whole retained texts sharing an exact

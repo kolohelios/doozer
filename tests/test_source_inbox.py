@@ -474,6 +474,15 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(receipt["inspection_sha256"], digest)
         self.assertEqual(inbox.explain(self.path, 1)["inspection_sha256"], digest)
         physical = self.path.read_bytes()
+        verify_args = ["--db", str(self.path), "verify-inspection", "--position", "1", "--inspection", str(artifact)]
+        with redirect_stdout(io.StringIO()) as verified:
+            self.assertEqual(inbox.main(verify_args), 0)
+        self.assertEqual(json.loads(verified.getvalue()), {"status": "matches-recorded-inspection", "position": 1,
+                                                           "operation_id": "apply-one", "inspection_sha256": digest})
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            inbox.verify_inspection(self.path, 1, {**inspected, "after": None})
+        with self.assertRaisesRegex(ValueError, "no inspection recorded"):
+            inbox.verify_inspection(self.path, 2, inspected)
         self.assertEqual(inbox.apply_batch(self.path, "apply-one", inspected, inspection_sha256=digest), receipt)
         with self.assertRaisesRegex(ValueError, "operation identity reused with different content"):
             inbox.apply_batch(self.path, "apply-one", alternative, inspection_sha256=alternative["inspection_sha256"])

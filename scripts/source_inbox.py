@@ -613,6 +613,28 @@ def apply_batch(path, operation_id, report, *, inspection_sha256):
     return _commit(path, operation_id, **request, inspection_sha256=inspection_sha256)
 
 
+def verify_inspection(path, position, report):
+    """Match a saved hashed payload to an original durable receipt, without applying it."""
+    if type(position) is not int or position < 1:
+        raise ValueError("reconciliation position must be a positive integer")
+    with _reader(path) as db:
+        row = (db.execute("SELECT operation_id, inspection_sha256 FROM batch_inspection_receipts "
+                          "JOIN reconciliation_receipts USING (position) WHERE position = ?", (position,)).fetchone()
+               if _has_table(db, "batch_inspection_receipts") else None)
+    if row is None:
+        raise ValueError("no inspection recorded at this position; select the original commit")
+    operation, digest = row
+    if not isinstance(report, dict) or report.get("inspection_sha256") != digest:
+        raise ValueError("inspection does not match the recorded hash")
+    # Maintenance hashes the nested payload; batch hashes all fields except the digest.
+    payload = (report["inspection"] if "inspection" in report else
+               {key: value for key, value in report.items() if key != "inspection_sha256"})
+    if not isinstance(payload, dict) or state_digest(payload) != digest:
+        raise ValueError("inspection does not match the recorded hash")
+    return {"status": "matches-recorded-inspection", "position": position,
+            "operation_id": operation, "inspection_sha256": digest}
+
+
 def _read_bounded_json(path, limit):
     with Path(path).open("rb") as stream:
         raw = stream.read(limit + 1)
@@ -1021,6 +1043,9 @@ def main(argv=None):
     for diff in (comparison, usage_diff):
         diff.add_argument("--from-position", type=int, required=True)
         diff.add_argument("--to-position", type=int, required=True)
+    verify = modes.add_parser("verify-inspection", help="Match a saved inspection payload to its original commit receipt")
+    verify.add_argument("--position", type=int, required=True)
+    verify.add_argument("--inspection", required=True)
     args = parser.parse_args(argv)
     if args.mode == "discover" and (args.query is None) != (args.scope_history is not None):
         search.error("--query is required except with --scope-history")
@@ -1058,6 +1083,14 @@ def main(argv=None):
     elif args.mode == "apply-batch":
         report = _read_bounded_json(args.inspection, MAX_BATCH_INSPECTION_BYTES)
         print(json.dumps(apply_batch(args.db, args.operation_id, report, inspection_sha256=args.sha256)))
+    elif args.mode == "verify-inspection":
+        try:
+            report = _read_bounded_json(args.inspection, 16 * 1024 * 1024)
+            receipt = verify_inspection(args.db, args.position, report)
+        except (OSError, ValueError, RecursionError, sqlite3.Error):
+            # Do not surface JSON parser input or filesystem details.
+            verify.exit(1, "Inspection verification failed: use the saved report and its original commit position.\n")
+        print(json.dumps(receipt))
     elif args.mode == "pending":
         print(json.dumps(pending(args.db, limit=args.limit), indent=2))
     elif args.mode == "projection":

@@ -1362,6 +1362,10 @@ historical claim counts in label order, without claim or source text. Follow
 `next_offset` with `--offset`; pin `--at-position` to the reported reconciliation
 position for stable pages. A historical-only label can be opened with
 `discover --scope-history LABEL`, using the same position if specified.
+Use `compare-scopes --from-position N --to-position M` to page through labels
+whose active or historical counts changed. A `null` side means the label was
+not known in that prefix, rather than known only through history. Unchanged
+counts can hide claim replacements; use `compare --scope LABEL` for claim IDs.
 
 To compare every active claim under one exact label, pass `--scope` and omit
 `--query`. Each side is the same view as `browse --at-position`, with added and

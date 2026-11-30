@@ -123,6 +123,23 @@ class MaintenanceHandoffTests(unittest.TestCase):
             {"scope": "storage inventory", "active": 0, "historical": 1},
         ])
         self.assertNotIn(SOURCE["text"], output.getvalue())
+        active = {"active": 1, "historical": 0}
+        retired = {"active": 0, "historical": 1}
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "compare-scopes", "--from-position", "1",
+                                         "--to-position", "2", "--limit", "1"]), 0)
+        delta = json.loads(output.getvalue())
+        self.assertEqual(delta["changes"], [{"scope": "inventory", "before": active, "after": retired}])
+        self.assertEqual(delta["change_count"], 2)
+        page = inbox.compare_scopes(self.path, from_position=1, to_position=2, limit=1, offset=delta["next_offset"])
+        self.assertEqual(page["changes"], [{"scope": "storage inventory", "before": None, "after": active}])
+        self.assertIsNone(page["next_offset"])
+        restored = inbox.compare_scopes(self.path, from_position=2, to_position=3)
+        self.assertEqual(restored["changes"], [{"scope": "inventory", "before": retired, "after": active},
+                                               {"scope": "storage inventory", "before": active, "after": retired}])
+        absent = inbox.compare_scopes(self.path, from_position=1, to_position=3)
+        self.assertEqual(absent["changes"], [{"scope": "storage inventory", "before": None, "after": retired}])
+        self.assertNotIn(SOURCE["text"], output.getvalue())
         self.assertEqual(self.path.read_bytes(), physical)
 
     def test_scope_comparison_tracks_redirect_chain_without_membership_change(self):

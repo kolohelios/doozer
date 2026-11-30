@@ -903,15 +903,20 @@ def list_scopes(path, *, at_position=None, limit=20, offset=0):
     if type(offset) is not int or offset < 0:
         raise ValueError("scope list offset must be a nonnegative integer")
     state, positions = _reader_state(path, at_position)
-    counts = {}
-    for key, claim in state["history"].items():
-        row = counts.setdefault(claim["scope"], {"active": 0, "historical": 0})
-        row["active" if key in state["claims"] else "historical"] += 1
+    counts = _scope_counts(state)
     labels = sorted(counts)
     return _reader_result({"scopes": [{"scope": label, **counts[label]} for label in labels[offset:offset + limit]],
                            "scope_count": len(labels), "offset": offset,
                            "next_offset": offset + limit if offset + limit < len(labels) else None,
                            "boundary": "Exact recorded claim labels only; counts do not establish applicability or completeness."}, positions)
+
+
+def _scope_counts(state):
+    counts = {}
+    for key, claim in state["history"].items():
+        row = counts.setdefault(claim["scope"], {"active": 0, "historical": 0})
+        row["active" if key in state["claims"] else "historical"] += 1
+    return counts
 
 
 def browse(path, scope, *, at_position=None):
@@ -939,6 +944,23 @@ def _source_usage_delta(before, after, anchor, *, limit=20):
                         for (source, claim, scope), change in changes[:limit]],
             "change_count": len(changes), "truncated": len(changes) > limit,
             "boundary": "Net changes in active direct citation links only; no historical intake or semantic judgment."}
+
+
+def compare_scopes(path, *, from_position, to_position, limit=20, offset=0):
+    """Compare metadata-only scope counts at two recorded positions."""
+    if type(limit) is not int or not 1 <= limit <= 256:
+        raise ValueError("scope comparison limit must be between 1 and 256")
+    if type(offset) is not int or offset < 0:
+        raise ValueError("scope comparison offset must be a nonnegative integer")
+    before, after = _comparison_prefixes(snapshot(path)["state"], from_position, to_position)
+    old, new = _scope_counts(before), _scope_counts(after)
+    labels = [key for key in sorted(old.keys() | new.keys()) if old.get(key) != new.get(key)]
+    return {"from_position": from_position, "to_position": to_position,
+            "changes": [{"scope": key, "before": old.get(key), "after": new.get(key)}
+                        for key in labels[offset:offset + limit]],
+            "change_count": len(labels), "offset": offset,
+            "next_offset": offset + limit if offset + limit < len(labels) else None,
+            "boundary": "Net claim counts at reconciliation prefixes only; no intake, claim identity, or semantic judgment."}
 
 
 def compare_source_usage(path, anchor, *, from_position, to_position, limit=20):
@@ -1056,7 +1078,10 @@ def main(argv=None):
     usage_diff = modes.add_parser("compare-source-usage", help="Compare active citation links at one exact anchor")
     usage_diff.add_argument("--anchor", required=True)
     usage_diff.add_argument("--limit", type=int, default=20)
-    for diff in (comparison, usage_diff):
+    scope_diff = modes.add_parser("compare-scopes", help="Compare active and historical claim counts by exact scope")
+    scope_diff.add_argument("--limit", type=int, default=20)
+    scope_diff.add_argument("--offset", type=int, default=0)
+    for diff in (comparison, usage_diff, scope_diff):
         diff.add_argument("--from-position", type=int, required=True)
         diff.add_argument("--to-position", type=int, required=True)
     verify = modes.add_parser("verify-inspection", help="Match a saved inspection payload to its original commit receipt")
@@ -1125,6 +1150,9 @@ def main(argv=None):
     elif args.mode == "source-versions":
         print(json.dumps(source_versions(args.db, args.anchor, limit=args.limit, with_usage=args.with_usage,
                                          at_position=args.at_position), indent=2))
+    elif args.mode == "compare-scopes":
+        print(json.dumps(compare_scopes(args.db, from_position=args.from_position, to_position=args.to_position,
+                                        limit=args.limit, offset=args.offset), indent=2))
     elif args.mode == "compare-source-usage":
         print(json.dumps(compare_source_usage(args.db, args.anchor, from_position=args.from_position,
                                               to_position=args.to_position, limit=args.limit), indent=2))

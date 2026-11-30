@@ -1,0 +1,41 @@
+{
+  "protocol_sha256": "a490267e9fdbbd5f4564f1eb89d7f50909ffc9922f4f4c9b089937a0019952d0",
+  "local_report_sha256": "67040f9f39338921d344cf965ad7b40afe115ab66527cd3e4d2e71503b64e53b",
+  "request_sha256": "749d1a5546c1d05cfaf63042f52d77284028bc33415465ef598f26ecdb02985c",
+  "attempts": 1,
+  "reservation_usd": 0.072753,
+  "model": "openai/gpt-4.1",
+  "provider": "OpenAI",
+  "known_cost_usd": 0.002564,
+  "unknown_billing": 0,
+  "input_tokens": 850,
+  "output_tokens": 108,
+  "response_content": "{\n  \"baseRevision\": 1,\n  \"operations\": [],\n  \"rationale\": \"No justified change is available. Both existing claims accurately and distinctly represent the two temporal instructions from the source: one for before noon and one for from noon onward. The evidence overlap reflects that both are derived from the same sentence, but each claim preserves a necessary distinction in scope and content. There is no redundancy or opportunity for justified consolidation or retirement, and no new claim slot offers a stronger or more useful assertion without losing this distinction.\"\n}",
+  "proposal_status": "no-change-in-isolated-copy",
+  "reader_review": "warranted-no-op-on-this-case",
+  "rationale_caveat": "The shared quotation spans two sentences, not one.",
+  "reader_views": [
+    {
+      "task": "11:59",
+      "scope": "museum ticket sorting before noon",
+      "claim_id": "morning-tray",
+      "answer": "Before noon, put punched tickets in the front tray.",
+      "quote": "Before noon, put punched tickets in the front tray. From noon onward, put punched tickets in the archive tray.",
+      "startByte": 0,
+      "endByte": 110
+    },
+    {
+      "task": "noon",
+      "scope": "museum ticket sorting from noon onward",
+      "claim_id": "later-tray",
+      "answer": "From noon onward, put punched tickets in the archive tray.",
+      "quote": "Before noon, put punched tickets in the front tray. From noon onward, put punched tickets in the archive tray.",
+      "startByte": 0,
+      "endByte": 110
+    }
+  ],
+  "reconciliation_position": 1,
+  "intake_position": 1,
+  "recovery": "not-exercised-no-change",
+  "canonical_acceptance": false
+}

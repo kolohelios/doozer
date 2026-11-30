@@ -98,6 +98,33 @@ class MaintenanceHandoffTests(unittest.TestCase):
         self.assertEqual(detail["scope_impact"], report["inspection"]["scope_impact"])
         self.assertEqual(self.path.read_bytes(), physical)
 
+    def test_scope_comparison_tracks_redirect_chain_without_membership_change(self):
+        first = copy.deepcopy(self.patch)
+        first["operations"][0]["assertion"]["scope"] = "storage inventory"
+        report = handoff.inspect(self.path, json.dumps(first).encode())
+        handoff.apply(self.path, "move-inventory", report, inspection_sha256=report["inspection_sha256"])
+        target = first["operations"][0]["assertion"]
+        second = {**first, "baseRevision": 2, "operations": [
+            {"op": "add", "assertion": {**target, "id": "latest-count", "scope": "closing inventory"}},
+            {"op": "retire", "id": target["id"], "replacement": "latest-count", "reason": "Retain the source path."},
+        ]}
+        physical = self.path.read_bytes()
+        report = handoff.inspect(self.path, json.dumps(second).encode(), scope="inventory")
+        self.assertEqual(self.path.read_bytes(), physical)
+        preview = report["inspection"]["reader_comparison"]
+        change = {"claim_id": "claim-count-one", "before": {"id": "scoped-count", "scope": "storage inventory"},
+                  "after": {"id": "latest-count", "scope": "closing inventory"}}
+        self.assertEqual(preview["historical_reference_changes"], [change])
+        handoff.apply(self.path, "move-inventory-again", report, inspection_sha256=report["inspection_sha256"])
+        inbox.restore(self.path, "undo-second-move", base_position=3,
+                      request={"baseRevision": 3, "targetPosition": 2, "reason": "Recover the prior reference."})
+        reverse = {**change, "before": change["after"], "after": change["before"]}
+        for start, end, expected in ((2, 3, [change]), (3, 4, [reverse]), (2, 4, [])):
+            result = inbox.compare(self.path, scope="inventory", from_position=start, to_position=end)
+            self.assertEqual(result["historical_reference_changes"], expected)
+            self.assertEqual(result["removed_claim_ids"], [])
+            self.assertEqual(result["added_claim_ids"], [])
+
     def test_inspection_names_lost_scope_and_historical_access(self):
         physical = self.path.read_bytes()
         candidate = copy.deepcopy(self.local_patch)

@@ -555,8 +555,6 @@ def _batch_validator_fingerprints():
 
 def inspect_batch(path, prepared, proposal, *, query=None, scope=None):
     """Preview a saved reconciliation request without writing to the inbox."""
-    if scope is not None and query is None:
-        raise ValueError("reader comparison requires a nonempty lexical query")
     if not isinstance(proposal, dict) or set(proposal) != {"patch", "analysis", "route"}:
         raise ValueError("proposal requires exactly patch, analysis, and route")
     saved = snapshot(path)
@@ -590,8 +588,8 @@ def inspect_batch(path, prepared, proposal, *, query=None, scope=None):
         report["source_comparison"] = comparison
         report["version_quote_check"] = _version_quote_check(state, *pair)
         report["source_usage_impact"] = _source_usage_delta(state, updated, comparison["anchor"])
-    if query is not None:
-        report["reader_comparison"] = wb.compare_discovery(state, updated, query, scope=scope)
+    if query is not None or scope is not None:
+        report["reader_comparison"] = wb.compare_reader_views(state, updated, query, scope=scope)
     report["inspection_sha256"] = state_digest(report)
     if len(json.dumps(report, indent=2).encode()) + 1 > MAX_BATCH_INSPECTION_BYTES:
         raise ValueError("batch inspection exceeds local byte bound")
@@ -898,22 +896,8 @@ def discover(path, query=None, *, scope=None, find_scopes=False, scope_history=N
 
 def browse(path, scope, *, at_position=None):
     """Read every active claim under an explicitly selected exact label."""
-    if scope is None:
-        raise ValueError("browse requires an exact scope")
     state, positions = _reader_state(path, at_position)
-    return _reader_result(_scope_view(state, scope), positions)
-
-
-def _scope_view(state, scope):
-    claims = wb.scoped_claims(state, scope)
-    received = state["received"]
-    sources = sorted({citation["source"] for claim in claims.values() for citation in claim["evidence"]})
-    return {"revision": state["revision"], "exact_scope": scope,
-            "status": "matches" if claims else "no-matching-knowledge",
-            "claims": [claims[key] for key in sorted(claims)],
-            "source_anchors": {key: received[key]["anchor"] for key in sources},
-            "pending": sorted(received.keys() - set(state["processed"])),
-            "boundary": "Exact active scope only; no inference about applicability or completeness."}
+    return _reader_result(wb.scope_view(state, scope), positions)
 
 
 def _comparison_prefixes(path, from_position, to_position):
@@ -954,14 +938,7 @@ def compare(path, query=None, *, from_position, to_position, scope=None):
     if query is None and scope is None:
         raise ValueError("comparison requires a query or an exact scope")
     before, after = _comparison_prefixes(path, from_position, to_position)
-    if query is None:
-        earlier, later = (_scope_view(state, scope) for state in (before, after))
-        old_ids = {claim["id"] for claim in earlier["claims"]}
-        new_ids = {claim["id"] for claim in later["claims"]}
-        result = {"exact_scope": scope, "before": earlier, "after": later,
-                  "removed_claim_ids": sorted(old_ids - new_ids), "added_claim_ids": sorted(new_ids - old_ids)}
-    else:
-        result = wb.compare_discovery(before, after, query, scope=scope)
+    result = wb.compare_reader_views(before, after, query, scope=scope)
     for key, position in (("before", from_position), ("after", to_position)):
         result[key] = _reader_result(result[key], {"reconciliation": position, "intake": None})
     return result
@@ -1004,7 +981,7 @@ def main(argv=None):
     inspection.add_argument("--prepared", required=True, help="Saved prepare-batch JSON")
     inspection.add_argument("--proposal", required=True, help="JSON with patch, analysis, and route")
     inspection.add_argument("--query", help="Compare local lexical search before and after the patch")
-    inspection.add_argument("--scope", help="Restrict the comparison to this exact active scope")
+    inspection.add_argument("--scope", help="Compare this exact scope, optionally filtered by --query")
     apply_inspection = modes.add_parser("apply-batch", help="Commit the request from an exact saved batch inspection")
     apply_inspection.add_argument("--inspection", required=True)
     apply_inspection.add_argument("--sha256", required=True)

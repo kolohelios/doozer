@@ -121,7 +121,13 @@ class MaintenanceHandoffTests(unittest.TestCase):
         impact = report["inspection"]["scope_impact"]
         self.assertEqual(impact["added_active_scopes"], ["storage inventory"])
         self.assertEqual(impact["lost_active_scopes"], [{"scope": "inventory", "historical_claim_ids": ["claim-count-one"]}])
-        receipt = handoff.apply(self.path, "scope-change", report, inspection_sha256=report["inspection_sha256"])
+        scoped = handoff.inspect(self.path, patch_path.read_bytes(), prepared=prepared, scope="inventory")
+        preview = scoped["inspection"]["reader_comparison"]
+        self.assertEqual(scoped["inspection"]["request"], report["inspection"]["request"])
+        self.assertNotEqual(scoped["inspection_sha256"], report["inspection_sha256"])
+        self.assertEqual(preview["removed_claim_ids"], ["claim-count-one"])
+        self.assertEqual(preview["after"]["status"], "no-matching-knowledge")
+        receipt = handoff.apply(self.path, "scope-change", scoped, inspection_sha256=scoped["inspection_sha256"])
         self.assertEqual(inbox.explain(self.path, receipt["position"])["scope_impact"], impact)
         self.assertEqual(inbox.discover(self.path, "lanterns", scope="inventory")["hits"], [])
         record, = inbox.discover(self.path, scope_history="inventory")["records"]

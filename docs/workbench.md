@@ -948,6 +948,8 @@ also rehearses restore and exact replay in the copy, including processing-only
 batches that change coverage without changing claims or semantic revision.
 The report lists exact scope labels gained or lost. Add `--query 'lanterns'`
 (and optionally `--scope inventory`) to compare lexical hits before and after.
+With `--scope inventory` alone, batch and source-free inspection compare all
+active claims under that exact label and list added and removed claim IDs.
 These checks are included in the inspection hash but do not change the commit
 request or judge semantic preservation. Both batch and source-free inspection
 also report `citation_impact`: exact quotations that a retired claim's

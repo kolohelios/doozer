@@ -866,7 +866,17 @@ nix develop --command python -m scripts.watch_workbench --markdown-revision --st
 In step mode the demo shows the source diff before pausing for explicit apply.
 The second version stays pending until the saved patch is applied. The demo
 then restores the earlier view and replays the revision, preserving both file
-receipts throughout. It uses a disposable inbox and does not call a model.
+receipts throughout. The inbox is disposable by default; no model is called.
+Add `--keep-demo runs/markdown-demo` to retain `watch.sqlite` and both reports
+in a new directory under the existing `runs/` directory. Reports are saved
+before apply, so stopping the demo can leave an inspection without a matching
+commit. After a complete run, verify the second inspection with:
+
+```sh
+nix develop --command python -m scripts.source_inbox \
+  --db runs/markdown-demo/watch.sqlite verify-inspection \
+  --position 2 --inspection runs/markdown-demo/inspection-2.json
+```
 
 The local file path is not stored. `--original` is a caller declaration, not provenance
 verification. For generated guidance, use JSON intake with `kind: projection`

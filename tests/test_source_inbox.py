@@ -532,8 +532,12 @@ class SourceInboxTests(unittest.TestCase):
             self.assertIsNone(recorded[side]["pending"])
             self.assertEqual({k: v for k, v in recorded[side].items() if k in preview[side] and k != "pending"},
                              {k: v for k, v in preview[side].items() if k != "pending"})
-        for key in ("removed_claim_ids", "added_claim_ids"):
+        for key in ("removed_claim_ids", "added_claim_ids", "historical_access"):
             self.assertEqual(recorded[key], preview[key])
+        historical, = inbox.discover(self.path, scope_history="inventory", at_position=receipt["position"])["records"]
+        self.assertEqual(preview["historical_access"], [{"claim_id": historical["historical"]["id"],
+                                                         "current_reference": historical["current_reference"]}])
+        self.assertEqual(historical["current_reference"], {"id": "claim-count-two", "scope": "storage inventory"})
 
     def test_inspect_batch_rehearses_processing_only_recovery(self):
         inbox.receive(self.path, "count-one", SOURCE)

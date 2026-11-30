@@ -1359,8 +1359,13 @@ never restores the database or reconstructs historical intake.
 
 To compare every active claim under one exact label, pass `--scope` and omit
 `--query`. Each side is the same view as `browse --at-position`, with added and
-removed claim IDs listed separately. This reports net membership changes, not
-semantic equivalence or intermediate events.
+removed claim IDs listed separately. In both comparison and inspection,
+`historical_access` lists removed IDs still available in history and any
+recorded redirect to a current claim, including its exact scope. A null
+reference means the old claim is still inspectable by ID but has no current
+redirect. A cross-scope redirect does not make the new claim guidance for the
+old scope. This reports net membership changes, not semantic equivalence or
+intermediate events.
 
 ### Durable restore
 

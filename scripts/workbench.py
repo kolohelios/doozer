@@ -443,6 +443,11 @@ def claim_evidence(state, claim_id, *, locate_quotes=False):
     return result
 
 
+def _current_reference(state, claim_id):
+    target = resolve(state, claim_id)
+    return {"id": target["id"], "scope": target["scope"]} if target else None
+
+
 def discover_scope_history(state, scope):
     """Find inactive assertions by their original exact scope, not as current guidance."""
     _check_scope(scope)
@@ -450,10 +455,9 @@ def discover_scope_history(state, scope):
     for ref, historical in sorted(state["history"].items()):
         if ref in state["claims"] or historical["scope"] != scope:
             continue
-        target = resolve(state, ref)
         records.append({"historical": copy.deepcopy(historical),
                         "sources": {c["source"]: state["received"][c["source"]]["anchor"] for c in historical["evidence"]},
-                        "current_reference": {"id": target["id"], "scope": target["scope"]} if target else None})
+                        "current_reference": _current_reference(state, ref)})
     return {"revision": state["revision"], "exact_scope": scope, "records": records,
             "status": "historical-matches" if records else "no-matching-history",
             "pending": sorted(set(state["received"]) - set(state["processed"])),
@@ -540,8 +544,12 @@ def compare_reader_views(before, after, query=None, *, scope=None):
     earlier, later = (scope_view(state, scope) for state in (before, after))
     old_ids = {claim["id"] for claim in earlier["claims"]}
     new_ids = {claim["id"] for claim in later["claims"]}
+    removed = sorted(old_ids - new_ids)
     return {"exact_scope": scope, "before": earlier, "after": later,
-            "removed_claim_ids": sorted(old_ids - new_ids), "added_claim_ids": sorted(new_ids - old_ids)}
+            "removed_claim_ids": removed, "added_claim_ids": sorted(new_ids - old_ids),
+            "historical_access": [{"claim_id": key, "current_reference": _current_reference(after, key)}
+                                  for key in removed if key in after["history"]],
+            "historical_boundary": "Use the original claim ID to inspect history. A reference does not establish applicability to the earlier scope."}
 
 
 def compare_discovery(before, after, query, *, scope=None):

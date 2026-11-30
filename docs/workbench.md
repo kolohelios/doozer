@@ -1434,6 +1434,9 @@ nix develop --command python -m scripts.watch_workbench --db runs/inbox.sqlite -
 
 The JSON includes the recorded reason, added and removed claims with citations,
 redirect changes, processed or reopened source IDs, and their source anchors.
+Add `--scope inventory` to include the exact-scope comparison of the two
+adjacent prefixes, including changes to historical references. This adds a
+view; it does not filter the rest of the explanation.
 Restore reports its target journal prefix; replay points to the original patch's
 reconciliation position. The changes come from the two journal prefixes around
 the selected transition, not from comparing against today's state. This is

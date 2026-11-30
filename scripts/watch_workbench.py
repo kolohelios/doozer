@@ -299,7 +299,7 @@ def play_prepared_batch(path, *, emit, pause=None, contextual_reply=False):
     return 0
 
 
-def play_markdown_revision(path, *, emit, pause=None):
+def play_markdown_revision(path, *, emit, pause=None, inspection_directory=None):
     if Path(path).exists():
         raise ValueError("playback requires a new inbox")
     emit("Synthetic Markdown revisions — authored patches, no model calls.")
@@ -341,6 +341,12 @@ def play_markdown_revision(path, *, emit, pause=None):
                                   "rationale": "Apply the authored fixture's selected instruction."},
                         "analysis": {"assertions": [claim]}, "route": {"action": "analyze"}}
             inspected = inbox.inspect_batch(path, batch, proposal)
+            if inspection_directory is not None:
+                artifact = inspection_directory / f"inspection-{index}.json"
+                with artifact.open("x", encoding="utf-8") as stream:
+                    json.dump(inspected, stream, indent=2, allow_nan=False)
+                    stream.write("\n")
+                emit(f"Saved inspection · {artifact}")
             if "source_comparison" in inspected:
                 emit("Source diff · processed → pending; not a supersession decision")
                 for line in inspected["source_comparison"]["diff"]:
@@ -381,6 +387,8 @@ def main(argv=None):
     demos.add_argument("--exact-duplicates", action="store_true", help="Show deterministic duplicate cleanup in a disposable inbox")
     demos.add_argument("--prepared-batch", action="store_true", help="Show an authored batch preview and commit in a disposable inbox")
     demos.add_argument("--markdown-revision", action="store_true", help="Show Markdown intake, authored reconciliation, and recovery")
+    parser.add_argument("--keep-demo", type=Path, metavar="NEW_DIRECTORY",
+                        help="Keep the Markdown demo inbox and inspection reports in a new directory")
     parser.add_argument("--contextual-reply", action="store_true", help="Use the recorded retry correction with --prepared-batch")
     parser.add_argument("--db", help="Read durable activity from an existing inbox instead of playing the fixture")
     mode = parser.add_mutually_exclusive_group()
@@ -391,6 +399,8 @@ def main(argv=None):
         parser.error("--follow and --explain require --db; demo options cannot be combined with --db")
     if args.contextual_reply and not args.prepared_batch:
         parser.error("--contextual-reply requires --prepared-batch")
+    if args.keep_demo is not None and not args.markdown_revision:
+        parser.error("--keep-demo requires --markdown-revision")
     if args.explain is not None:
         try:
             detail = inbox.explain(args.db, args.explain)
@@ -410,11 +420,19 @@ def main(argv=None):
                 time.sleep(1)
         except KeyboardInterrupt:
             return 130
-    with TemporaryDirectory(prefix="doozer-watch-") as directory:
-        try:
+    emit = lambda line: print(line, flush=True)
+    pause = (lambda: input("Enter to continue… ")) if args.step else None
+    try:
+        if args.keep_demo is not None:
+            try:
+                args.keep_demo.mkdir(mode=0o700)
+            except OSError as error:
+                parser.error(f"could not create new demo directory: {error}")
+            path = args.keep_demo / "watch.sqlite"
+            emit(f"Demo inbox · {path}")
+            return play_markdown_revision(path, emit=emit, pause=pause, inspection_directory=args.keep_demo)
+        with TemporaryDirectory(prefix="doozer-watch-") as directory:
             path = Path(directory) / "watch.sqlite"
-            emit = lambda line: print(line, flush=True)
-            pause = (lambda: input("Enter to continue… ")) if args.step else None
             if args.exact_duplicates:
                 return play_exact_duplicates(path, emit=emit, pause=pause)
             if args.markdown_revision:
@@ -422,9 +440,9 @@ def main(argv=None):
             if args.prepared_batch:
                 return play_prepared_batch(path, emit=emit, pause=pause, contextual_reply=args.contextual_reply)
             return play(path, emit=emit, pause=pause, maintenance=args.maintenance)
-        except (EOFError, KeyboardInterrupt):
-            print("\nPlayback stopped.")
-            return 130
+    except (EOFError, KeyboardInterrupt):
+        print("\nPlayback stopped.")
+        return 130
 
 
 if __name__ == "__main__":

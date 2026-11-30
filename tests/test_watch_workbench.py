@@ -1,4 +1,4 @@
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 from pathlib import Path
@@ -238,6 +238,35 @@ class WatchWorkbenchTests(unittest.TestCase):
         ])
         self.assertLess(preview, commit)
         self.assertTrue(any(line.startswith("Replayed  · reconciliation 4,") for line in lines))
+
+    def test_keep_markdown_demo_preserves_verifiable_reports_without_overwrite(self):
+        with TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            output = Path(directory) / "saved"
+            db = output / "watch.sqlite"
+            revision = output / "inspection-2.json"
+            args = ["--markdown-revision", "--keep-demo", str(output)]
+            pauses = []
+
+            def step(_prompt):
+                if revision.exists():
+                    pauses.append(inbox.activity(db)["positions"])
+                return ""
+
+            with patch("builtins.input", side_effect=step):
+                self.assertEqual(watch.main([*args, "--step"]), 0)
+            self.assertEqual(pauses[0], (1, 2))  # Report is present before its commit.
+            self.assertEqual(inbox.activity(db)["positions"], (4, 2))
+            self.assertEqual(sorted(p.name for p in output.iterdir()),
+                             ["inspection-1.json", "inspection-2.json", "watch.sqlite"])
+            before = {p.name: p.read_bytes() for p in output.iterdir()}
+            for position in (1, 2):
+                report = json.loads(before[f"inspection-{position}.json"])
+                verified = inbox.verify_inspection(db, position, report)
+                self.assertEqual(verified["inspection_sha256"], report["inspection_sha256"])
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                watch.main(args)
+            self.assertEqual(error.exception.code, 2)
+            self.assertEqual({p.name: p.read_bytes() for p in output.iterdir()}, before)
 
     def test_contextual_reply_demo_restores_and_replays_scoped_discovery(self):
         scope = "automatic-retries"

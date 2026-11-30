@@ -235,6 +235,10 @@ class WatchWorkbenchTests(unittest.TestCase):
             for start, end, removed, added in ((2, 3, ["closure-2"], ["closure-1"]), (2, 4, [], [])):
                 delta = inbox.compare(path, scope="inventory", from_position=start, to_position=end)
                 self.assertEqual((delta["removed_claim_ids"], delta["added_claim_ids"]), (removed, added))
+                self.assertEqual(delta["historical_access"], [{"claim_id": key, "current_reference": None}
+                                                              for key in removed])
+            self.assertEqual(scoped["historical_access"], [{"claim_id": "closure-1",
+                                                            "current_reference": {"id": "closure-2", "scope": "inventory"}}])
             self.assertEqual(path.read_bytes(), physical)
         self.assertIn("Versions  · 1: processed, 2: pending", lines)
         self.assertIn("Claim use · 1: 1 active, 1 historical; 2: 0 active, 1 historical", lines)

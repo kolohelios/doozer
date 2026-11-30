@@ -901,15 +901,19 @@ def browse(path, scope, *, at_position=None):
     if scope is None:
         raise ValueError("browse requires an exact scope")
     state, positions = _reader_state(path, at_position)
+    return _reader_result(_scope_view(state, scope), positions)
+
+
+def _scope_view(state, scope):
     claims = wb.scoped_claims(state, scope)
     received = state["received"]
     sources = sorted({citation["source"] for claim in claims.values() for citation in claim["evidence"]})
-    return _reader_result({"revision": state["revision"], "exact_scope": scope,
-                           "status": "matches" if claims else "no-matching-knowledge",
-                           "claims": [claims[key] for key in sorted(claims)],
-                           "source_anchors": {key: received[key]["anchor"] for key in sources},
-                           "pending": sorted(received.keys() - set(state["processed"])),
-                           "boundary": "Exact active scope only; no inference about applicability or completeness."}, positions)
+    return {"revision": state["revision"], "exact_scope": scope,
+            "status": "matches" if claims else "no-matching-knowledge",
+            "claims": [claims[key] for key in sorted(claims)],
+            "source_anchors": {key: received[key]["anchor"] for key in sources},
+            "pending": sorted(received.keys() - set(state["processed"])),
+            "boundary": "Exact active scope only; no inference about applicability or completeness."}
 
 
 def _comparison_prefixes(path, from_position, to_position):
@@ -945,10 +949,19 @@ def compare_source_usage(path, anchor, *, from_position, to_position, limit=20):
             "from_position": from_position, "to_position": to_position}
 
 
-def compare(path, query, *, from_position, to_position, scope=None):
+def compare(path, query=None, *, from_position, to_position, scope=None):
     """Compare two reconciliation prefixes of one read-only inbox snapshot."""
+    if query is None and scope is None:
+        raise ValueError("comparison requires a query or an exact scope")
     before, after = _comparison_prefixes(path, from_position, to_position)
-    result = wb.compare_discovery(before, after, query, scope=scope)
+    if query is None:
+        earlier, later = (_scope_view(state, scope) for state in (before, after))
+        old_ids = {claim["id"] for claim in earlier["claims"]}
+        new_ids = {claim["id"] for claim in later["claims"]}
+        result = {"exact_scope": scope, "before": earlier, "after": later,
+                  "removed_claim_ids": sorted(old_ids - new_ids), "added_claim_ids": sorted(new_ids - old_ids)}
+    else:
+        result = wb.compare_discovery(before, after, query, scope=scope)
     for key, position in (("before", from_position), ("after", to_position)):
         result[key] = _reader_result(result[key], {"reconciliation": position, "intake": None})
     return result
@@ -1034,9 +1047,9 @@ def main(argv=None):
     source_search.add_argument("--limit", type=int, default=10)
     for reader in (trail, search, browse_mode, usage, versions, source_view, source_search, source_diff):
         reader.add_argument("--at-position", type=int, help="Read a recorded reconciliation prefix, not historical intake")
-    comparison = modes.add_parser("compare", help="Compare lexical search at two recorded reconciliation positions")
-    comparison.add_argument("--query", required=True)
-    comparison.add_argument("--scope", help="Restrict both searches to this exact scope")
+    comparison = modes.add_parser("compare", help="Compare lexical search or exact scope at two reconciliation positions")
+    comparison.add_argument("--query", help="Lexical query; omit to compare all claims under --scope")
+    comparison.add_argument("--scope", help="Select or restrict to this exact scope")
     usage_diff = modes.add_parser("compare-source-usage", help="Compare active citation links at one exact anchor")
     usage_diff.add_argument("--anchor", required=True)
     usage_diff.add_argument("--limit", type=int, default=20)
@@ -1047,6 +1060,8 @@ def main(argv=None):
     verify.add_argument("--position", type=int, required=True)
     verify.add_argument("--inspection", required=True)
     args = parser.parse_args(argv)
+    if args.mode == "compare" and args.query is None and args.scope is None:
+        comparison.error("--query or --scope is required")
     if args.mode == "discover" and (args.query is None) != (args.scope_history is not None):
         search.error("--query is required except with --scope-history")
     if args.mode == "receive":

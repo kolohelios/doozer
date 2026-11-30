@@ -394,7 +394,10 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--follow", action="store_true", help="Poll --db once per second until interrupted")
     mode.add_argument("--explain", type=int, metavar="POSITION", help="Show one reconciliation transition, including claim text and citations")
+    parser.add_argument("--scope", help="Include an exact-scope comparison in --explain")
     args = parser.parse_args(argv)
+    if args.scope is not None and args.explain is None:
+        parser.error("--scope requires --explain")
     if (not args.db and (args.follow or args.explain is not None)) or (args.db and (args.step or args.maintenance or args.exact_duplicates or args.prepared_batch or args.markdown_revision)):
         parser.error("--follow and --explain require --db; demo options cannot be combined with --db")
     if args.contextual_reply and not args.prepared_batch:
@@ -403,7 +406,7 @@ def main(argv=None):
         parser.error("--keep-demo requires --markdown-revision")
     if args.explain is not None:
         try:
-            detail = inbox.explain(args.db, args.explain)
+            detail = inbox.explain(args.db, args.explain, scope=args.scope)
         except ValueError as error:
             parser.error(str(error))
         print(json.dumps(detail, indent=2, ensure_ascii=True))

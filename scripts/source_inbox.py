@@ -368,7 +368,7 @@ def _entry_kind(entry):
     return "patch" if entry["patch"]["operations"] else "processing-only"
 
 
-def explain(path, position):
+def explain(path, position, *, scope=None):
     """Read the recorded effect of one durable reconciliation position."""
     if type(position) is not int or position < 1:
         raise ValueError("reconciliation position must be a positive integer")
@@ -415,6 +415,8 @@ def explain(path, position):
     detail["source_anchors"] = {key: state["received"][key]["anchor"] for key in sorted(source_ids)}
     if inspection is not None:
         detail["inspection_sha256"] = inspection[0]
+    if scope is not None:
+        detail["reader_comparison"] = _compare_prefixes(state, position - 1, position, scope=scope)
     return detail
 
 
@@ -900,10 +902,9 @@ def browse(path, scope, *, at_position=None):
     return _reader_result(wb.scope_view(state, scope), positions)
 
 
-def _comparison_prefixes(path, from_position, to_position):
+def _comparison_prefixes(state, from_position, to_position):
     if type(from_position) is not int or type(to_position) is not int or from_position >= to_position:
         raise ValueError("comparison requires two increasing reconciliation positions")
-    state = snapshot(path)["state"]
     return tuple(wb.reconciliation_prefix(state, position) for position in (from_position, to_position))
 
 
@@ -928,7 +929,7 @@ def compare_source_usage(path, anchor, *, from_position, to_position, limit=20):
         raise ValueError("usage comparison requires a nonempty exact anchor")
     if type(limit) is not int or not 1 <= limit <= 256:
         raise ValueError("usage comparison limit must be between 1 and 256")
-    before, after = _comparison_prefixes(path, from_position, to_position)
+    before, after = _comparison_prefixes(snapshot(path)["state"], from_position, to_position)
     return {**_source_usage_delta(before, after, anchor, limit=limit),
             "from_position": from_position, "to_position": to_position}
 
@@ -937,7 +938,11 @@ def compare(path, query=None, *, from_position, to_position, scope=None):
     """Compare two reconciliation prefixes of one read-only inbox snapshot."""
     if query is None and scope is None:
         raise ValueError("comparison requires a query or an exact scope")
-    before, after = _comparison_prefixes(path, from_position, to_position)
+    return _compare_prefixes(snapshot(path)["state"], from_position, to_position, query, scope=scope)
+
+
+def _compare_prefixes(state, from_position, to_position, query=None, *, scope=None):
+    before, after = _comparison_prefixes(state, from_position, to_position)
     result = wb.compare_reader_views(before, after, query, scope=scope)
     for key, position in (("before", from_position), ("after", to_position)):
         result[key] = _reader_result(result[key], {"reconciliation": position, "intake": None})

@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from scripts import maintenance_handoff as handoff, provenance, source_inbox as inbox, workbench as wb
+from scripts import maintenance_handoff as handoff, provenance, source_inbox as inbox, watch_workbench, workbench as wb
 from tests.test_source_inbox import SOURCE, reconciliation
 
 
@@ -116,6 +116,9 @@ class MaintenanceHandoffTests(unittest.TestCase):
                   "after": {"id": "latest-count", "scope": "closing inventory"}}
         self.assertEqual(preview["historical_reference_changes"], [change])
         handoff.apply(self.path, "move-inventory-again", report, inspection_sha256=report["inspection_sha256"])
+        explanation = inbox.explain(self.path, 3, scope="inventory")
+        self.assertEqual(explanation["reader_comparison"]["historical_reference_changes"], [change])
+        self.assertNotIn("reader_comparison", inbox.explain(self.path, 3))
         inbox.restore(self.path, "undo-second-move", base_position=3,
                       request={"baseRevision": 3, "targetPosition": 2, "reason": "Recover the prior reference."})
         reverse = {**change, "before": change["after"], "after": change["before"]}
@@ -124,6 +127,15 @@ class MaintenanceHandoffTests(unittest.TestCase):
             self.assertEqual(result["historical_reference_changes"], expected)
             self.assertEqual(result["removed_claim_ids"], [])
             self.assertEqual(result["added_claim_ids"], [])
+        physical = self.path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(watch_workbench.main(["--db", str(self.path), "--explain", "3", "--scope", "inventory"]), 0)
+        self.assertEqual(json.loads(output.getvalue()), explanation)
+        self.assertEqual(explanation["reader_comparison"],
+                         inbox.compare(self.path, scope="inventory", from_position=2, to_position=3))
+        restored = inbox.explain(self.path, 4, scope="inventory")["reader_comparison"]
+        self.assertEqual(restored["historical_reference_changes"], [reverse])
+        self.assertEqual(self.path.read_bytes(), physical)
 
     def test_inspection_names_lost_scope_and_historical_access(self):
         physical = self.path.read_bytes()

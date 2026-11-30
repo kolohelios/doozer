@@ -5,17 +5,20 @@ from pathlib import Path
 from scripts import maintenance_handoff as handoff, maintenance_proposer as proposer, source_inbox as inbox
 
 
-VERSIONS = {"retry": "synthetic-inbox-maintenance-v4", "closure": "synthetic-inbox-closure-v1"}
+VERSIONS = {"retry": "synthetic-inbox-maintenance-v4", "closure": "synthetic-inbox-closure-v1",
+            "returns": "synthetic-inbox-returns-v1"}
 CASES = {version: case for case, version in VERSIONS.items()}
 wb = proposer.wb
-CLOSURE = wb.ROOT / "experiments/workbench/inbox-closure.cue"
+FIXTURES = {"closure": (wb.ROOT / "experiments/workbench/inbox-closure.cue", "inboxClosure"),
+            "returns": (wb.ROOT / "experiments/workbench/inbox-returns.cue", "inboxReturns")}
 
 
 def reference_snapshot(case="retry"):
     if case == "retry":
         state = proposer.prepare(append_only=True)["protocol"]["frozen"]["before"]
-    elif case == "closure":
-        fixture = wb.export_cue([wb.CONTRACTS, CLOSURE])["inboxClosure"]
+    elif case in FIXTURES:
+        path, field = FIXTURES[case]
+        fixture = wb.export_cue([wb.CONTRACTS, path])[field]
         state = wb.new_state()
         for key, record in sorted(fixture["sources"].items()):
             wb.receive(state, key, record)

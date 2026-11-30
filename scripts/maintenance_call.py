@@ -14,7 +14,8 @@ ROOT = proposer.wb.ROOT
 
 
 def hashes():
-    paths = [*sorted((ROOT / "scripts").glob("*.py")), ROOT / "flake.lock", proposer.wb.CONTRACTS, ROOT / "experiments/workbench/proposer.cue", inbox_trial.CLOSURE]
+    paths = [*sorted((ROOT / "scripts").glob("*.py")), ROOT / "flake.lock", proposer.wb.CONTRACTS,
+             ROOT / "experiments/workbench/proposer.cue", *(path for path, _ in inbox_trial.FIXTURES.values())]
     return {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 
 
@@ -39,7 +40,7 @@ def operation(checkpoint, plan):
         if plan != inbox_plan(case):
             raise ValueError("inbox trial limits changed")
         messages = inbox_trial.messages(checkpoint, case)
-        sample = "synthetic-inbox-maintenance" if case == "retry" else "synthetic-inbox-closure"
+        sample = "synthetic-inbox-maintenance" if case == "retry" else f"synthetic-inbox-{case}"
     elif synthetic_update:
         messages, sample = batch.model_messages(checkpoint), "synthetic-guide-update"
     else:

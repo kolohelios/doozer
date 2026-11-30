@@ -1139,6 +1139,33 @@ fixture and freezes a maintenance request for its six active claims. Only the
 prepared messages enter the payload. The runner reconstructs the fixed synthetic
 checkpoint before accepting it; arbitrary inboxes are not eligible for this trial.
 
+Use `--inbox-case returns` for the synthetic library sorting-card trial. Its
+routine instruction is repeated in two paraphrases, not two identical records;
+the same card explicitly excludes oversized returns from the routine route.
+Unlike the greenhouse trial, the opportunity is redundant guidance rather than
+adjacent complementary steps. The generic maintenance prompt is unchanged.
+
+Review the frozen result against the seed with two reader tasks: where does a
+standard return go, and where does an oversized return go instead? Browse the
+exact `library returns sorting` scope, and search it for `blue cart` and
+`side shelf`. A useful change makes the routine answer easier to identify
+without needing to reconcile duplicate instructions and leaves the side-shelf
+exception and explicit exclusion legible. Do not score size alone or require
+specific survivor IDs or a particular claim layout. Check the actual wording
+against the card and confirm that the exact quotations remain reachable from
+active guidance and via former IDs and scope history. A redirect does not
+make guidance applicable in a different scope.
+
+The offline authored control retires one paraphrase and retains the exception.
+It reduces two routine entries to one, preserves the original quote and ID,
+and exercises a durable apply, restore and exact replay. A deliberately wrong
+oversized-return instruction with unchanged citations passes mechanical
+inspection. Neither control goes into the request or counts as a model result.
+For an applicable model change, record the semantic review separately and
+exercise durable recovery in a disposable trial inbox, not a canonical store.
+An invalid output, no-op, or unhelpful change ends this trial without repair
+or retries. This case is prepared offline; no live result is claimed.
+
 Use `--inbox-case closure` to prepare a distinct synthetic greenhouse fixture.
 Two east-greenhouse claims describe complementary closure steps; the west
 instruction differs and must remain separately scoped. The authored comparison

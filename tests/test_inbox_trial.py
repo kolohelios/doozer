@@ -243,6 +243,42 @@ class InboxTrialTests(unittest.TestCase):
             span, = citation["quote_locations"]["matches"]
             self.assertEqual(recorded, {"status": trail["status"], "source": citation["source"], "quote": citation["quote"], **span})
 
+    def test_ticket_trial_freezes_both_sides_of_the_noon_boundary(self):
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "tickets.sqlite"
+            with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+                report = call.prepare_inbox(db, "tickets")
+                frozen = call.check(report)
+            payload = frozen["operation"]["payload"]
+            self.assertEqual(frozen["operation"]["sample"], "synthetic-inbox-tickets")
+            context = json.loads(payload["messages"][1]["content"])
+            pair, = context["evidence_overlap"]["pairs"]
+            self.assertEqual(pair["shared_quote_count"], 1)
+            scopes = {"museum ticket sorting before noon": "morning-tray",
+                      "museum ticket sorting from noon onward": "later-tray"}
+            for scope, claim_id in scopes.items():
+                claims = inbox.browse(db, scope)["claims"]
+                self.assertEqual([claim["id"] for claim in claims], [claim_id])
+            self.assertNotIn("11:59", json.dumps(payload))
+            self.assertNotIn("reader_tasks", context)
+
+    def test_recorded_ticket_no_op_preserves_both_reader_paths(self):
+        archive = wb.ROOT / "experiments/workbench/results/first-inbox-tickets.json"
+        result = json.loads(archive.read_text())
+        self.assertEqual((result["attempts"], result["known_cost_usd"], result["unknown_billing"]), (1, 0.002564, 0))
+        value = call.inbox_trial.checkpoint(call.inbox_trial.reference_snapshot("tickets"))
+        inspected = call.inbox_trial.inspect(value, result["response_content"].encode())
+        self.assertEqual(inspected["status"], "no-change-in-isolated-copy")
+        self.assertEqual(inspected["inspection"]["recovery"], {"status": "not-exercised-no-change"})
+        state = value["snapshot"]["state"]
+        for row in result["reader_views"]:
+            claim, = wb.scope_view(state, row["scope"])["claims"]
+            self.assertEqual((claim["id"], claim["text"]), (row["claim_id"], row["answer"]))
+            citation, = wb.claim_evidence(state, claim["id"], locate_quotes=True)["citations"]
+            self.assertEqual(citation["quote"], row["quote"])
+            self.assertEqual(citation["quote_locations"]["matches"],
+                             [{key: row[key] for key in ("startByte", "endByte")}])
+
     def test_browse_closure_scopes_without_a_query(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "closure.sqlite"

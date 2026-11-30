@@ -1188,6 +1188,26 @@ This demonstrates **one useful model-selected maintenance change** under the
 recorded reader tasks, not reader-study results, reliable autonomous semantic
 review, canonical acceptance, or transfer beyond this synthetic case.
 
+Use `--inbox-case tickets` for a separate near-match check. Two claims share
+one exact quotation but direct punched tickets to different trays on either
+side of noon. Review what a reader should do at 11:59 and at noon, checking
+both exact scope labels and their citation paths. A no-op is warranted if no
+change improves those tasks; a change can also pass if it improves access
+without weakening the cutoff or losing either path. Run once, without retries.
+
+The [recorded ticket trial](../experiments/workbench/results/first-inbox-tickets.json)
+returned a warranted no-op. It identified the temporal distinction rather than
+merging on the shared quotation. Its rationale calls that quotation one
+sentence, though it spans two. Exact-scope browse still gives the front tray at
+11:59 and the archive tray at noon, with both original IDs and literal citation
+paths intact. The inbox stayed at reconciliation position 1 and intake position
+1; no apply, restore, or replay was needed. The single GPT-4.1 call cost
+**$0.002564** (850 input and 108 output tokens, no unresolved billing). The
+complete native report stays local at `runs/tickets-trial-live-01.json`.
+Together with the returns result, this shows different choices on two small
+cases, not a controlled estimate of reliability or proof that overlap cues
+caused the choices.
+
 Use `--inbox-case closure` to prepare a distinct synthetic greenhouse fixture.
 Two east-greenhouse claims describe complementary closure steps; the west
 instruction differs and must remain separately scoped. The authored comparison

@@ -1164,7 +1164,29 @@ inspection. Neither control goes into the request or counts as a model result.
 For an applicable model change, record the semantic review separately and
 exercise durable recovery in a disposable trial inbox, not a canonical store.
 An invalid output, no-op, or unhelpful change ends this trial without repair
-or retries. This case is prepared offline; no live result is claimed.
+or retries.
+
+The [recorded returns trial](../experiments/workbench/results/first-inbox-returns.json)
+made one authorized GPT-4.1 call via OpenRouter, pinned to OpenAI: **$0.003378**
+known, no unresolved billing, 941 input and 187 output tokens, no retries. It
+selected one retirement: `standard-returns` redirects to `blue-cart`. Scoped
+browse now gives one routine instruction instead of two paraphrases. The
+`blue cart` search still returns the exception as well as the routine answer;
+`side shelf` still finds the oversized instruction, including its explicit
+exclusion from the cart. Both surviving claims are byte-for-byte unchanged.
+The retired ID still opens its original wording and exact quotation, and
+scope history lists it with its surviving reference. All three citation paths
+were checked against literal UTF-8 ranges in the retained card.
+
+The exact inspected patch was durably applied in a copy of the trial inbox at
+position 2. Restore at 3 recovered the seed view and replay at 4 recovered the
+improved view. The original seed is unchanged; intake stayed at position 1 in
+the copy. The complete native report stays local at
+`runs/returns-trial-live-01.json`; the committed record preserves the response
+text, selected accounting, reader observations, and recovery receipts.
+This demonstrates **one useful model-selected maintenance change** under the
+recorded reader tasks, not reader-study results, reliable autonomous semantic
+review, canonical acceptance, or transfer beyond this synthetic case.
 
 Use `--inbox-case closure` to prepare a distinct synthetic greenhouse fixture.
 Two east-greenhouse claims describe complementary closure steps; the west

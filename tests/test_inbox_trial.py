@@ -217,6 +217,32 @@ class InboxTrialTests(unittest.TestCase):
             self.assertEqual(replayed["history"], after["history"])
             self.assertEqual(inbox.activity(db)["positions"], (4, 1))
 
+    def test_saved_returns_response_reproduces_the_reader_change_offline(self):
+        archive = wb.ROOT / "experiments/workbench/results/first-inbox-returns.json"
+        result = json.loads(archive.read_text())
+        self.assertEqual((result["attempts"], result["accounted_usd"], result["unknown_billing"]), (1, 0.003378, 0))
+        checkpoint = call.inbox_trial.checkpoint(call.inbox_trial.reference_snapshot("returns"))
+        inspected = call.inbox_trial.inspect(checkpoint, result["response_content"].encode())
+        self.assertEqual(inspected["status"], result["proposal_status"])
+        self.assertFalse(result["canonical_acceptance"])
+        before = checkpoint["snapshot"]["state"]
+        request = inspected["inspection"]["request"]
+        after = wb.maintain(before, request["patch"], request["analysis"], request["route"])
+        self.assertEqual(after["history"], before["history"])
+        self.assertEqual(after["received"], before["received"])
+        self.assertEqual(after["claims"], {key: before["claims"][key] for key in ("blue-cart", "oversized-returns")})
+        self.assertEqual(wb.resolve(after, "standard-returns"), after["claims"]["blue-cart"])
+        for state, view in zip((before, after, before, after), result["reader_views"], strict=True):
+            scope = view["scope"]
+            self.assertEqual(sorted(wb.scoped_claims(state, scope)), view["active_ids"])
+            for query, expected in view["search_hits"].items():
+                self.assertEqual([hit["claim"]["id"] for hit in wb.discover(state, query, scope=scope)["hits"]], expected)
+        for claim_id, recorded in result["verified_quotes_at_apply"].items():
+            trail = wb.claim_evidence(after, claim_id, locate_quotes=True)
+            citation, = trail["citations"]
+            span, = citation["quote_locations"]["matches"]
+            self.assertEqual(recorded, {"status": trail["status"], "source": citation["source"], "quote": citation["quote"], **span})
+
     def test_browse_closure_scopes_without_a_query(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "closure.sqlite"

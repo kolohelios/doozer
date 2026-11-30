@@ -1,0 +1,142 @@
+{
+  "protocol_sha256": "c9a3464db3185c74b07419791001f8c27de8f573c0e2faf91ca7506501ea3d21",
+  "request_sha256": "786d92bf20e6ea9932504460669201053cf27fa69e9710af69d785ee07ab9c4e",
+  "local_report_sha256": "e4da21fddb626f11a3708dbf921cbdb8772d24b3f5f0f1ce34f34184e3218b5e",
+  "inspection_sha256": "2ee3ecd7f8e9350cff19fdcd9a866ccdf53ff13f483186a30b989e8b2402cbad",
+  "attempts": 1,
+  "unknown_billing": 0,
+  "reservation_usd": 0.073647,
+  "requested_model": "openai/gpt-4.1",
+  "served_model": "openai/gpt-4.1",
+  "provider": "OpenAI",
+  "accounted_usd": 0.003378,
+  "input_tokens": 941,
+  "output_tokens": 187,
+  "response_content": "{\n  \"baseRevision\": 1,\n  \"operations\": [\n    {\n      \"op\": \"retire\",\n      \"id\": \"existing-3\",\n      \"replacement\": \"existing-1\",\n      \"reason\": \"Both claims express the same instruction about standard returns and are supported by the same quote and source. Retiring 'existing-3' in favor of 'existing-1' preserves the original wording from the source and avoids redundancy.\"\n    }\n  ],\n  \"rationale\": \"There is significant overlap between 'existing-1' and 'existing-3', as both are supported by the same quote from the same source and communicate the same instruction. Retiring the paraphrased version ('existing-3') in favor of the direct quote ('existing-1') maintains fidelity to the source and reduces duplication. 'existing-2' covers a distinct instruction about oversized returns and should be retained.\"\n}",
+  "proposal_status": "applicable-in-isolated-copy",
+  "reader_review": "demonstrated-on-one-synthetic-case",
+  "reader_views": [
+    {
+      "position": 1,
+      "scope": "library returns sorting",
+      "active_ids": [
+        "blue-cart",
+        "oversized-returns",
+        "standard-returns"
+      ],
+      "search_hits": {
+        "blue cart": [
+          "blue-cart",
+          "oversized-returns",
+          "standard-returns"
+        ],
+        "side shelf": [
+          "oversized-returns"
+        ]
+      }
+    },
+    {
+      "position": 2,
+      "scope": "library returns sorting",
+      "active_ids": [
+        "blue-cart",
+        "oversized-returns"
+      ],
+      "search_hits": {
+        "blue cart": [
+          "blue-cart",
+          "oversized-returns"
+        ],
+        "side shelf": [
+          "oversized-returns"
+        ]
+      }
+    },
+    {
+      "position": 3,
+      "scope": "library returns sorting",
+      "active_ids": [
+        "blue-cart",
+        "oversized-returns",
+        "standard-returns"
+      ],
+      "search_hits": {
+        "blue cart": [
+          "blue-cart",
+          "oversized-returns",
+          "standard-returns"
+        ],
+        "side shelf": [
+          "oversized-returns"
+        ]
+      }
+    },
+    {
+      "position": 4,
+      "scope": "library returns sorting",
+      "active_ids": [
+        "blue-cart",
+        "oversized-returns"
+      ],
+      "search_hits": {
+        "blue cart": [
+          "blue-cart",
+          "oversized-returns"
+        ],
+        "side shelf": [
+          "oversized-returns"
+        ]
+      }
+    }
+  ],
+  "former_reference": {
+    "id": "blue-cart",
+    "scope": "library returns sorting"
+  },
+  "verified_quotes_at_apply": {
+    "blue-cart": {
+      "status": "active-claim",
+      "source": "card",
+      "quote": "Put standard returns on the blue cart.",
+      "startByte": 0,
+      "endByte": 38
+    },
+    "oversized-returns": {
+      "status": "active-claim",
+      "source": "card",
+      "quote": "Oversized returns go on the side shelf, not on the blue cart.",
+      "startByte": 39,
+      "endByte": 100
+    },
+    "standard-returns": {
+      "status": "historical-claim",
+      "source": "card",
+      "quote": "Put standard returns on the blue cart.",
+      "startByte": 0,
+      "endByte": 38
+    }
+  },
+  "recovery_receipts": [
+    {
+      "operation_id": "model-returns",
+      "position": 2,
+      "revision": 2,
+      "status": "committed-locally",
+      "inspection_sha256": "2ee3ecd7f8e9350cff19fdcd9a866ccdf53ff13f483186a30b989e8b2402cbad"
+    },
+    {
+      "operation_id": "undo-model-returns",
+      "position": 3,
+      "revision": 3,
+      "status": "committed-locally"
+    },
+    {
+      "operation_id": "redo-model-returns",
+      "position": 4,
+      "revision": 4,
+      "status": "committed-locally"
+    }
+  ],
+  "intake_position": 1,
+  "canonical_acceptance": false
+}

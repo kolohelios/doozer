@@ -1364,8 +1364,9 @@ removed claim IDs listed separately. In both comparison and inspection,
 recorded redirect to a current claim, including its exact scope. A null
 reference means the old claim is still inspectable by ID but has no current
 redirect. A cross-scope redirect does not make the new claim guidance for the
-old scope. This reports net membership changes, not semantic equivalence or
-intermediate events.
+old scope. `historical_reference_changes` shows when an already-inactive claim
+resolves to a different current reference, even if active membership is unchanged.
+The comparison reports net changes, not semantic equivalence or intermediate events.
 
 ### Durable restore
 

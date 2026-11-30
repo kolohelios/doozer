@@ -545,10 +545,20 @@ def compare_reader_views(before, after, query=None, *, scope=None):
     old_ids = {claim["id"] for claim in earlier["claims"]}
     new_ids = {claim["id"] for claim in later["claims"]}
     removed = sorted(old_ids - new_ids)
+    reference_changes = []
+    for key in sorted(before["redirects"].keys() | after["redirects"].keys()):
+        if key in old_ids or key in new_ids or key not in before["history"] or key not in after["history"]:
+            continue
+        if before["history"][key]["scope"] != scope:
+            continue
+        old_ref, new_ref = (_current_reference(state, key) for state in (before, after))
+        if old_ref != new_ref:
+            reference_changes.append({"claim_id": key, "before": old_ref, "after": new_ref})
     return {"exact_scope": scope, "before": earlier, "after": later,
             "removed_claim_ids": removed, "added_claim_ids": sorted(new_ids - old_ids),
             "historical_access": [{"claim_id": key, "current_reference": _current_reference(after, key)}
                                   for key in removed if key in after["history"]],
+            "historical_reference_changes": reference_changes,
             "historical_boundary": "Use the original claim ID to inspect history. A reference does not establish applicability to the earlier scope."}
 
 

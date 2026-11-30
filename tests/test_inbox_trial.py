@@ -159,6 +159,64 @@ class InboxTrialTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "fixed synthetic checkpoint"):
                 call.operation(frozen["checkpoint"], call.inbox_plan("retry"))
 
+    def test_returns_controls_are_offline_and_recoverable(self):
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "returns.sqlite"
+            with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+                report = call.prepare_inbox(db, "returns")
+                frozen = call.check(report)
+            value = frozen["checkpoint"]
+            before = value["snapshot"]["state"]
+            scope = "library returns sorting"
+            self.assertEqual(frozen["operation"]["sample"], "synthetic-inbox-returns")
+            messages = frozen["operation"]["payload"]["messages"]
+            context = json.loads(messages[1]["content"])
+            self.assertEqual(set(context), {"current_revision", "current_claims", "sources", "reply_context",
+                                            "new_claim_slots", "pending_count", "evidence_overlap"})
+            self.assertEqual(set(context["sources"]), {"card"})
+            self.assertTrue(context["sources"]["card"]["anchor"].startswith("fixture://"))
+            self.assertIsNone(handoff.preview_duplicates(db))  # Not an exact-record duplicate cleanup.
+            refs = {key: ref for ref, key in value["prepared"]["preparation"]["claim_refs"]["existing"].items()}
+            good = {"baseRevision": 1, "rationale": "Authored control, not a model result.", "operations": [
+                {"op": "retire", "id": refs["standard-returns"], "replacement": refs["blue-cart"],
+                 "reason": "Same routine placement and citation."}]}
+            bad_exception = {**before["claims"]["oversized-returns"], "id": "new-1",
+                             "text": "Oversized returns go on the blue cart."}
+            bad = {**good, "operations": [*good["operations"], {"op": "add", "assertion": bad_exception},
+                   {"op": "retire", "id": refs["oversized-returns"], "replacement": "new-1", "reason": "Revise wording."}]}
+            self.assertNotIn(good["rationale"], json.dumps(messages))
+            self.assertNotIn(bad_exception["text"], json.dumps(messages))
+            physical = db.read_bytes()
+            counterexample = call.inbox_trial.inspect(value, json.dumps(bad).encode())
+            self.assertEqual(counterexample["status"], "applicable-in-isolated-copy")
+            self.assertEqual(counterexample["inspection"]["citation_impact"]["changes"], [])
+            self.assertEqual(counterexample["semantic_judgment"], "not-evaluated")
+            inspected = call.inbox_trial.inspect(value, json.dumps(good).encode())
+            self.assertEqual(inspected["status"], "applicable-in-isolated-copy")
+            self.assertEqual(db.read_bytes(), physical)
+            digest = inspected["inspection_sha256"]
+            receipt = handoff.apply(db, "authored-returns", inspected, inspection_sha256=digest)
+            after = inbox.snapshot(db)["state"]
+            self.assertEqual(after["claims"], {key: before["claims"][key] for key in ("blue-cart", "oversized-returns")})
+            self.assertEqual(inbox.browse(db, scope)["claims"], list(after["claims"].values()))
+            self.assertEqual(inbox.discover(db, "side shelf", scope=scope)["hits"][0]["claim"]["id"], "oversized-returns")
+            trail = inbox.evidence(db, "standard-returns", locate_quotes=True)
+            self.assertEqual(trail["status"], "historical-claim")
+            self.assertEqual(trail["claim"], before["claims"]["standard-returns"])
+            history, = inbox.discover(db, scope_history=scope)["records"]
+            self.assertEqual(history["current_reference"], {"id": "blue-cart", "scope": scope})
+            self.assertEqual(inbox.verify_inspection(db, 2, inspected)["inspection_sha256"], digest)
+            restored = inbox.restore(db, "undo-returns", base_position=receipt["position"], request={
+                "baseRevision": receipt["revision"], "targetPosition": 1, "reason": "Rehearse recovery."})
+            self.assertEqual(wb.material(inbox.snapshot(db)["state"]), wb.material(before))
+            inbox.replay(db, "redo-returns", base_position=restored["position"], journal_position=1,
+                         base_revision=restored["revision"])
+            replayed = inbox.snapshot(db)["state"]
+            self.assertEqual(wb.material(replayed), wb.material(after))
+            self.assertEqual(replayed["received"], before["received"])
+            self.assertEqual(replayed["history"], after["history"])
+            self.assertEqual(inbox.activity(db)["positions"], (4, 1))
+
     def test_browse_closure_scopes_without_a_query(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "closure.sqlite"

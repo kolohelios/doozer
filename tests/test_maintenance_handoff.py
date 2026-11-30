@@ -98,6 +98,33 @@ class MaintenanceHandoffTests(unittest.TestCase):
         self.assertEqual(detail["scope_impact"], report["inspection"]["scope_impact"])
         self.assertEqual(self.path.read_bytes(), physical)
 
+    def test_scope_catalog_distinguishes_active_and_historical_labels(self):
+        candidate = copy.deepcopy(self.patch)
+        candidate["operations"][0]["assertion"]["scope"] = "storage inventory"
+        report = handoff.inspect(self.path, json.dumps(candidate).encode())
+        handoff.apply(self.path, "move-inventory", report, inspection_sha256=report["inspection_sha256"])
+        inbox.restore(self.path, "undo-move", base_position=2,
+                      request={"baseRevision": 2, "targetPosition": 1, "reason": "Recover the prior scope."})
+        inbox.receive(self.path, "pending", {**SOURCE, "scope": "unprocessed source label"})
+        physical = self.path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "list-scopes", "--at-position", "2", "--limit", "1"]), 0)
+        first = json.loads(output.getvalue())
+        self.assertEqual(first["scopes"], [{"scope": "inventory", "active": 0, "historical": 1}])
+        self.assertEqual(first["scope_count"], 2)
+        self.assertEqual(first["positions"], {"reconciliation": 2, "intake": None})
+        second = inbox.list_scopes(self.path, at_position=2, limit=1, offset=first["next_offset"])
+        self.assertEqual(second["scopes"], [{"scope": "storage inventory", "active": 1, "historical": 0}])
+        self.assertIsNone(second["next_offset"])
+        self.assertEqual(inbox.list_scopes(self.path, at_position=1)["scopes"],
+                         [{"scope": "inventory", "active": 1, "historical": 0}])
+        self.assertEqual(inbox.list_scopes(self.path)["scopes"], [
+            {"scope": "inventory", "active": 1, "historical": 0},
+            {"scope": "storage inventory", "active": 0, "historical": 1},
+        ])
+        self.assertNotIn(SOURCE["text"], output.getvalue())
+        self.assertEqual(self.path.read_bytes(), physical)
+
     def test_scope_comparison_tracks_redirect_chain_without_membership_change(self):
         first = copy.deepcopy(self.patch)
         first["operations"][0]["assertion"]["scope"] = "storage inventory"

@@ -1357,6 +1357,12 @@ report includes both sets of hits and lists IDs gained or lost. A changed hit is
 an access difference, not a verdict about meaning or applicability. The command
 never restores the database or reconstructs historical intake.
 
+Use `list-scopes` to find exact labels without a query. It lists active and
+historical claim counts in label order, without claim or source text. Follow
+`next_offset` with `--offset`; pin `--at-position` to the reported reconciliation
+position for stable pages. A historical-only label can be opened with
+`discover --scope-history LABEL`, using the same position if specified.
+
 To compare every active claim under one exact label, pass `--scope` and omit
 `--query`. Each side is the same view as `browse --at-position`, with added and
 removed claim IDs listed separately. In both comparison and inspection,

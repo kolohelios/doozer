@@ -896,6 +896,24 @@ def discover(path, query=None, *, scope=None, find_scopes=False, scope_history=N
     return _reader_result(result, positions)
 
 
+def list_scopes(path, *, at_position=None, limit=20, offset=0):
+    """List exact claim labels without returning claim or source text."""
+    if type(limit) is not int or not 1 <= limit <= 256:
+        raise ValueError("scope list limit must be between 1 and 256")
+    if type(offset) is not int or offset < 0:
+        raise ValueError("scope list offset must be a nonnegative integer")
+    state, positions = _reader_state(path, at_position)
+    counts = {}
+    for key, claim in state["history"].items():
+        row = counts.setdefault(claim["scope"], {"active": 0, "historical": 0})
+        row["active" if key in state["claims"] else "historical"] += 1
+    labels = sorted(counts)
+    return _reader_result({"scopes": [{"scope": label, **counts[label]} for label in labels[offset:offset + limit]],
+                           "scope_count": len(labels), "offset": offset,
+                           "next_offset": offset + limit if offset + limit < len(labels) else None,
+                           "boundary": "Exact recorded claim labels only; counts do not establish applicability or completeness."}, positions)
+
+
 def browse(path, scope, *, at_position=None):
     """Read every active claim under an explicitly selected exact label."""
     state, positions = _reader_state(path, at_position)
@@ -1008,6 +1026,9 @@ def main(argv=None):
     scopes.add_argument("--scope-history", help="Look up inactive claims by their original exact scope, without a query")
     browse_mode = modes.add_parser("browse", help="List all active claims under an exact scope without a lexical query")
     browse_mode.add_argument("--scope", required=True, help="Exact stored scope label")
+    scope_list = modes.add_parser("list-scopes", help="List exact scope labels and claim counts without claim text")
+    scope_list.add_argument("--limit", type=int, default=20)
+    scope_list.add_argument("--offset", type=int, default=0)
     timeline = modes.add_parser("claim-timeline", help="Show recorded active membership and reference changes for an exact claim ID")
     timeline.add_argument("--claim", required=True)
     usage = modes.add_parser("source-usage", help="List active and historical claims citing an exact source ID")
@@ -1027,7 +1048,7 @@ def main(argv=None):
     source_search = modes.add_parser("search-sources", help="Find processed sources by words in their retained text")
     source_search.add_argument("--query", required=True)
     source_search.add_argument("--limit", type=int, default=10)
-    for reader in (trail, search, browse_mode, usage, versions, source_view, source_search, source_diff):
+    for reader in (trail, search, browse_mode, scope_list, usage, versions, source_view, source_search, source_diff):
         reader.add_argument("--at-position", type=int, help="Read a recorded reconciliation prefix, not historical intake")
     comparison = modes.add_parser("compare", help="Compare lexical search or exact scope at two reconciliation positions")
     comparison.add_argument("--query", help="Lexical query; omit to compare all claims under --scope")
@@ -1115,6 +1136,8 @@ def main(argv=None):
     elif args.mode == "source-usage":
         print(json.dumps(source_usage(args.db, args.source_id, at_position=args.at_position,
                                       processing_history=args.processing_history), indent=2))
+    elif args.mode == "list-scopes":
+        print(json.dumps(list_scopes(args.db, at_position=args.at_position, limit=args.limit, offset=args.offset), indent=2))
     elif args.mode == "browse":
         print(json.dumps(browse(args.db, args.scope, at_position=args.at_position), indent=2))
     elif args.mode == "compare":

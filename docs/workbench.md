@@ -1355,6 +1355,11 @@ report includes both sets of hits and lists IDs gained or lost. A changed hit is
 an access difference, not a verdict about meaning or applicability. The command
 never restores the database or reconstructs historical intake.
 
+To compare every active claim under one exact label, pass `--scope` and omit
+`--query`. Each side is the same view as `browse --at-position`, with added and
+removed claim IDs listed separately. This reports net membership changes, not
+semantic equivalence or intermediate events.
+
 ### Durable restore
 
 Use `python -m scripts.source_inbox --db runs/inbox.sqlite restore --operation-id undo-note --request runs/restore.json`

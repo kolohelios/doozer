@@ -222,6 +222,19 @@ class WatchWorkbenchTests(unittest.TestCase):
             self.assertEqual(undone["changes"], [{**row, "change": invert[row["change"]]} for row in comparison["changes"]])
             net = inbox.compare_source_usage(path, anchor, from_position=2, to_position=4)
             self.assertEqual(net["changes"], [])
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(inbox.main(["--db", str(path), "compare", "--scope", "inventory",
+                                             "--from-position", "1", "--to-position", "2"]), 0)
+            scoped = json.loads(output.getvalue())
+            self.assertEqual(scoped["removed_claim_ids"], ["closure-1"])
+            self.assertEqual(scoped["added_claim_ids"], ["closure-2"])
+            for side, position in (("before", 1), ("after", 2)):
+                self.assertEqual(scoped[side], inbox.browse(path, "inventory", at_position=position))
+                self.assertIsNone(scoped[side]["pending"])
+            self.assertNotIn("never-reconciled", output.getvalue())
+            for start, end, removed, added in ((2, 3, ["closure-2"], ["closure-1"]), (2, 4, [], [])):
+                delta = inbox.compare(path, scope="inventory", from_position=start, to_position=end)
+                self.assertEqual((delta["removed_claim_ids"], delta["added_claim_ids"]), (removed, added))
             self.assertEqual(path.read_bytes(), physical)
         self.assertIn("Versions  · 1: processed, 2: pending", lines)
         self.assertIn("Claim use · 1: 1 active, 1 historical; 2: 0 active, 1 historical", lines)

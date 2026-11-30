@@ -520,6 +520,30 @@ def citation_impact(before, after):
             "boundary": "Exact citations on the replacement only; history retains the original citations. Not a semantic verdict."}
 
 
+def scope_view(state, scope):
+    if scope is None:
+        raise ValueError("browse requires an exact scope")
+    claims = scoped_claims(state, scope)
+    received = state["received"]
+    sources = sorted({citation["source"] for claim in claims.values() for citation in claim["evidence"]})
+    return {"revision": state["revision"], "exact_scope": scope,
+            "status": "matches" if claims else "no-matching-knowledge",
+            "claims": [claims[key] for key in sorted(claims)],
+            "source_anchors": {key: received[key]["anchor"] for key in sources},
+            "pending": sorted(received.keys() - set(state["processed"])),
+            "boundary": "Exact active scope only; no inference about applicability or completeness."}
+
+
+def compare_reader_views(before, after, query=None, *, scope=None):
+    if query is not None:
+        return compare_discovery(before, after, query, scope=scope)
+    earlier, later = (scope_view(state, scope) for state in (before, after))
+    old_ids = {claim["id"] for claim in earlier["claims"]}
+    new_ids = {claim["id"] for claim in later["claims"]}
+    return {"exact_scope": scope, "before": earlier, "after": later,
+            "removed_claim_ids": sorted(old_ids - new_ids), "added_claim_ids": sorted(new_ids - old_ids)}
+
+
 def compare_discovery(before, after, query, *, scope=None):
     """Compare lexical access without inferring a change in meaning."""
     if not discovery_terms(query):

@@ -518,7 +518,22 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(comparison["lost_hit_ids"], ["claim-count-one"])
         self.assertEqual(comparison["after"]["hits"], [])
         self.assertEqual(compared["semantic_judgment"], "not-evaluated")
+        scoped = inbox.inspect_batch(self.path, prepared, proposal, scope="inventory")
+        self.assertEqual(scoped["request"], plain["request"])
+        self.assertNotEqual(scoped["inspection_sha256"], plain["inspection_sha256"])
+        preview = scoped["reader_comparison"]
+        self.assertEqual(preview["removed_claim_ids"], ["claim-count-one"])
+        self.assertEqual(preview["added_claim_ids"], [])
+        self.assertEqual(preview["after"]["claims"], [])
         self.assertEqual(self.path.read_bytes(), physical)
+        receipt = inbox.apply_batch(self.path, "scope-change", scoped, inspection_sha256=scoped["inspection_sha256"])
+        recorded = inbox.compare(self.path, scope="inventory", from_position=1, to_position=receipt["position"])
+        for side in ("before", "after"):
+            self.assertIsNone(recorded[side]["pending"])
+            self.assertEqual({k: v for k, v in recorded[side].items() if k in preview[side] and k != "pending"},
+                             {k: v for k, v in preview[side].items() if k != "pending"})
+        for key in ("removed_claim_ids", "added_claim_ids"):
+            self.assertEqual(recorded[key], preview[key])
 
     def test_inspect_batch_rehearses_processing_only_recovery(self):
         inbox.receive(self.path, "count-one", SOURCE)

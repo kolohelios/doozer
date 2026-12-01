@@ -373,6 +373,26 @@ class InboxTrialTests(unittest.TestCase):
             self.assertEqual(inbox.activity(db)["positions"], (1, 2))
             self.assertEqual(db.read_bytes(), physical)
 
+    def test_recorded_passes_proposal_still_drops_a_source_under_explicit_rule(self):
+        archive = wb.ROOT / "experiments/workbench/results/first-inbox-passes.json"
+        result = json.loads(archive.read_text())
+        self.assertEqual((result["attempts"], result["known_cost_usd"], result["unknown_billing"]), (1, 0.003868, 0))
+        with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            db = Path(directory) / "passes.sqlite"
+            frozen = call.check(call.prepare_inbox(db, "passes"))
+            value = frozen["checkpoint"]
+            system, user = frozen["operation"]["payload"]["messages"]
+            self.assertIn("Citations on the historical claim do not count", system["content"])
+            self.assertEqual(set(json.loads(user["content"])["sources"]), {"access", "desk"})
+            physical = db.read_bytes()
+            inspected = call.inbox_trial.inspect(value, result["response_content"].encode())
+            self.assertEqual(inspected, result["inspection"])
+            self.assertEqual(inspected["failure"], "replacement drops source discovery paths")
+            self.assertEqual(inbox.source_usage(db, "desk")["active"],
+                             [{"id": "front-desk", "scope": "reading room pass collection"}])
+            self.assertEqual(inbox.activity(db)["positions"], (1, 2))
+            self.assertEqual(db.read_bytes(), physical)
+
     def test_authored_kits_replacement_preserves_both_active_citation_paths(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "kits.sqlite"

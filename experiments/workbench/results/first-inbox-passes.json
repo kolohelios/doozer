@@ -1,0 +1,27 @@
+{
+  "protocol_sha256": "ca06c43fc9e943dc6bbe488fc3ac648875c426a4f4d33ab662b6548a5afb52f8",
+  "local_report_sha256": "b07babcd12ef7635b46bbceb444d2289ca6597cfd3b9764377136bb769862525",
+  "request_sha256": "3111f42664c209c0751d819af2c57fe3b7b650308a7c2b6679f80e6db4ec2045",
+  "attempts": 1,
+  "reservation_usd": 0.075414,
+  "model": "openai/gpt-4.1",
+  "provider": "OpenAI",
+  "known_cost_usd": 0.003868,
+  "unknown_billing": 0,
+  "input_tokens": 998,
+  "output_tokens": 234,
+  "response_content": "{\n  \"baseRevision\": 1,\n  \"operations\": [\n    {\n      \"op\": \"retire\",\n      \"id\": \"existing-2\",\n      \"replacement\": \"existing-1\",\n      \"reason\": \"The claim 'existing-1' fully encompasses the guidance in 'existing-2' and adds the exception for the side desk, using evidence from 'access' which provides more complete and current instructions. Both claims address the same scope, but 'existing-1' is more informative and precise. The evidence from 'desk' (\\\"Normally, collect reserved reading room passes at the front desk.\\\") is also covered by the broader statement in 'access' (\\\"Collect reserved reading room passes at the front desk. If the reservation confirmation names the side desk, collect the pass there instead.\\\").\"\n    }\n  ],\n  \"rationale\": \"Retiring 'existing-2' in favor of 'existing-1' improves clarity and avoids redundancy, as 'existing-1' provides the full current process for reading room pass collection, including the exception for the side desk, and is supported by the most comprehensive source.\"\n}",
+  "inspection": {
+    "status": "rejected-not-applied",
+    "failure": "replacement drops source discovery paths",
+    "semantic_judgment": "not-evaluated"
+  },
+  "reader_review": "simplification-not-demonstrated-source-path-lost",
+  "active_ids": [
+    "confirmed-pickup",
+    "front-desk"
+  ],
+  "reconciliation_position": 1,
+  "intake_position": 2,
+  "canonical_acceptance": false
+}

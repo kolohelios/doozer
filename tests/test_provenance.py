@@ -59,6 +59,44 @@ class ProvenanceTests(unittest.TestCase):
             self.assertEqual(inbox.projection(db), cached)
             self.assertEqual(db.read_bytes(), before)
 
+    def test_processing_deltas_match_durable_no_op_restore_and_replay(self):
+        from scripts import source_inbox as inbox
+        from tests.test_source_inbox import SOURCE, reconciliation
+
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "inbox.sqlite"
+            inbox.receive(db, "count-one", SOURCE)
+            request = reconciliation()
+            initial = inbox.commit(db, "apply-one", **request)
+            inbox.receive(db, "echo", SOURCE)
+            inbox.commit(db, "process-echo", base_position=1, batch=["echo"],
+                         analysis=request["analysis"], route=request["route"],
+                         patch={"baseRevision": initial["revision"], "operations": [], "rationale": "Record coverage.",
+                                "accounting": {"echo": {"mode": "dependent-no-op", "claims": ["claim-count-one"],
+                                                       "reason": "Repeated wording.",
+                                                       "basis": [{"source": "count-one", "quote": SOURCE["text"]}]}}})
+            restored = inbox.restore(db, "undo-echo", base_position=2,
+                                     request={"baseRevision": initial["revision"], "targetPosition": 1,
+                                              "reason": "Reopen the echo for processing."})
+            inbox.replay(db, "redo-echo", base_position=3, journal_position=1, base_revision=restored["revision"])
+            physical = db.read_bytes()
+            state = inbox.snapshot(db)["state"]
+            graph = Graph().parse(data=json.dumps(self.export(state)), format="json-ld")
+            for position, processed, reopened in ((2, ["echo"], []), (3, [], ["echo"]), (4, ["echo"], [])):
+                snapshot, = (node for node in graph.subjects(D.journalPosition, Literal(position))
+                             if (node, RDF.type, P.Collection) in graph)
+                activity = graph.value(snapshot, P.wasGeneratedBy)
+                detail = inbox.explain(db, position)
+                for predicate, expected, field in ((D.sourcesProcessed, processed, "processed"),
+                                                   (D.sourcesReopened, reopened, "returned_to_pending")):
+                    ids = sorted(str(graph.value(source, D.sourceId)) for source in graph.objects(activity, predicate))
+                    self.assertEqual(ids, expected)
+                    self.assertEqual(ids, detail[field])
+                self.assertFalse(list(graph.objects(activity, D.activeClaimsAdded)))
+                self.assertFalse(list(graph.objects(activity, D.activeClaimsRemoved)))
+            self.assertEqual(inbox.activity(db)["positions"], (4, 2))
+            self.assertEqual(db.read_bytes(), physical)
+
     def test_opt_in_inspection_hash_is_attached_only_to_original_commit(self):
         from scripts import source_inbox as inbox
         from tests.test_source_inbox import SOURCE, reconciliation

@@ -1112,6 +1112,13 @@ IDs and original records in history. If nothing matches, no inspection file is
 written. This is exact-record cleanup, not a finding about semantic equivalence
 or whether other maintenance is warranted.
 
+Add `--citation-supersets` to `duplicates` for an offline preview that also
+considers claims identical apart from ID and citations. A survivor must already
+carry every exact source-and-quote pair from the retired claim in the same
+relative order. It does not combine citations from different claims. The
+comparison refuses groups above 32 claims. Apply still requires the saved
+inspection hash, and `compact-duplicates` keeps its exact-record rule.
+
 To opt in to one bounded exact-duplicate cleanup without saving a separate
 inspection file:
 

@@ -1,0 +1,141 @@
+{
+  "protocol_sha256": "b892d7c4b70fce34ef4ef8c998a09d88a43adda2a3d541f51d427f0c28d7bc20",
+  "request_sha256": "7c3d05875f3be1119adb7bffd76431117f6fd5052951af7c0f1a38f44ecf12bd",
+  "local_report_sha256": "bb43a14bf0144896ed3ea74db1f6c2d1d2a9b50f1bd1cb01eba094523ff2c323",
+  "attempts": 1,
+  "reservation_usd": 0.07692,
+  "model": "openai/gpt-4.1",
+  "provider": "OpenAI",
+  "known_cost_usd": 0.004404,
+  "unknown_billing": 0,
+  "input_tokens": 1110,
+  "output_tokens": 273,
+  "response_content": "{\n  \"baseRevision\": 1,\n  \"operations\": [\n    {\n      \"op\": \"add\",\n      \"assertion\": {\n        \"id\": \"new-1\",\n        \"text\": \"Borrowed exhibit maps with a large-print sleeve should be returned to the information counter; all other borrowed exhibit maps should be returned to the lobby basket.\",\n        \"scope\": \"exhibit map returns\",\n        \"attribution\": \"expressed\",\n        \"evidence\": [\n          {\n            \"source\": \"card\",\n            \"quote\": \"Return borrowed exhibit maps to the lobby basket unless the map has a large-print sleeve. Return maps with that sleeve to the information counter instead.\"\n          }\n        ]\n      }\n    }\n  ],\n  \"rationale\": \"The new claim (new-1) synthesizes the more detailed instruction from the 'card' source, clarifying the exception for large-print sleeves and providing explicit guidance for both cases. This patch does not retire either existing claim because 'existing-1' is still supported by the 'sign' source and reflects signage that may be visible to visitors, while 'existing-2' directly quotes the card and preserves the original wording. Each serves a distinct reader need: one for general signage, one for detailed card instructions, and the new claim for a synthesized, explicit summary.\"\n}",
+  "proposal_status": "applicable-in-isolated-copy",
+  "reader_review": "conditional-meaning-preserved-simplification-not-demonstrated",
+  "reader_views": [
+    {
+      "position": 1,
+      "scope": "exhibit map returns",
+      "active_ids": [
+        "basket-default",
+        "sleeve-exception"
+      ],
+      "search_hits": {
+        "lobby basket": [
+          "basket-default",
+          "sleeve-exception"
+        ],
+        "information counter": [
+          "sleeve-exception"
+        ]
+      }
+    },
+    {
+      "position": 2,
+      "scope": "exhibit map returns",
+      "active_ids": [
+        "basket-default",
+        "claim-slot-1",
+        "sleeve-exception"
+      ],
+      "search_hits": {
+        "lobby basket": [
+          "basket-default",
+          "claim-slot-1",
+          "sleeve-exception"
+        ],
+        "information counter": [
+          "claim-slot-1",
+          "sleeve-exception"
+        ]
+      }
+    },
+    {
+      "position": 3,
+      "scope": "exhibit map returns",
+      "active_ids": [
+        "basket-default",
+        "sleeve-exception"
+      ],
+      "search_hits": {
+        "lobby basket": [
+          "basket-default",
+          "sleeve-exception"
+        ],
+        "information counter": [
+          "sleeve-exception"
+        ]
+      }
+    },
+    {
+      "position": 4,
+      "scope": "exhibit map returns",
+      "active_ids": [
+        "basket-default",
+        "claim-slot-1",
+        "sleeve-exception"
+      ],
+      "search_hits": {
+        "lobby basket": [
+          "basket-default",
+          "claim-slot-1",
+          "sleeve-exception"
+        ],
+        "information counter": [
+          "claim-slot-1",
+          "sleeve-exception"
+        ]
+      }
+    }
+  ],
+  "verified_quotes_at_apply": {
+    "basket-default": [
+      {
+        "source": "sign",
+        "quote": "Normally, return borrowed exhibit maps to the lobby basket.",
+        "startByte": 0,
+        "endByte": 59
+      }
+    ],
+    "claim-slot-1": [
+      {
+        "source": "card",
+        "quote": "Return borrowed exhibit maps to the lobby basket unless the map has a large-print sleeve. Return maps with that sleeve to the information counter instead.",
+        "startByte": 0,
+        "endByte": 154
+      }
+    ],
+    "sleeve-exception": [
+      {
+        "source": "card",
+        "quote": "Return borrowed exhibit maps to the lobby basket unless the map has a large-print sleeve. Return maps with that sleeve to the information counter instead.",
+        "startByte": 0,
+        "endByte": 154
+      }
+    ]
+  },
+  "recovery_receipts": [
+    {
+      "operation_id": "model-maps",
+      "position": 2,
+      "revision": 2,
+      "status": "committed-locally",
+      "inspection_sha256": "d0c7b48549a8382bd0cb1e78377e8a398cb989f0238a98e02fdd2140aba2056d"
+    },
+    {
+      "operation_id": "undo-model-maps",
+      "position": 3,
+      "revision": 3,
+      "status": "committed-locally"
+    },
+    {
+      "operation_id": "redo-model-maps",
+      "position": 4,
+      "revision": 4,
+      "status": "committed-locally"
+    }
+  ],
+  "intake_position": 2,
+  "canonical_acceptance": false
+}

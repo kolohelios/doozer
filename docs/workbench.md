@@ -946,7 +946,12 @@ copy, and rejects citations to sources not shown in the preparation. It returns
 before and after projections, the exact `request`, and an inspection hash. It
 also rehearses restore and exact replay in the copy, including processing-only
 batches that change coverage without changing claims or semantic revision.
-The report lists exact scope labels gained or lost. Add `--query 'lanterns'`
+The report lists exact scope labels gained or lost. Its
+`active_membership_changes` also lists before and after counts and added and
+removed claim IDs for each affected label. This distinguishes additions from
+replacements even when the label and count stay the same; it does not measure
+reader usefulness. The same field is available in `--explain`.
+Add `--query 'lanterns'`
 (and optionally `--scope inventory`) to compare lexical hits before and after.
 With `--scope inventory` alone, batch and source-free inspection compare all
 active claims under that exact label and list added and removed claim IDs.

@@ -500,19 +500,25 @@ def discover(state, query, *, scope=None):
 
 
 def scope_impact(before, after):
-    """Report changes in exact active scope labels, separately from history."""
-    current = {claim["scope"] for claim in after["claims"].values()}
-    previous, lost = set(), {}
-    for key, claim in before["claims"].items():
-        scope = claim["scope"]
-        previous.add(scope)
-        if scope not in current:
-            refs = lost.setdefault(scope, [])
-            if key in after["history"]:
-                refs.append(key)
-    return {"added_active_scopes": sorted(current - previous),
-            "lost_active_scopes": [{"scope": scope, "historical_claim_ids": sorted(lost[scope])} for scope in sorted(lost)],
-            "boundary": "Exact labels only. Historical access does not restore active scope or establish applicability."}
+    """Report label and active membership changes, separately from history."""
+    def membership(state):
+        groups = {}
+        for key, claim in state["claims"].items():
+            groups.setdefault(claim["scope"], set()).add(key)
+        return groups
+
+    previous, current = membership(before), membership(after)
+    changes = []
+    for scope in sorted(previous.keys() | current.keys()):
+        old, new = previous.get(scope, set()), current.get(scope, set())
+        if old != new:
+            changes.append({"scope": scope, "active_before": len(old), "active_after": len(new),
+                            "added_claim_ids": sorted(new - old), "removed_claim_ids": sorted(old - new)})
+    return {"added_active_scopes": sorted(current.keys() - previous.keys()),
+            "lost_active_scopes": [{"scope": scope, "historical_claim_ids": sorted(previous[scope] & after["history"].keys())}
+                                   for scope in sorted(previous.keys() - current.keys())],
+            "active_membership_changes": changes,
+            "boundary": "Exact labels and membership only, not reader usefulness. Historical access does not restore active scope or establish applicability."}
 
 
 def citation_impact(before, after):

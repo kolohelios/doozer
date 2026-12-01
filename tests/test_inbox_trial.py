@@ -341,6 +341,12 @@ class InboxTrialTests(unittest.TestCase):
             self.assertEqual(inspected["inspection"]["reused_active_citations"], [])
             applied = handoff.apply(db, "authored-frames", inspected, inspection_sha256=inspected["inspection_sha256"])
             scope = "gallery frame staging"
+            impact = inspected["inspection"]["scope_impact"]
+            self.assertEqual(impact["active_membership_changes"], [{
+                "scope": scope, "active_before": 2, "active_after": 1,
+                "added_claim_ids": ["claim-slot-1"], "removed_claim_ids": ["drying-shelf", "felt-rack"],
+            }])
+            self.assertEqual(inbox.explain(db, applied["position"])["scope_impact"], impact)
             survivor, = inbox.browse(db, scope)["claims"]
             self.assertEqual(survivor["text"], addition["assertion"]["text"])
             self.assertEqual({c["source"] for c in survivor["evidence"]}, {"guide", "note"})
@@ -482,6 +488,10 @@ class InboxTrialTests(unittest.TestCase):
         inspected = call.inbox_trial.inspect(value, result["response_content"].encode())
         self.assertEqual(inspected["inspection"]["reused_active_citations"], [{
             "claim_id": "claim-slot-1", "scope": "exhibit map returns", "surviving_claim_ids": ["sleeve-exception"],
+        }])
+        self.assertEqual(inspected["inspection"]["scope_impact"]["active_membership_changes"], [{
+            "scope": "exhibit map returns", "active_before": 2, "active_after": 3,
+            "added_claim_ids": ["claim-slot-1"], "removed_claim_ids": [],
         }])
         self.assertEqual(inspected["status"], result["proposal_status"])
         before = value["snapshot"]["state"]

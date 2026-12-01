@@ -35,6 +35,13 @@ def validate(definition, value):
     _validate(definition, json.dumps(value, sort_keys=True, allow_nan=False))
 
 
+class MissingReplacementSources(ValueError):
+    def __init__(self, claim_id, replacement_id, missing_source_ids):
+        super().__init__("replacement drops source discovery paths")
+        self.detail = {"retiring_claim_id": claim_id, "replacement_claim_id": replacement_id,
+                       "missing_source_ids": sorted(missing_source_ids)}
+
+
 def new_state():
     return {
         "revision": 0, "received": {}, "processed": [], "claims": {},
@@ -160,7 +167,7 @@ def commit(state, patch, batch, analysis, route, *, replay_of=None, maintenance=
         old_evidence = {c["source"] for c in active[claim_id]["evidence"]}
         new_evidence = {c["source"] for c in active[replacement]["evidence"]}
         if not old_evidence <= new_evidence:
-            raise ValueError("replacement drops source discovery paths")
+            raise MissingReplacementSources(claim_id, replacement, old_evidence - new_evidence)
         proposed["redirects"][claim_id] = replacement
         del active[claim_id]
     if set(patch["accounting"]) != set(batch):

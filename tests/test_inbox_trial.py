@@ -2,7 +2,7 @@ import copy
 import gzip
 import hashlib
 import json
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -366,8 +366,10 @@ class InboxTrialTests(unittest.TestCase):
             refs = value["prepared"]["preparation"]["claim_refs"]["existing"]
             self.assertEqual((refs[retire["id"]], refs[retire["replacement"]]), ("desk-return", "signed-extension"))
             inspected = call.inbox_trial.inspect(value, result["response_content"].encode())
+            detail = inspected.pop("missing_replacement_sources")
+            self.assertEqual(detail, {"retiring_claim_id": "desk-return", "replacement_claim_id": "signed-extension",
+                                      "missing_source_ids": ["desk"]})
             self.assertEqual(inspected, result["inspection"])
-            self.assertEqual(inspected["failure"], "replacement drops source discovery paths")
             claims = inbox.browse(db, "workshop kit checkout")["claims"]
             self.assertEqual([claim["id"] for claim in claims], result["active_ids"])
             self.assertEqual(inbox.activity(db)["positions"], (1, 2))
@@ -386,8 +388,21 @@ class InboxTrialTests(unittest.TestCase):
             self.assertEqual(set(json.loads(user["content"])["sources"]), {"access", "desk"})
             physical = db.read_bytes()
             inspected = call.inbox_trial.inspect(value, result["response_content"].encode())
+            detail = inspected.pop("missing_replacement_sources")
+            self.assertEqual(detail, {"retiring_claim_id": "front-desk", "replacement_claim_id": "confirmed-pickup",
+                                      "missing_source_ids": ["desk"]})
             self.assertEqual(inspected, result["inspection"])
-            self.assertEqual(inspected["failure"], "replacement drops source discovery paths")
+            patch_path = db.with_suffix(".patch.json")
+            patch_path.write_text(result["response_content"])
+            prepared_path = db.with_suffix(".prepared.json")
+            prepared_path.write_text(json.dumps(value["prepared"]))
+            output = db.with_suffix(".inspection.json")
+            with redirect_stderr(io.StringIO()) as stderr, self.assertRaises(SystemExit) as exit_status:
+                handoff.main(["--db", str(db), "inspect", "--patch", str(patch_path),
+                              "--prepared", str(prepared_path), "--output", str(output)])
+            self.assertEqual(exit_status.exception.code, 1)
+            self.assertEqual(stderr.getvalue(), f"replacement drops source discovery paths: {json.dumps(detail)}\n")
+            self.assertFalse(output.exists())
             self.assertEqual(inbox.source_usage(db, "desk")["active"],
                              [{"id": "front-desk", "scope": "reading room pass collection"}])
             self.assertEqual(inbox.activity(db)["positions"], (1, 2))

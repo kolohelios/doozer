@@ -1269,6 +1269,10 @@ apply, restore, replay, or retry. One GPT-4.1 call cost **$0.003868** with no
 unresolved billing. The full report stays local at `runs/passes-trial-live-01.json`.
 This shows the explicit instruction did not prevent the failure in this case,
 not what effect it would have on the same inputs or across a larger sample.
+For this rejection, local maintenance inspection reports the retiring claim ID,
+the proposed replacement ID, and the missing source IDs. The diagnostic does
+not show source text, write an inspection for apply, or repair the proposal.
+The watcher remains unchanged, and the archived judgments are not rewritten.
 
 Use `--inbox-case closure` to prepare a distinct synthetic greenhouse fixture.
 Two east-greenhouse claims describe complementary closure steps; the west

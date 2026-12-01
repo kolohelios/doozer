@@ -13,7 +13,7 @@ from scripts import standards_maintenance as batch
 
 
 VERSION = "local-maintenance-handoff-v3"
-PREPARATION_VERSION = "local-maintenance-context-v6"
+PREPARATION_VERSION = "local-maintenance-context-v7"
 NEW_CLAIM_SLOTS = 4
 MAX_OVERLAP_CLAIMS = 32
 MAX_OVERLAP_PAIRS = 8
@@ -79,8 +79,12 @@ def _context(saved):
         "where applicable. Use reply_context only to interpret replies, not as new evidence; missing or pending parents "
         "do not establish a referent. For add, use a listed new_claim_slots value as assertion.id at most once. Do not invent "
         "persistent IDs. For retire.id use the shown existing claim reference. For retire.replacement use a surviving existing "
-        "reference or a slot used by an add in this patch. The replacement must be different from the retiring claim and "
-        "retains all cited source paths. Retirement removes a claim from the active view, not from history: the original ID, "
+        "reference or a slot used by an add in this patch. The replacement must be different from the retiring claim. "
+        "For each retirement, every source ID in the retiring claim's evidence must also appear in the surviving "
+        "replacement's evidence. Citations on the historical claim do not count. An existing replacement's evidence is "
+        "fixed; if it lacks a required source, either keep the original active or add a supported replacement that "
+        "explicitly cites all required sources using literal quotations. Retirement removes a claim from the active view, "
+        "not from history: the original ID, "
         "wording, scope and citations remain inspectable. A redirect is not a substitute for active guidance under an exact "
         "scope. Keep a claim active when it serves a distinct current reader need, not merely to retain its historical record. "
         "An empty operations list is valid when no justified change is available; absence of "

@@ -1249,6 +1249,15 @@ replay. The one GPT-4.1 call cost **$0.003032** with no retries or unresolved
 billing. The full report remains local at `runs/kits-trial-live-01.json`.
 This is a distinct failure, not evidence that the prompt revision caused it.
 
+The next prompt revision makes the existing gate explicit: every source ID
+cited by a retiring claim must appear in its active replacement's evidence.
+Keeping the old claim in history does not count, and an existing claim's
+evidence cannot be edited in place. An offline authored control keeps the
+qualified wording and cites both cards in one replacement. Both active source
+paths and the old IDs survive; restore and replay recover the expected views.
+The archived model response still fails unchanged. The revised wording has not
+been tested live.
+
 Use `--inbox-case closure` to prepare a distinct synthetic greenhouse fixture.
 Two east-greenhouse claims describe complementary closure steps; the west
 instruction differs and must remain separately scoped. The authored comparison

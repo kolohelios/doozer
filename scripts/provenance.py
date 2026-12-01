@@ -81,7 +81,8 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
         wb.check_evidence(claim, state["received"], canonical=True)
         quotations = [ref(quotation(citation)) for citation in claim["evidence"]]
         claims[key] = entity("assertion-record", claim, **{
-            "doozer:claimId": key, "doozer:recordJSON": encoded(claim), "doozer:cites": quotations})
+            "doozer:claimId": key, "doozer:claimScope": claim["scope"],
+            "doozer:recordJSON": encoded(claim), "doozer:cites": quotations})
         # Citations do not prove entailment or the proposer's actual reasoning process.
 
     snapshots, activities = [], []

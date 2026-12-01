@@ -253,6 +253,9 @@ class ProvenanceTests(unittest.TestCase):
         claims = {n["doozer:claimId"]: n["@id"] for n in self.nodes(result, "assertion-record")}
         snapshots = sorted(self.nodes(result, "knowledge-snapshot"), key=lambda n: n["doozer:journalPosition"])
         graph = Graph().parse(data=json.dumps(result), format="json-ld")
+        scopes = {claim["scope"] for claim in state["history"].values()}
+        for key, claim in state["history"].items():
+            self.assertEqual(list(graph.objects(URIRef(claims[key]), D.claimScope)), [Literal(claim["scope"])])
         for position, node in enumerate(snapshots):
             view = wb.historical_view(state, position)
             redirects = list(graph.objects(URIRef(node["@id"]), D.claimRedirects))
@@ -260,6 +263,11 @@ class ProvenanceTests(unittest.TestCase):
                               for link in redirects}, {(claims[a], claims[b]) for a, b in view["redirects"].items()})
             self.assertTrue(all((link, RDF.type, P.Entity) in graph for link in redirects))
             self.assertEqual({r["@id"] for r in node["prov:hadMember"]}, {claims[key] for key in view["claims"]})
+            members = set(graph.objects(URIRef(node["@id"]), P.hadMember))
+            for scope in scopes:
+                scoped = members.intersection(graph.subjects(D.claimScope, Literal(scope)))
+                self.assertEqual({str(member) for member in scoped},
+                                 {claims[key] for key in wb.scoped_claims(view, scope)})
             self.assertEqual(json.loads(node["doozer:aliasesJSON"]), view["redirects"])
             if position:
                 self.assertEqual(node["prov:wasRevisionOf"], {"@id": snapshots[position - 1]["@id"]})

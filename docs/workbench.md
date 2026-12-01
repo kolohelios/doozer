@@ -516,7 +516,10 @@ public-comment test uses the account association reported by GitHub, not an
 inferred activity actor or a new actor registry.
 
 Every prefix retains its active membership, processing positions, and alias
-metadata. Follow `doozer:claimRedirects` from a snapshot to the recorded
+metadata. Filter an assertion by its exact `doozer:claimScope` and use the
+selected snapshot's `prov:hadMember` links to distinguish active claims from
+other exported claims. A scope label alone says nothing about applicability.
+Follow `doozer:claimRedirects` from a snapshot to the recorded
 `doozer:redirectFrom` and `doozer:redirectTo` assertion links. These are direct
 redirect hops, not assertions of equivalence or applicability. An intermediate
 target can itself redirect in that snapshot. The existing alias JSON and

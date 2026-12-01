@@ -87,10 +87,11 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
         # Citations do not prove entailment or the proposer's actual reasoning process.
 
     snapshots, activities = [], []
-    previous_members = set()
+    previous_members, previous_processed = set(), set()
     for position in range(len(state["journal"]) + 1):
         view = wb.historical_view(state, position)  # Reject legacy records; never infer missing recovery metadata.
-        if not set(view["processed"]) <= sources.keys():
+        processed = set(view["processed"])
+        if not processed <= sources.keys():
             raise ValueError("snapshot refers to unavailable processed sources")
         available = {key: state["received"][key] for key in view["processed"]}
         for key, claim in view["claims"].items():
@@ -127,6 +128,10 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
                                 ("doozer:activeClaimsRemoved", previous_members - view["claims"].keys())):
                 if keys:
                     nodes[activity][field] = [ref(claims[key]) for key in sorted(keys)]
+            for field, keys in (("doozer:sourcesProcessed", processed - previous_processed),
+                                ("doozer:sourcesReopened", previous_processed - processed)):
+                if keys:
+                    nodes[activity][field] = [ref(sources[key]) for key in sorted(keys)]
             if inspection_hashes is not None and position in inspection_hashes:
                 nodes[activity]["doozer:inspectionSha256"] = inspection_hashes[position]
             if kind == "patch":
@@ -171,7 +176,7 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
             nodes[snapshot]["prov:wasRevisionOf"] = ref(snapshots[-1])
             activities.append(activity)
         snapshots.append(snapshot)
-        previous_members = set(view["claims"])
+        previous_members, previous_processed = set(view["claims"]), processed
 
     rendered = wb.project(state, title=projection_title, reconciliation_only=reconciliation_only)
     for name in ("handbook", "agentContext"):

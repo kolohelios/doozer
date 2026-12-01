@@ -526,7 +526,10 @@ target can itself redirect in that snapshot. The existing alias JSON and
 assertion and snapshot IDs are unchanged. Query `doozer:activeClaimsAdded`
 and `doozer:activeClaimsRemoved` on an activity to find membership changes
 between adjacent snapshots, including restore and replay. Neither link means
-that an assertion was newly generated or invalidated. Restore appends a new
+that an assertion was newly generated or invalidated. `doozer:sourcesProcessed`
+and `doozer:sourcesReopened` show changes in processing coverage on the same
+activities, even when active claims do not change. These links do not represent
+new intake or deleted source records. Restore appends a new
 collection revision derived from its selected
 historical snapshot. Replay reuses the original immutable assertion entities;
 it does not generate them a second time. Retirement removes active membership,

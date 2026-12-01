@@ -131,23 +131,48 @@ def prepare_snapshot(saved):
             "status": "offline-preview", "planned_calls": 0, "network_calls": 0}
 
 
-def preview_duplicates(path):
-    """Inspect retirements only for records identical apart from their IDs."""
+def _ordered_subset(citations, available):
+    remaining = iter(available)
+    return all(any(candidate == citation for candidate in remaining) for citation in citations)
+
+
+def preview_duplicates(path, *, citation_supersets=False):
+    """Inspect exact duplicates or opt in to existing ordered citation supersets."""
     saved = inbox.snapshot(path)
     state = saved["state"]
-    first = {}
+    groups = {}
     operations = []
+    excluded = {"id", "evidence"} if citation_supersets else {"id"}
     for key, claim in sorted(state["claims"].items()):
-        payload = json.dumps({field: value for field, value in claim.items() if field != "id"},
+        payload = json.dumps({field: value for field, value in claim.items() if field not in excluded},
                              sort_keys=True, separators=(",", ":"), allow_nan=False)
-        survivor = first.setdefault(payload, key)
-        if survivor != key:
-            operations.append({"op": "retire", "id": key, "replacement": survivor,
-                               "reason": "Identical active record apart from its ID."})
+        groups.setdefault(payload, []).append(key)
+    for keys in groups.values():
+        if len(keys) == 1:
+            continue
+        if not citation_supersets:
+            operations.extend({"op": "retire", "id": key, "replacement": keys[0],
+                               "reason": "Identical active record apart from its ID."} for key in keys[1:])
+            continue
+        if len(keys) > 32:
+            raise ValueError("citation superset comparison exceeds 32 claims in one group")
+        ranked = sorted(keys, key=lambda key: (-len(state["claims"][key]["evidence"]), key))
+        survivors = []
+        for key in ranked:
+            evidence = state["claims"][key]["evidence"]
+            target = next((peer for peer in survivors if _ordered_subset(evidence, state["claims"][peer]["evidence"])), None)
+            if target is None:
+                survivors.append(key)
+            else:
+                operations.append({"op": "retire", "id": key, "replacement": target,
+                                   "reason": "Identical assertion with all citations already carried in order."})
+    operations.sort(key=lambda op: op["id"])
     if not operations:
         return None
     patch = {"baseRevision": state["revision"], "operations": operations, "accounting": {},
-             "rationale": "Retire exact duplicate active records without changing wording, scope, attribution, or citations."}
+             "rationale": ("Retire identical assertions whose exact citations are carried in order by surviving claims."
+                           if citation_supersets else
+                           "Retire exact duplicate active records without changing wording, scope, attribution, or citations.")}
     return inspect_snapshot(saved, json.dumps(patch, allow_nan=False).encode())
 
 
@@ -239,6 +264,7 @@ def main(argv=None):
     preview.add_argument("--output", required=True)
     duplicates = modes.add_parser("duplicates", help="Preview retirements of exact duplicate active records")
     duplicates.add_argument("--output", required=True, help="New inspection artifact if duplicates are found")
+    duplicates.add_argument("--citation-supersets", action="store_true", help="Also compare ordered citations of identical assertions")
     compact = modes.add_parser("compact-duplicates", help="Commit one bounded cleanup of exact duplicate active records")
     compact.add_argument("--max-retirements", type=int, required=True, help="Refuse cleanup if more records would be retired")
     review = modes.add_parser("inspect")
@@ -262,9 +288,10 @@ def main(argv=None):
         report = prepare(args.db)
         digest_key = "preparation_sha256"
     elif args.mode == "duplicates":
-        report = preview_duplicates(args.db)
+        report = preview_duplicates(args.db, citation_supersets=args.citation_supersets)
         if report is None:
-            print("No exact duplicate active records; no inspection file written.")
+            print("No matching active records; no inspection file written." if args.citation_supersets else
+                  "No exact duplicate active records; no inspection file written.")
             return 0
         digest_key = "inspection_sha256"
     else:

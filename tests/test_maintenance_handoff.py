@@ -448,6 +448,47 @@ class MaintenanceHandoffTests(unittest.TestCase):
                      base_revision=restored["revision"])
         self.assertEqual(wb.material(inbox.snapshot(self.path)["state"]), wb.material(after))
 
+    def test_citation_superset_preview_keeps_order_scope_wording_and_history(self):
+        original = inbox.snapshot(self.path)["state"]["claims"]["claim-count-one"]
+        extra = {"source": "count-two", "quote": SOURCE["text"]}
+        combined = {**original, "id": "combined", "evidence": [*original["evidence"], extra]}
+        peers = [combined, {**combined, "id": "reversed", "evidence": combined["evidence"][::-1]},
+                 {**original, "id": "other-scope", "scope": "loading inventory"},
+                 {**original, "id": "other-wording", "text": "Count every lantern twice."},
+                 {**original, "id": "other-stance", "attribution": "inferred"}]
+        inbox.receive(self.path, "count-two", SOURCE)
+        request = reconciliation("count-two", base_position=1, revision=1)
+        request["analysis"]["assertions"] = peers
+        request["patch"]["operations"] = [{"op": "add", "assertion": claim} for claim in peers]
+        request["patch"]["accounting"]["count-two"]["claims"] = ["combined", "reversed"]
+        inbox.commit(self.path, "add-fixture", **request)
+        before = inbox.snapshot(self.path)["state"]
+        physical = self.path.read_bytes()
+        self.assertIsNone(handoff.preview_duplicates(self.path))
+        artifact = self.path.with_suffix(".inspection.json")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(handoff.main(["--db", str(self.path), "duplicates", "--citation-supersets",
+                                           "--output", str(artifact)]), 0)
+        report = json.loads(artifact.read_text())
+        self.assertEqual(self.path.read_bytes(), physical)
+        inspection = report["inspection"]
+        self.assertEqual([(op["id"], op["replacement"]) for op in inspection["request"]["patch"]["operations"]],
+                         [(original["id"], "combined")])
+        self.assertEqual(inspection["citation_impact"]["changes"], [])
+        receipt = handoff.apply(self.path, "apply-superset", report, inspection_sha256=report["inspection_sha256"])
+        after = inbox.snapshot(self.path)["state"]
+        self.assertEqual(after["claims"], {claim["id"]: claim for claim in peers})
+        self.assertEqual(wb.resolve(after, original["id"]), combined)
+        self.assertEqual(inbox.evidence(self.path, original["id"])["claim"], original)
+        self.assertIsNone(handoff.preview_duplicates(self.path, citation_supersets=True))
+        restored = inbox.restore(self.path, "undo-superset", base_position=receipt["position"],
+                                 request={"baseRevision": receipt["revision"], "targetPosition": 2, "reason": "Rehearse undo."})
+        self.assertEqual(wb.material(inbox.snapshot(self.path)["state"]), wb.material(before))
+        inbox.replay(self.path, "redo-superset", base_position=restored["position"], journal_position=2,
+                     base_revision=restored["revision"])
+        self.assertEqual(wb.material(inbox.snapshot(self.path)["state"]), wb.material(after))
+        self.assertEqual(inbox.activity(self.path)["positions"], (5, 2))
+
     def test_duplicate_preview_for_unique_claim_writes_nothing(self):
         artifact = self.path.with_suffix(".inspection.json")
         physical = self.path.read_bytes()

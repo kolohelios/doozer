@@ -13,7 +13,8 @@ from scripts import standards_maintenance as batch
 
 
 VERSION = "local-maintenance-handoff-v3"
-PREPARATION_VERSION = "local-maintenance-context-v7"
+PREPARATION_VERSION = "local-maintenance-context-v8"
+MAX_COVERAGE_CLAIMS = 8
 NEW_CLAIM_SLOTS = 4
 MAX_OVERLAP_CLAIMS = 32
 MAX_OVERLAP_PAIRS = 8
@@ -49,6 +50,22 @@ def _evidence_overlap(claims):
             "matching_pairs": len(pairs), "pairs": pairs[:MAX_OVERLAP_PAIRS]}
 
 
+def _replacement_source_coverage(claims):
+    """Compare citation IDs for both directions, including disjoint sources."""
+    if len(claims) > MAX_COVERAGE_CLAIMS:
+        return {"status": "skipped-claim-limit", "pairs": []}
+    paths = [{c["source"] for c in claim["evidence"]} for claim in claims]
+    pairs = []
+    for left, claim in enumerate(claims):
+        for right in range(left + 1, len(claims)):
+            other = claims[right]
+            if claim["scope"] == other["scope"]:
+                pairs.append({"claims": [claim["id"], other["id"]],
+                              "sources_only_in_first": sorted(paths[left] - paths[right]),
+                              "sources_only_in_second": sorted(paths[right] - paths[left])})
+    return {"status": "complete", "pairs": pairs}
+
+
 def _context(saved):
     state = saved["state"]
     claims = state["claims"]
@@ -71,6 +88,7 @@ def _context(saved):
                "sources": sources, "reply_context": reply_context, "new_claim_slots": list(refs["new"]),
                "pending_count": len(set(state["received"]) - processed)}
     context["evidence_overlap"] = _evidence_overlap(context["current_claims"])
+    context["replacement_source_coverage"] = _replacement_source_coverage(context["current_claims"])
     schema = subprocess.run(["cue", "def", str(wb.CONTRACTS), "-e", "#MaintenanceProposal"],
                             check=True, capture_output=True, text=True).stdout
     messages = [{"role": "system", "content": (
@@ -90,6 +108,9 @@ def _context(saved):
         "An empty operations list is valid when no justified change is available; absence of "
         "new intake alone is not a reason. Use evidence_overlap as a comparison aid: shared sources or identical quotes "
         "do not prove equivalent claims or independent support, and absent pairs do not rule out other opportunities. "
+        "In replacement_source_coverage, sources_only_in_first would be missing if the first claim were retired in favor "
+        "of the second as written, and sources_only_in_second means the reverse. Empty differences are not evidence of "
+        "equivalence or a recommendation to retire. This comparison covers only existing same-scope pairs when shown. "
         "Consider whether the strongest candidate helps readers more together or separately. If proposing no change, "
         "explain a useful distinction or what prevents a justified change. Set baseRevision to current_revision. Return only JSON.\n\n" + schema)},
         {"role": "user", "content": json.dumps(context, sort_keys=True, allow_nan=False)}]

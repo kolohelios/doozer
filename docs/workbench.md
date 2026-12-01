@@ -1274,6 +1274,16 @@ the proposed replacement ID, and the missing source IDs. The diagnostic does
 not show source text, write an inspection for apply, or repair the proposal.
 The watcher remains unchanged, and the archived judgments are not rewritten.
 
+For prepared source-free maintenance, `replacement_source_coverage` now
+lists source IDs present only on each side of an existing same-scope claim
+pair, including pairs with no source overlap. For example, an ID only on
+the first claim would be lost if the second replaced it as written. The
+field is skipped above eight active claims; an empty pair list does not rule
+out other comparisons. Equal source sets do not establish equivalent meaning,
+exact quote preservation, or safe retirement. Offline checks show the missing
+desk citation in both archived cases; model behavior with this field remains
+untested.
+
 Use `--inbox-case closure` to prepare a distinct synthetic greenhouse fixture.
 Two east-greenhouse claims describe complementary closure steps; the west
 instruction differs and must remain separately scoped. The authored comparison

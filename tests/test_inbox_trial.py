@@ -467,6 +467,31 @@ class InboxTrialTests(unittest.TestCase):
         self.assertEqual(handoff._replacement_source_coverage([claim] * 9),
                          {"status": "skipped-claim-limit", "pairs": []})
 
+    def test_recorded_maps_addition_preserves_sources_but_adds_overlap(self):
+        result = json.loads((wb.ROOT / "experiments/workbench/results/first-inbox-maps.json").read_text())
+        self.assertEqual((result["attempts"], result["known_cost_usd"], result["unknown_billing"]), (1, 0.004404, 0))
+        value = call.inbox_trial.checkpoint(call.inbox_trial.reference_snapshot("maps"))
+        context = json.loads(value["prepared"]["preparation"]["messages"][1]["content"])
+        self.assertEqual(context["replacement_source_coverage"]["pairs"], [{
+            "claims": ["existing-1", "existing-2"], "sources_only_in_first": ["sign"], "sources_only_in_second": ["card"],
+        }])
+        inspected = call.inbox_trial.inspect(value, result["response_content"].encode())
+        self.assertEqual(inspected["status"], result["proposal_status"])
+        before = value["snapshot"]["state"]
+        request = inspected["inspection"]["request"]
+        self.assertEqual([op["op"] for op in request["patch"]["operations"]], ["add"])
+        after = wb.maintain(before, request["patch"], request["analysis"], request["route"])
+        self.assertEqual({key: after["claims"][key] for key in before["claims"]}, before["claims"])
+        for state, view in zip((before, after, before, after), result["reader_views"], strict=True):
+            scope = view["scope"]
+            self.assertEqual(sorted(wb.scoped_claims(state, scope)), view["active_ids"])
+            for query, expected in view["search_hits"].items():
+                self.assertEqual([hit["claim"]["id"] for hit in wb.discover(state, query, scope=scope)["hits"]], expected)
+        for key, expected in result["verified_quotes_at_apply"].items():
+            trail = wb.claim_evidence(after, key, locate_quotes=True)
+            self.assertEqual([{"source": c["source"], "quote": c["quote"], **c["quote_locations"]["matches"][0]}
+                              for c in trail["citations"]], expected)
+
     def test_browse_closure_scopes_without_a_query(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "closure.sqlite"

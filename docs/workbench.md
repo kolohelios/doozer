@@ -1281,8 +1281,25 @@ the first claim would be lost if the second replaced it as written. The
 field is skipped above eight active claims; an empty pair list does not rule
 out other comparisons. Equal source sets do not establish equivalent meaning,
 exact quote preservation, or safe retirement. Offline checks show the missing
-desk citation in both archived cases; model behavior with this field remains
-untested.
+desk citation in both archived cases.
+
+The [exhibit maps trial](../experiments/workbench/results/first-inbox-maps.json)
+used the field once on a fresh case (`--inbox-case maps`). The reader tasks
+were to return ordinary borrowed maps to the lobby basket and maps with a
+large-print sleeve to the information counter instead. The model added a
+restatement of both directions citing the return card, but left both original
+claims active. The sign remained reachable through its original claim, not
+through the new summary. Both exact quotes remained accessible and no scope
+or ID was lost. Scoped browse grew from two to three overlapping claims;
+both searches gained one hit without answering a task the seed could not
+already answer. Simpler reader access was not demonstrated.
+
+Durable apply, restore, and replay ran at positions 2–4 in a trial copy, with
+intake fixed at 2. The seed was unchanged. The single GPT-4.1 call cost
+**$0.004404** (1,110 input and 273 output tokens), with no retries or unresolved
+billing. The full report stays local at `runs/maps-trial-live-01.json`. This
+test does not isolate the effect of the coverage field; it shows that a valid
+patch can preserve citation paths while still adding redundant guidance.
 
 Use `--inbox-case closure` to prepare a distinct synthetic greenhouse fixture.
 Two east-greenhouse claims describe complementary closure steps; the west

@@ -65,6 +65,9 @@ def messages(value, case):
 def inspect(value, raw):
     try:
         result = handoff.inspect_snapshot(value["snapshot"], raw, prepared=value["prepared"])
+    except wb.MissingReplacementSources as error:
+        return {"status": "rejected-not-applied", "failure": str(error), "semantic_judgment": "not-evaluated",
+                "missing_replacement_sources": error.detail}
     except (ValueError, TypeError, KeyError, RecursionError) as error:
         return {"status": "rejected-not-applied", "failure": str(error), "semantic_judgment": "not-evaluated"}
     result["status"] = "applicable-in-isolated-copy" if result["inspection"]["changed"] else "no-change-in-isolated-copy"

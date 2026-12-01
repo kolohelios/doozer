@@ -247,9 +247,12 @@ def main(argv=None):
         digest_key = "inspection_sha256"
     else:
         prepared = batch.read_json(args.prepared) if args.prepared else None
-        with Path(args.patch).open("rb") as stream:
-            report = inspect(args.db, stream.read(inbox.MAX_COMMIT_BYTES + 1), prepared=prepared,
-                             query=args.query, scope=args.scope)
+        try:
+            with Path(args.patch).open("rb") as stream:
+                report = inspect(args.db, stream.read(inbox.MAX_COMMIT_BYTES + 1), prepared=prepared,
+                                 query=args.query, scope=args.scope)
+        except wb.MissingReplacementSources as error:
+            review.exit(1, f"{error}: {json.dumps(error.detail)}\n")
         digest_key = "inspection_sha256"
     with Path(args.output).open("x") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)

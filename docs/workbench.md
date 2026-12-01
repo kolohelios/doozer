@@ -1227,6 +1227,15 @@ copy; the seed was unchanged and intake stayed at 2. The single GPT-4.1 call
 cost **$0.003906**, with no retry or unresolved billing. The complete native
 report stays local at `runs/frames-trial-live-01.json`.
 
+An offline counterfactual kept the saved synthesis verbatim and added two
+**authored** retirements. The exact scope then showed one claim citing both
+notes, while the original IDs, wording, and citations remained accessible in
+history. Restore recovered the originals; replay recovered the simpler view.
+The maintenance prompt now explains that retirement preserves history but
+that redirects do not replace active guidance under an exact scope. This
+clarifies an existing capability; it does not require retirement. The original
+result is unchanged, and the revised prompt has not been tested live.
+
 Use `--inbox-case closure` to prepare a distinct synthetic greenhouse fixture.
 Two east-greenhouse claims describe complementary closure steps; the west
 instruction differs and must remain separately scoped. The authored comparison

@@ -314,6 +314,45 @@ class InboxTrialTests(unittest.TestCase):
                       for c in trail["citations"]]
             self.assertEqual(actual, expected)
 
+    def test_frames_authored_retirements_preserve_citations_and_history(self):
+        archive = wb.ROOT / "experiments/workbench/results/first-inbox-frames.json"
+        recorded = json.loads(archive.read_text())
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "frames.sqlite"
+            value = call.inbox_trial.seed(db, "frames")
+            before = value["snapshot"]["state"]
+            prepared = value["prepared"]["preparation"]
+            system, _ = prepared["messages"]
+            self.assertIn("original ID, wording, scope and citations remain inspectable", system["content"])
+            self.assertIn("not a substitute for active guidance", system["content"])
+            candidate = json.loads(recorded["response_content"])
+            addition, = candidate["operations"]
+            candidate["rationale"] = "Authored counterfactual: exercise historical access after retirement."
+            candidate["operations"].extend(
+                {"op": "retire", "id": ref, "replacement": addition["assertion"]["id"], "reason": "Keep both evidence paths."}
+                for ref in prepared["claim_refs"]["existing"])
+            inspected = call.inbox_trial.inspect(value, json.dumps(candidate).encode())
+            self.assertEqual(inspected["status"], "applicable-in-isolated-copy")
+            self.assertEqual(inspected["inspection"]["citation_impact"]["changes"], [])
+            applied = handoff.apply(db, "authored-frames", inspected, inspection_sha256=inspected["inspection_sha256"])
+            scope = "gallery frame staging"
+            survivor, = inbox.browse(db, scope)["claims"]
+            self.assertEqual(survivor["text"], addition["assertion"]["text"])
+            self.assertEqual({c["source"] for c in survivor["evidence"]}, {"guide", "note"})
+            after = inbox.snapshot(db)["state"]
+            for key, original in before["claims"].items():
+                trail = inbox.evidence(db, key, locate_quotes=True)
+                self.assertEqual((trail["status"], trail["claim"]), ("historical-claim", original))
+                self.assertTrue(trail["citations"][0]["quote_locations"]["matches"])
+                self.assertEqual(wb.resolve(after, key), survivor)
+            self.assertEqual(len(inbox.discover(db, scope_history=scope)["records"]), 2)
+            undo = inbox.restore(db, "undo-authored-frames", base_position=applied["position"], request={
+                "baseRevision": applied["revision"], "targetPosition": 1, "reason": "Recover both originals."})
+            self.assertEqual(wb.material(inbox.snapshot(db)["state"]), wb.material(before))
+            inbox.replay(db, "replay-authored-frames", base_position=undo["position"], journal_position=1,
+                         base_revision=undo["revision"])
+            self.assertEqual(wb.material(inbox.snapshot(db)["state"]), wb.material(after))
+
     def test_browse_closure_scopes_without_a_query(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "closure.sqlite"

@@ -270,7 +270,12 @@ class ProvenanceTests(unittest.TestCase):
                                  {claims[key] for key in wb.scoped_claims(view, scope)})
             self.assertEqual(json.loads(node["doozer:aliasesJSON"]), view["redirects"])
             if position:
-                self.assertEqual(node["prov:wasRevisionOf"], {"@id": snapshots[position - 1]["@id"]})
+                previous = URIRef(snapshots[position - 1]["@id"])
+                self.assertEqual(node["prov:wasRevisionOf"], {"@id": str(previous)})
+                activity = graph.value(URIRef(node["@id"]), P.wasGeneratedBy)
+                old_members = {URIRef(claims[key]) for key in wb.historical_view(state, position - 1)["claims"]}
+                self.assertEqual(set(graph.objects(activity, D.activeClaimsAdded)), members - old_members)
+                self.assertEqual(set(graph.objects(activity, D.activeClaimsRemoved)), old_members - members)
         retired = set(state["history"]) - set(state["claims"])
         self.assertTrue(retired)
         self.assertGreater(len({json.dumps(node["doozer:aliasesJSON"]) for node in snapshots}), 1)

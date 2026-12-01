@@ -373,6 +373,48 @@ class InboxTrialTests(unittest.TestCase):
             self.assertEqual(inbox.activity(db)["positions"], (1, 2))
             self.assertEqual(db.read_bytes(), physical)
 
+    def test_authored_kits_replacement_preserves_both_active_citation_paths(self):
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "kits.sqlite"
+            value = call.inbox_trial.seed(db, "kits")
+            before = value["snapshot"]["state"]
+            prepared = value["prepared"]["preparation"]
+            prompt = prepared["messages"][0]["content"]
+            self.assertIn("every source ID in the retiring claim's evidence", prompt)
+            self.assertIn("Citations on the historical claim do not count", prompt)
+            refs = prepared["claim_refs"]["existing"]
+            qualified = before["claims"]["signed-extension"]
+            replacement = {**qualified, "id": "new-1", "evidence": [
+                *qualified["evidence"], *before["claims"]["desk-return"]["evidence"]]}
+            control = {"baseRevision": 1, "rationale": "Authored control: preserve both source paths.", "operations": [
+                {"op": "add", "assertion": replacement},
+                *[{"op": "retire", "id": ref, "replacement": "new-1", "reason": "Retain both active citations."} for ref in refs],
+            ]}
+            self.assertNotIn(control["rationale"], json.dumps(prepared["messages"]))
+            report = call.inbox_trial.inspect(value, json.dumps(control).encode())
+            self.assertEqual(report["status"], "applicable-in-isolated-copy")
+            self.assertEqual(report["inspection"]["citation_impact"]["changes"], [])
+            applied = handoff.apply(db, "authored-kits", report, inspection_sha256=report["inspection_sha256"])
+            after = inbox.snapshot(db)["state"]
+            claim, = inbox.browse(db, qualified["scope"])["claims"]
+            self.assertEqual(claim["text"], qualified["text"])
+            self.assertEqual(claim["evidence"], replacement["evidence"])
+            for source in ("desk", "loan"):
+                self.assertEqual(inbox.source_usage(db, source)["active"], [{"id": claim["id"], "scope": claim["scope"]}])
+            for key, original in before["claims"].items():
+                self.assertEqual(inbox.evidence(db, key)["claim"], original)
+                self.assertEqual(wb.resolve(after, key), claim)
+            ids = {r["historical"]["id"] for r in inbox.discover(db, scope_history=claim["scope"])["records"]}
+            self.assertEqual(ids, before["claims"].keys())
+            undo = inbox.restore(db, "undo-authored-kits", base_position=applied["position"], request={
+                "baseRevision": applied["revision"], "targetPosition": 1, "reason": "Restore the original claims."})
+            self.assertEqual(wb.material(inbox.snapshot(db)["state"]), wb.material(before))
+            replay = inbox.replay(db, "replay-authored-kits", base_position=undo["position"], journal_position=1,
+                                 base_revision=undo["revision"])
+            self.assertEqual(replay["position"], 4)
+            self.assertEqual(wb.material(inbox.snapshot(db)["state"]), wb.material(after))
+            self.assertEqual(inbox.activity(db)["positions"], (4, 2))
+
     def test_browse_closure_scopes_without_a_query(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "closure.sqlite"

@@ -516,7 +516,11 @@ public-comment test uses the account association reported by GitHub, not an
 inferred activity actor or a new actor registry.
 
 Every prefix retains its active membership, processing positions, and alias
-metadata. Restore appends a new collection revision derived from its selected
+metadata. Follow `doozer:claimRedirects` from a snapshot to the recorded
+`doozer:redirectFrom` and `doozer:redirectTo` assertion links. These are direct
+redirect hops, not assertions of equivalence or applicability. An intermediate
+target can itself redirect in that snapshot. The existing alias JSON and
+assertion and snapshot IDs are unchanged. Restore appends a new collection revision derived from its selected
 historical snapshot. Replay reuses the original immutable assertion entities;
 it does not generate them a second time. Retirement removes active membership,
 **not the historical entity**: the exporter does not misuse PROV invalidation to

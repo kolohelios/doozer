@@ -248,17 +248,25 @@ class ProvenanceTests(unittest.TestCase):
             self.assertNotIn("prov:wasAssociatedWith", node)
 
     def test_every_prefix_has_exact_active_membership_and_retired_entities_survive(self):
-        result = self.export()
+        state = self.experiment["recovery"]["state"]
+        result = self.export(state)
         claims = {n["doozer:claimId"]: n["@id"] for n in self.nodes(result, "assertion-record")}
         snapshots = sorted(self.nodes(result, "knowledge-snapshot"), key=lambda n: n["doozer:journalPosition"])
+        graph = Graph().parse(data=json.dumps(result), format="json-ld")
         for position, node in enumerate(snapshots):
-            view = wb.historical_view(self.state, position)
+            view = wb.historical_view(state, position)
+            redirects = list(graph.objects(URIRef(node["@id"]), D.claimRedirects))
+            self.assertEqual({(str(graph.value(link, D.redirectFrom)), str(graph.value(link, D.redirectTo)))
+                              for link in redirects}, {(claims[a], claims[b]) for a, b in view["redirects"].items()})
+            self.assertTrue(all((link, RDF.type, P.Entity) in graph for link in redirects))
             self.assertEqual({r["@id"] for r in node["prov:hadMember"]}, {claims[key] for key in view["claims"]})
             self.assertEqual(json.loads(node["doozer:aliasesJSON"]), view["redirects"])
             if position:
                 self.assertEqual(node["prov:wasRevisionOf"], {"@id": snapshots[position - 1]["@id"]})
-        retired = set(self.state["history"]) - set(self.state["claims"])
+        retired = set(state["history"]) - set(state["claims"])
         self.assertTrue(retired)
+        self.assertGreater(len({json.dumps(node["doozer:aliasesJSON"]) for node in snapshots}), 1)
+        self.assertTrue(any("doozer:claimRedirects" not in node for node in snapshots))
         self.assertTrue(all(claims[key] not in {r["@id"] for r in snapshots[-1]["prov:hadMember"]} for key in retired))
         self.assertTrue(all("prov:wasInvalidatedBy" not in n for n in result["@graph"]))
 

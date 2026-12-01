@@ -100,6 +100,15 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
             "doozer:processedSources": [ref(sources[key]) for key in sorted(view["processed"])],
             "doozer:aliasesJSON": encoded(view["redirects"])})
         nodes[snapshot]["@type"] = ["prov:Entity", "prov:Collection"]
+        if view["redirects"]:
+            redirects = []
+            for former, target in sorted(view["redirects"].items()):
+                if former not in claims or target not in claims or former in view["claims"] or wb.resolve(view, former) is None:
+                    raise ValueError("snapshot refers to an invalid historical redirect")
+                link = entity("claim-redirect", {"from": claims[former], "to": claims[target]}, **{
+                    "doozer:redirectFrom": ref(claims[former]), "doozer:redirectTo": ref(claims[target])})
+                redirects.append(ref(link))
+            nodes[snapshot]["doozer:claimRedirects"] = redirects
         if position:
             record = state["journal"][position - 1]
             kind = record.get("kind")

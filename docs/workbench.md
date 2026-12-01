@@ -1234,7 +1234,20 @@ history. Restore recovered the originals; replay recovered the simpler view.
 The maintenance prompt now explains that retirement preserves history but
 that redirects do not replace active guidance under an exact scope. This
 clarifies an existing capability; it does not require retirement. The original
-result is unchanged, and the revised prompt has not been tested live.
+result is unchanged.
+
+The [workshop kits trial](../experiments/workbench/results/first-inbox-kits.json)
+used the revised prompt once on a fresh case (`--inbox-case kits`). The reader
+needs the checkout desk by closing as the default, and the later return date
+only when a signed extension names one. The model proposed retiring the desk
+claim in favor of the qualified loan claim. That would keep the exception in
+view, but the survivor cites only the loan card. Despite the rationale claiming
+all paths were preserved, inspection rejected the patch because it dropped the
+active citation path to the desk card. Historical retention does not satisfy
+that gate. Both originals stayed active, so there was no apply, restore, or
+replay. The one GPT-4.1 call cost **$0.003032** with no retries or unresolved
+billing. The full report remains local at `runs/kits-trial-live-01.json`.
+This is a distinct failure, not evidence that the prompt revision caused it.
 
 Use `--inbox-case closure` to prepare a distinct synthetic greenhouse fixture.
 Two east-greenhouse claims describe complementary closure steps; the west

@@ -1,0 +1,27 @@
+{
+  "protocol_sha256": "ac7066217a68256a468b91410a66c11202cc118217250abb32d992b8122fbe4b",
+  "local_report_sha256": "914c259abd4d4a74f4318fba86f401e996c0aa68227b309b82ae45471c731e8c",
+  "request_sha256": "9d3775b3c501c6170b726889c83f39844795cc9fe4510cb5266133977eb58c78",
+  "attempts": 1,
+  "reservation_usd": 0.073917,
+  "model": "openai/gpt-4.1",
+  "provider": "OpenAI",
+  "known_cost_usd": 0.003032,
+  "unknown_billing": 0,
+  "input_tokens": 920,
+  "output_tokens": 149,
+  "response_content": "{\n  \"baseRevision\": 1,\n  \"operations\": [\n    {\n      \"op\": \"retire\",\n      \"id\": \"existing-1\",\n      \"replacement\": \"existing-2\",\n      \"reason\": \"existing-2 fully subsumes existing-1 by including the normal return requirement and the qualified exception for signed extensions, preserving all cited source paths and providing more complete guidance.\"\n    }\n  ],\n  \"rationale\": \"Claim existing-2 covers the same scope as existing-1 but adds the important exception for signed extensions, which is supported by its source. Retiring existing-1 in favor of existing-2 avoids redundancy and ensures readers receive the most complete and qualified guidance available from the sources.\"\n}",
+  "inspection": {
+    "status": "rejected-not-applied",
+    "failure": "replacement drops source discovery paths",
+    "semantic_judgment": "not-evaluated"
+  },
+  "reader_review": "simplification-not-demonstrated-source-path-lost",
+  "active_ids": [
+    "desk-return",
+    "signed-extension"
+  ],
+  "reconciliation_position": 1,
+  "intake_position": 2,
+  "canonical_acceptance": false
+}

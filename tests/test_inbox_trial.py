@@ -353,6 +353,26 @@ class InboxTrialTests(unittest.TestCase):
                          base_revision=undo["revision"])
             self.assertEqual(wb.material(inbox.snapshot(db)["state"]), wb.material(after))
 
+    def test_recorded_kits_retirement_is_rejected_for_dropping_a_source(self):
+        archive = wb.ROOT / "experiments/workbench/results/first-inbox-kits.json"
+        result = json.loads(archive.read_text())
+        self.assertEqual((result["attempts"], result["known_cost_usd"], result["unknown_billing"]), (1, 0.003032, 0))
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "kits.sqlite"
+            value = call.inbox_trial.seed(db, "kits")
+            physical = db.read_bytes()
+            proposal = json.loads(result["response_content"])
+            retire, = proposal["operations"]
+            refs = value["prepared"]["preparation"]["claim_refs"]["existing"]
+            self.assertEqual((refs[retire["id"]], refs[retire["replacement"]]), ("desk-return", "signed-extension"))
+            inspected = call.inbox_trial.inspect(value, result["response_content"].encode())
+            self.assertEqual(inspected, result["inspection"])
+            self.assertEqual(inspected["failure"], "replacement drops source discovery paths")
+            claims = inbox.browse(db, "workshop kit checkout")["claims"]
+            self.assertEqual([claim["id"] for claim in claims], result["active_ids"])
+            self.assertEqual(inbox.activity(db)["positions"], (1, 2))
+            self.assertEqual(db.read_bytes(), physical)
+
     def test_browse_closure_scopes_without_a_query(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "closure.sqlite"

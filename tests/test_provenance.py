@@ -283,6 +283,27 @@ class ProvenanceTests(unittest.TestCase):
         self.assertTrue(all(claims[key] not in {r["@id"] for r in snapshots[-1]["prov:hadMember"]} for key in retired))
         self.assertTrue(all("prov:wasInvalidatedBy" not in n for n in result["@graph"]))
 
+    def test_sparql_follows_scoped_snapshot_members_to_source_anchors(self):
+        state = self.experiment["recovery"]["state"]
+        graph = Graph().parse(data=json.dumps(self.export(state)), format="json-ld")
+        query = """
+            PREFIX prov: <http://www.w3.org/ns/prov#>
+            PREFIX d: <urn:doozer:vocab:>
+            SELECT DISTINCT ?claimId ?sourceId ?anchor ?quote WHERE {
+              ?snapshot a prov:Collection ; d:journalPosition ?position ; prov:hadMember ?claim .
+              ?claim d:claimScope ?scope ; d:claimId ?claimId ; d:cites ?quotation .
+              ?quotation prov:value ?quote ; prov:wasQuotedFrom ?source .
+              ?source d:sourceId ?sourceId ; d:sourceAnchor ?anchor .
+            }
+        """
+        for position in range(len(state["journal"]) + 1):
+            view = wb.historical_view(state, position)
+            for scope in {claim["scope"] for claim in state["history"].values()}:
+                expected = {(key, c["source"], state["received"][c["source"]]["anchor"], c["quote"])
+                            for key, claim in wb.scoped_claims(view, scope).items() for c in claim["evidence"]}
+                rows = graph.query(query, initBindings={"position": Literal(position), "scope": Literal(scope)})
+                self.assertEqual({tuple(map(str, row)) for row in rows}, expected, (position, scope))
+
     def test_restore_and_replay_reuse_immutable_assertions_without_second_generation(self):
         state = self.experiment["recovery"]["state"]
         result = self.export(state)

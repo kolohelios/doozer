@@ -45,7 +45,8 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
         if not isinstance(parents, list) or any(not isinstance(parent, str) for parent in parents):
             raise ValueError("invalid declared source derivation")
         identifier = entity("source-record", {"id": key, "record": source}, **{
-            "doozer:sourceId": key, "doozer:sourceKind": source["kind"], "doozer:recordJSON": encoded(source)})
+            "doozer:sourceId": key, "doozer:sourceKind": source["kind"],
+            "doozer:sourceAnchor": source["anchor"], "doozer:recordJSON": encoded(source)})
         if "attributedTo" in source:
             actor = source["attributedTo"]
             if (not isinstance(actor, dict) or set(actor) != {"id", "label", "basis"}

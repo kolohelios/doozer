@@ -535,6 +535,22 @@ claim that evidence or assertions ceased to exist. Statement time is not mapped
 to generation/receipt/effective time, and missing actors/timestamps are not guessed.
 Legacy missing recovery metadata fails rather than inventing a past.
 
+To trace active claims in one snapshot to their literal quotes and source
+anchors, run this SPARQL query against a single exported dataset. Change the
+position and scope to select the view you want. Source anchors are literals,
+not links the exporter fetches.
+
+```sparql
+PREFIX prov: <http://www.w3.org/ns/prov#>
+PREFIX d: <urn:doozer:vocab:>
+SELECT DISTINCT ?claimId ?sourceId ?anchor ?quote WHERE {
+  ?snapshot a prov:Collection ; d:journalPosition 2 ; prov:hadMember ?claim .
+  ?claim d:claimScope "library returns sorting" ; d:claimId ?claimId ; d:cites ?quotation .
+  ?quotation prov:value ?quote ; prov:wasQuotedFrom ?source .
+  ?source d:sourceId ?sourceId ; d:sourceAnchor ?anchor .
+}
+```
+
 ```sh
 nix develop --command just workbench runs/prov-input.json
 nix develop --command python -m scripts.provenance \

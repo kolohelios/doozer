@@ -61,6 +61,7 @@ class InboxTrialTests(unittest.TestCase):
             before = copy.deepcopy(snapshot)
             prepared = handoff.prepare_snapshot(snapshot)["preparation"]
             context = json.loads(prepared["messages"][1]["content"])
+            context.pop("replacement_source_coverage")
             overlap = context.pop("evidence_overlap")
             reply_context = context.pop("reply_context")
             self.assertEqual(overlap["status"], "complete")
@@ -172,7 +173,7 @@ class InboxTrialTests(unittest.TestCase):
             messages = frozen["operation"]["payload"]["messages"]
             context = json.loads(messages[1]["content"])
             self.assertEqual(set(context), {"current_revision", "current_claims", "sources", "reply_context",
-                                            "new_claim_slots", "pending_count", "evidence_overlap"})
+                                            "new_claim_slots", "pending_count", "evidence_overlap", "replacement_source_coverage"})
             self.assertEqual(set(context["sources"]), {"card"})
             self.assertTrue(context["sources"]["card"]["anchor"].startswith("fixture://"))
             self.assertIsNone(handoff.preview_duplicates(db))  # Not an exact-record duplicate cleanup.
@@ -449,6 +450,22 @@ class InboxTrialTests(unittest.TestCase):
             self.assertEqual(replay["position"], 4)
             self.assertEqual(wb.material(inbox.snapshot(db)["state"]), wb.material(after))
             self.assertEqual(inbox.activity(db)["positions"], (4, 2))
+
+    def test_directional_source_coverage_matches_archived_rejections(self):
+        for case, order in (("kits", ["desk", "loan"]), ("passes", ["access", "desk"])):
+            with self.subTest(case=case):
+                value = call.inbox_trial.checkpoint(call.inbox_trial.reference_snapshot(case))
+                context = json.loads(value["prepared"]["preparation"]["messages"][1]["content"])
+                self.assertEqual(context["evidence_overlap"]["pairs"], [])
+                self.assertEqual(context["replacement_source_coverage"], {"status": "complete", "pairs": [{
+                    "claims": ["existing-1", "existing-2"], "sources_only_in_first": order[:1],
+                    "sources_only_in_second": order[1:],
+                }]})
+        tickets = handoff.prepare_snapshot(call.inbox_trial.reference_snapshot("tickets"))["preparation"]
+        self.assertEqual(json.loads(tickets["messages"][1]["content"])["replacement_source_coverage"]["pairs"], [])
+        claim = {"id": "one", "scope": "s", "evidence": [{"source": "card"}]}
+        self.assertEqual(handoff._replacement_source_coverage([claim] * 9),
+                         {"status": "skipped-claim-limit", "pairs": []})
 
     def test_browse_closure_scopes_without_a_query(self):
         with TemporaryDirectory() as directory:

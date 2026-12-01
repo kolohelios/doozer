@@ -7,14 +7,16 @@ from scripts import maintenance_handoff as handoff, maintenance_proposer as prop
 
 VERSIONS = {"retry": "synthetic-inbox-maintenance-v4", "closure": "synthetic-inbox-closure-v1",
             "returns": "synthetic-inbox-returns-v1", "tickets": "synthetic-inbox-tickets-v1",
-            "frames": "synthetic-inbox-frames-v1", "kits": "synthetic-inbox-kits-v1"}
+            "frames": "synthetic-inbox-frames-v1", "kits": "synthetic-inbox-kits-v1",
+            "passes": "synthetic-inbox-passes-v1"}
 CASES = {version: case for case, version in VERSIONS.items()}
 wb = proposer.wb
 FIXTURES = {"closure": (wb.ROOT / "experiments/workbench/inbox-closure.cue", "inboxClosure"),
             "returns": (wb.ROOT / "experiments/workbench/inbox-returns.cue", "inboxReturns"),
             "tickets": (wb.ROOT / "experiments/workbench/inbox-tickets.cue", "inboxTickets"),
             "frames": (wb.ROOT / "experiments/workbench/inbox-frames.cue", "inboxFrames"),
-            "kits": (wb.ROOT / "experiments/workbench/inbox-kits.cue", "inboxKits")}
+            "kits": (wb.ROOT / "experiments/workbench/inbox-kits.cue", "inboxKits"),
+            "passes": (wb.ROOT / "experiments/workbench/inbox-passes.cue", "inboxPasses")}
 
 
 def reference_snapshot(case="retry"):

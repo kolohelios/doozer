@@ -1255,8 +1255,20 @@ Keeping the old claim in history does not count, and an existing claim's
 evidence cannot be edited in place. An offline authored control keeps the
 qualified wording and cites both cards in one replacement. Both active source
 paths and the old IDs survive; restore and replay recover the expected views.
-The archived model response still fails unchanged. The revised wording has not
-been tested live.
+The archived kit response still fails unchanged.
+
+The [reading room passes trial](../experiments/workbench/results/first-inbox-passes.json)
+used the explicit rule once on a fresh case (`--inbox-case passes`). Readers
+need the front desk by default and the side desk only when named in the
+reservation confirmation. The model kept the exception in its proposed
+survivor but treated the pickup note's overlapping wording as a substitute
+for a citation to the desk sign. It also called the pickup note more current
+without source dates to support that claim. Inspection again rejected the
+missing active source path. Both original claims stayed active; there was no
+apply, restore, replay, or retry. One GPT-4.1 call cost **$0.003868** with no
+unresolved billing. The full report stays local at `runs/passes-trial-live-01.json`.
+This shows the explicit instruction did not prevent the failure in this case,
+not what effect it would have on the same inputs or across a larger sample.
 
 Use `--inbox-case closure` to prepare a distinct synthetic greenhouse fixture.
 Two east-greenhouse claims describe complementary closure steps; the west

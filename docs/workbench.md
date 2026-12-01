@@ -523,7 +523,11 @@ Follow `doozer:claimRedirects` from a snapshot to the recorded
 `doozer:redirectFrom` and `doozer:redirectTo` assertion links. These are direct
 redirect hops, not assertions of equivalence or applicability. An intermediate
 target can itself redirect in that snapshot. The existing alias JSON and
-assertion and snapshot IDs are unchanged. Restore appends a new collection revision derived from its selected
+assertion and snapshot IDs are unchanged. Query `doozer:activeClaimsAdded`
+and `doozer:activeClaimsRemoved` on an activity to find membership changes
+between adjacent snapshots, including restore and replay. Neither link means
+that an assertion was newly generated or invalidated. Restore appends a new
+collection revision derived from its selected
 historical snapshot. Replay reuses the original immutable assertion entities;
 it does not generate them a second time. Retirement removes active membership,
 **not the historical entity**: the exporter does not misuse PROV invalidation to

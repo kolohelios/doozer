@@ -86,6 +86,7 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
         # Citations do not prove entailment or the proposer's actual reasoning process.
 
     snapshots, activities = [], []
+    previous_members = set()
     for position in range(len(state["journal"]) + 1):
         view = wb.historical_view(state, position)  # Reject legacy records; never infer missing recovery metadata.
         if not set(view["processed"]) <= sources.keys():
@@ -121,6 +122,10 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
             activity = identity("local-commit", {"position": position - 1, "record": record})
             nodes[activity] = {"@id": activity, "@type": "prov:Activity", "doozer:eventKind": kind,
                                "doozer:journalPosition": position - 1, "prov:used": [ref(snapshots[-1]), ref(submitted)]}
+            for field, keys in (("doozer:activeClaimsAdded", view["claims"].keys() - previous_members),
+                                ("doozer:activeClaimsRemoved", previous_members - view["claims"].keys())):
+                if keys:
+                    nodes[activity][field] = [ref(claims[key]) for key in sorted(keys)]
             if inspection_hashes is not None and position in inspection_hashes:
                 nodes[activity]["doozer:inspectionSha256"] = inspection_hashes[position]
             if kind == "patch":
@@ -165,6 +170,7 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
             nodes[snapshot]["prov:wasRevisionOf"] = ref(snapshots[-1])
             activities.append(activity)
         snapshots.append(snapshot)
+        previous_members = set(view["claims"])
 
     rendered = wb.project(state, title=projection_title, reconciliation_only=reconciliation_only)
     for name in ("handbook", "agentContext"):

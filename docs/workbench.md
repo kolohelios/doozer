@@ -1208,6 +1208,25 @@ Together with the returns result, this shows different choices on two small
 cases, not a controlled estimate of reliability or proof that overlap cues
 caused the choices.
 
+Use `--inbox-case frames` for a test with overlapping guidance from two
+sources. The reader tasks are to route an untagged empty frame to the felt
+rack and a wet-paint-tagged empty frame to the drying shelf. A simpler view
+must preserve both conditions, exact citations, and former ID and scope access.
+The reader tasks are not sent to the model.
+
+The [recorded frames trial](../experiments/workbench/results/first-inbox-frames.json)
+kept both conditions and cited both sources verbatim in a new assertion. It
+left both originals active. The synthesis offers a single claim with both
+source paths, but scoped browse grew from two to three overlapping claims.
+The felt-rack search gained a third hit and the drying-shelf search gained a
+second. The seed already answered both tasks, so simpler reader access was
+not demonstrated. Both original IDs and the exact scope remained active;
+no redirect was needed. Literal quotation ranges were verified for all three
+claims. Durable apply, restore, and replay ran at positions 2–4 in a trial
+copy; the seed was unchanged and intake stayed at 2. The single GPT-4.1 call
+cost **$0.003906**, with no retry or unresolved billing. The complete native
+report stays local at `runs/frames-trial-live-01.json`.
+
 Use `--inbox-case closure` to prepare a distinct synthetic greenhouse fixture.
 Two east-greenhouse claims describe complementary closure steps; the west
 instruction differs and must remain separately scoped. The authored comparison

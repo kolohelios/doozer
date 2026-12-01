@@ -279,6 +279,41 @@ class InboxTrialTests(unittest.TestCase):
             self.assertEqual(citation["quote_locations"]["matches"],
                              [{key: row[key] for key in ("startByte", "endByte")}])
 
+    def test_frames_trial_keeps_both_evidence_paths_in_the_prompt(self):
+        with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            db = Path(directory) / "frames.sqlite"
+            frozen = call.check(call.prepare_inbox(db, "frames"))
+            context = json.loads(frozen["operation"]["payload"]["messages"][1]["content"])
+            self.assertEqual(set(context["sources"]), {"guide", "note"})
+            self.assertEqual(context["evidence_overlap"]["matching_pairs"], 0)
+            self.assertEqual(len(context["current_claims"]), 2)
+            self.assertNotIn("reader_tasks", context)
+            self.assertEqual(inbox.activity(db)["positions"], (1, 2))
+
+    def test_recorded_frames_addition_preserves_routes_but_adds_overlap(self):
+        archive = wb.ROOT / "experiments/workbench/results/first-inbox-frames.json"
+        result = json.loads(archive.read_text())
+        self.assertEqual((result["attempts"], result["known_cost_usd"], result["unknown_billing"]), (1, 0.003906, 0))
+        value = call.inbox_trial.checkpoint(call.inbox_trial.reference_snapshot("frames"))
+        inspected = call.inbox_trial.inspect(value, result["response_content"].encode())
+        self.assertEqual(inspected["status"], result["proposal_status"])
+        before = value["snapshot"]["state"]
+        request = inspected["inspection"]["request"]
+        self.assertEqual([op["op"] for op in request["patch"]["operations"]], ["add"])
+        after = wb.maintain(before, request["patch"], request["analysis"], request["route"])
+        self.assertEqual({key: after["claims"][key] for key in before["claims"]}, before["claims"])
+        self.assertEqual(after["received"], before["received"])
+        for state, view in zip((before, after, before, after), result["reader_views"], strict=True):
+            scope = view["scope"]
+            self.assertEqual(sorted(wb.scoped_claims(state, scope)), view["active_ids"])
+            for query, expected in view["search_hits"].items():
+                self.assertEqual([hit["claim"]["id"] for hit in wb.discover(state, query, scope=scope)["hits"]], expected)
+        for key, expected in result["verified_quotes_at_apply"].items():
+            trail = wb.claim_evidence(after, key, locate_quotes=True)
+            actual = [{"source": c["source"], "quote": c["quote"], **c["quote_locations"]["matches"][0]}
+                      for c in trail["citations"]]
+            self.assertEqual(actual, expected)
+
     def test_browse_closure_scopes_without_a_query(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "closure.sqlite"

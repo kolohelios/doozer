@@ -1,0 +1,147 @@
+{
+  "protocol_sha256": "d3c680aa5bd479cec6b3c7e1f8f6bd3ed5ae6b1c83b3a0f1a5e82a6664b8a98c",
+  "request_sha256": "d9abe107e719467194a536c13e6ffa3b6587f353b6b8392716ba98e382d731b6",
+  "local_report_sha256": "e251a0ac43853584659c41a8fc5a6ede2378bae324f4b22b1a6f80563414b886",
+  "attempts": 1,
+  "reservation_usd": 0.07305,
+  "model": "openai/gpt-4.1",
+  "provider": "OpenAI",
+  "known_cost_usd": 0.003906,
+  "unknown_billing": 0,
+  "input_tokens": 877,
+  "output_tokens": 269,
+  "response_content": "{\n  \"baseRevision\": 1,\n  \"operations\": [\n    {\n      \"op\": \"add\",\n      \"assertion\": {\n        \"id\": \"new-1\",\n        \"text\": \"Empty frames with a wet-paint tag should be placed on the drying shelf, while other empty frames are staged on the felt rack.\",\n        \"scope\": \"gallery frame staging\",\n        \"attribution\": \"inferred\",\n        \"evidence\": [\n          {\n            \"source\": \"note\",\n            \"quote\": \"Stage empty frames on the felt rack, but put empty frames with a wet-paint tag on the drying shelf instead.\"\n          },\n          {\n            \"source\": \"guide\",\n            \"quote\": \"Stage empty frames on the felt rack unless they have a wet-paint tag.\"\n          }\n        ]\n      }\n    }\n  ],\n  \"rationale\": \"Both existing claims express the same underlying procedure using slightly different wording, but neither combines the full conditional logic as clearly as possible. Adding a new, synthesized assertion (new-1) that integrates both sources provides a more complete and precise statement, supported by both the 'note' and 'guide'. No retirements are proposed because the existing claims preserve the original language and source distinctions, which may be useful for traceability or historical context.\"\n}",
+  "proposal_status": "applicable-in-isolated-copy",
+  "reader_review": "conditional-meaning-preserved-simplification-not-demonstrated",
+  "reader_views": [
+    {
+      "position": 1,
+      "scope": "gallery frame staging",
+      "active_ids": [
+        "drying-shelf",
+        "felt-rack"
+      ],
+      "search_hits": {
+        "felt rack": [
+          "drying-shelf",
+          "felt-rack"
+        ],
+        "drying shelf": [
+          "drying-shelf"
+        ]
+      }
+    },
+    {
+      "position": 2,
+      "scope": "gallery frame staging",
+      "active_ids": [
+        "claim-slot-1",
+        "drying-shelf",
+        "felt-rack"
+      ],
+      "search_hits": {
+        "felt rack": [
+          "claim-slot-1",
+          "drying-shelf",
+          "felt-rack"
+        ],
+        "drying shelf": [
+          "claim-slot-1",
+          "drying-shelf"
+        ]
+      }
+    },
+    {
+      "position": 3,
+      "scope": "gallery frame staging",
+      "active_ids": [
+        "drying-shelf",
+        "felt-rack"
+      ],
+      "search_hits": {
+        "felt rack": [
+          "drying-shelf",
+          "felt-rack"
+        ],
+        "drying shelf": [
+          "drying-shelf"
+        ]
+      }
+    },
+    {
+      "position": 4,
+      "scope": "gallery frame staging",
+      "active_ids": [
+        "claim-slot-1",
+        "drying-shelf",
+        "felt-rack"
+      ],
+      "search_hits": {
+        "felt rack": [
+          "claim-slot-1",
+          "drying-shelf",
+          "felt-rack"
+        ],
+        "drying shelf": [
+          "claim-slot-1",
+          "drying-shelf"
+        ]
+      }
+    }
+  ],
+  "verified_quotes_at_apply": {
+    "claim-slot-1": [
+      {
+        "source": "note",
+        "quote": "Stage empty frames on the felt rack, but put empty frames with a wet-paint tag on the drying shelf instead.",
+        "startByte": 0,
+        "endByte": 107
+      },
+      {
+        "source": "guide",
+        "quote": "Stage empty frames on the felt rack unless they have a wet-paint tag.",
+        "startByte": 0,
+        "endByte": 69
+      }
+    ],
+    "drying-shelf": [
+      {
+        "source": "note",
+        "quote": "Stage empty frames on the felt rack, but put empty frames with a wet-paint tag on the drying shelf instead.",
+        "startByte": 0,
+        "endByte": 107
+      }
+    ],
+    "felt-rack": [
+      {
+        "source": "guide",
+        "quote": "Stage empty frames on the felt rack unless they have a wet-paint tag.",
+        "startByte": 0,
+        "endByte": 69
+      }
+    ]
+  },
+  "recovery_receipts": [
+    {
+      "operation_id": "model-frames",
+      "position": 2,
+      "revision": 2,
+      "status": "committed-locally",
+      "inspection_sha256": "ad1304bc3b14516812504821a878d3b7c7541de500ed3b32b02db28b862e42c0"
+    },
+    {
+      "operation_id": "undo-model-frames",
+      "position": 3,
+      "revision": 3,
+      "status": "committed-locally"
+    },
+    {
+      "operation_id": "redo-model-frames",
+      "position": 4,
+      "revision": 4,
+      "status": "committed-locally"
+    }
+  ],
+  "intake_position": 2,
+  "canonical_acceptance": false
+}

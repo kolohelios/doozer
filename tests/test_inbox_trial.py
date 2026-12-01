@@ -297,6 +297,9 @@ class InboxTrialTests(unittest.TestCase):
         self.assertEqual((result["attempts"], result["known_cost_usd"], result["unknown_billing"]), (1, 0.003906, 0))
         value = call.inbox_trial.checkpoint(call.inbox_trial.reference_snapshot("frames"))
         inspected = call.inbox_trial.inspect(value, result["response_content"].encode())
+        self.assertEqual(inspected["inspection"]["reused_active_citations"], [{
+            "claim_id": "claim-slot-1", "scope": "gallery frame staging", "surviving_claim_ids": ["drying-shelf", "felt-rack"],
+        }])
         self.assertEqual(inspected["status"], result["proposal_status"])
         before = value["snapshot"]["state"]
         request = inspected["inspection"]["request"]
@@ -335,6 +338,7 @@ class InboxTrialTests(unittest.TestCase):
             inspected = call.inbox_trial.inspect(value, json.dumps(candidate).encode())
             self.assertEqual(inspected["status"], "applicable-in-isolated-copy")
             self.assertEqual(inspected["inspection"]["citation_impact"]["changes"], [])
+            self.assertEqual(inspected["inspection"]["reused_active_citations"], [])
             applied = handoff.apply(db, "authored-frames", inspected, inspection_sha256=inspected["inspection_sha256"])
             scope = "gallery frame staging"
             survivor, = inbox.browse(db, scope)["claims"]
@@ -476,6 +480,9 @@ class InboxTrialTests(unittest.TestCase):
             "claims": ["existing-1", "existing-2"], "sources_only_in_first": ["sign"], "sources_only_in_second": ["card"],
         }])
         inspected = call.inbox_trial.inspect(value, result["response_content"].encode())
+        self.assertEqual(inspected["inspection"]["reused_active_citations"], [{
+            "claim_id": "claim-slot-1", "scope": "exhibit map returns", "surviving_claim_ids": ["sleeve-exception"],
+        }])
         self.assertEqual(inspected["status"], result["proposal_status"])
         before = value["snapshot"]["state"]
         request = inspected["inspection"]["request"]

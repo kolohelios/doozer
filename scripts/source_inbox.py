@@ -398,7 +398,8 @@ def explain(path, position, *, scope=None):
               "redirects_removed": {key: value for key, value in before["redirects"].items() if after["redirects"].get(key) != value},
               "processed": processed, "returned_to_pending": reopened,
               "scope_impact": wb.scope_impact(before, {**after, "history": state["history"]}),
-              "citation_impact": wb.citation_impact(before, after)}
+              "citation_impact": wb.citation_impact(before, after),
+              "reused_active_citations": wb.reused_active_citations(before, after)}
     source_ids = set(processed) | set(reopened)
     for claim in (*added.values(), *removed.values()):
         source_ids.update(citation["source"] for citation in claim["evidence"])
@@ -584,6 +585,7 @@ def inspect_batch(path, prepared, proposal, *, query=None, scope=None):
               "before": wb.project(state), "after": wb.project(updated),
               "scope_impact": wb.scope_impact(state, updated),
               "citation_impact": wb.citation_impact(state, updated),
+              "reused_active_citations": wb.reused_active_citations(state, updated),
               "recovery": wb.rehearse_recovery(state, updated),
               "semantic_judgment": "not-evaluated", "status": "inspected-in-isolated-copy"}
     if comparison is not None:

@@ -13,6 +13,19 @@ from scripts import workbench_models as models
 
 
 class WorkbenchTests(TestCase):
+    def test_reused_active_citations_require_exact_quotes_in_same_scope(self):
+        old = {"scope": "returns", "evidence": [{"source": "card", "quote": "First sentence."}]}
+        before = {"claims": {"old": old}}
+        additions = {
+            "different-scope": {**old, "scope": "checkout"},
+            "different-quote": {**old, "evidence": [{"source": "card", "quote": "Second sentence."}]},
+            "same-quote": old,
+        }
+        self.assertEqual(wb.reused_active_citations(before, {"claims": {"old": old, **additions}}), [
+            {"claim_id": "same-quote", "scope": "returns", "surviving_claim_ids": ["old"]},
+        ])
+        self.assertEqual(wb.reused_active_citations(before, {"claims": additions}), [])
+
     @classmethod
     def setUpClass(cls):
         cls.corpus = wb.export_cue(sorted((wb.ROOT / "corpus").glob("*.cue")))

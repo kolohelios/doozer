@@ -179,6 +179,7 @@ def inspect_snapshot(saved, raw, *, prepared=None, query=None, scope=None):
               "request": {**_snapshot_binding(saved), "patch": patch, "analysis": analysis, "route": route},
               "before": wb.project(before), "after": wb.project(after), "changed": after != before,
               "scope_impact": wb.scope_impact(before, after), "citation_impact": wb.citation_impact(before, after),
+              "reused_active_citations": wb.reused_active_citations(before, after),
               "recovery": wb.rehearse_recovery(before, after),
               "contract_sha256": hashlib.sha256(wb.CONTRACTS.read_bytes()).hexdigest(),
               "implementation_sha256": implementation()}

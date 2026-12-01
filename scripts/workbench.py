@@ -531,6 +531,28 @@ def citation_impact(before, after):
             "boundary": "Exact citations on the replacement only; history retains the original citations. Not a semantic verdict."}
 
 
+def reused_active_citations(before, after):
+    """Find additions whose exact citations are already present on surviving peers."""
+    additions = after["claims"].keys() - before["claims"].keys()
+    if not additions:
+        return []
+    by_scope = {}
+    for key in sorted(before["claims"].keys() & after["claims"].keys()):
+        claim = after["claims"][key]
+        index = by_scope.setdefault(claim["scope"], {})
+        for c in claim["evidence"]:
+            index.setdefault((c["source"], c["quote"]), set()).add(key)
+    matches = []
+    for key in sorted(additions):
+        claim = after["claims"][key]
+        index = by_scope.get(claim["scope"], {})
+        citations = {(c["source"], c["quote"]) for c in claim["evidence"]}
+        if citations and citations <= index.keys():
+            matches.append({"claim_id": key, "scope": claim["scope"],
+                            "surviving_claim_ids": sorted(set().union(*(index[c] for c in citations)))})
+    return matches
+
+
 def scope_view(state, scope):
     if scope is None:
         raise ValueError("browse requires an exact scope")

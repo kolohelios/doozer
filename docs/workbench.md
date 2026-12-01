@@ -956,6 +956,11 @@ also report `citation_impact`: exact quotations that a retired claim's
 replacement does not carry, even when the replacement still cites the same
 source. Those quotations remain in history. This is a review cue, not a finding
 of lost meaning or a new commit gate.
+Inspection and `--explain` also report `reused_active_citations`: additions
+whose exact source-and-quote pairs are all already cited by claims that stay
+active under the same scope. The saved frame and map proposals both trigger
+this cue. It adds no quotation text, does not judge whether the addition is
+useful, and does not block apply.
 
 Nothing is committed by inspection. To apply the reviewed inspection without
 copying its request by hand:

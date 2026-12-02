@@ -1621,6 +1621,11 @@ receipt. Both recovery previews and `--explain` report direct redirect edits
 and `historical_reference_changes`: changes to the final targets of claims
 already inactive on both sides, including changes through intermediate hops. The
 preview is not authorization; the actual restore still checks its base.
+To bind either restore or replay to the reviewed inbox state, copy
+`expected_state_sha256` from the preview into the top level of the original
+request envelope. The transaction then refuses a changed inbox, including
+new intake at the same reconciliation position. Exact redelivery still
+returns the original receipt.
 A successful restore appends a compensating
 entry, preserves source receipts and historical claims, and can put previously
 processed sources back into pending. It advances the reconciliation position so

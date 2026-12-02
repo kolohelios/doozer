@@ -888,6 +888,29 @@ print('ack')
         self.assertEqual(behind["projection"], old["projection"])
         self.assertEqual(inbox.refresh_projection(self.path)["status"], "caught-up")
 
+    def test_inbox_check_refuses_logically_inconsistent_backup(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        physical = self.path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "check-inbox"]), 0)
+        self.assertEqual(json.loads(output.getvalue()), {
+            "status": "inbox-consistent", "positions": {"reconciliation": 1, "intake": 1},
+        })
+        self.assertEqual(self.path.read_bytes(), physical)
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("UPDATE reconciliation_receipts SET revision = 99 WHERE position = 1")
+            db.commit()
+            self.assertEqual(db.execute("PRAGMA quick_check").fetchall(), [("ok",)])
+        physical = self.path.read_bytes()
+        output = self.path.with_suffix(".backup.sqlite")
+        with self.assertRaisesRegex(ValueError, "receipt disagrees with journal"):
+            inbox.check_inbox(self.path)
+        with self.assertRaisesRegex(ValueError, "receipt disagrees with journal"):
+            inbox.backup(self.path, output)
+        self.assertFalse(output.exists())
+        self.assertEqual(self.path.read_bytes(), physical)
+
     def test_durable_restore_keeps_history_and_rewinds_processing_not_receipt(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

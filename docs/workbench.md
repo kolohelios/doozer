@@ -1632,8 +1632,12 @@ nix develop --command python -m scripts.source_inbox --db runs/inbox.sqlite \
 ```
 
 `backup` copies one consistent SQLite read snapshot and reports the intake and
-reconciliation positions in the copy. It checks SQLite consistency before
-publishing the output and never overwrites an existing path. Open the copy
+reconciliation positions in the copy. Before publishing, it checks SQLite
+structure and foreign keys, reconciliation receipt positions and revisions
+against the journal, and that processed source IDs exist. It never overwrites
+an existing path. Run `check-inbox` against an existing original or backup to
+perform the same checks without writing. These are consistency checks, not a
+full replay or a semantic audit. Open the copy
 with `--db` to inspect it or rehearse recovery independently. The copy includes
 pending source text, history, receipts, and any cached projection. Keep it local;
 inspection and recovery request files saved separately are not included. This

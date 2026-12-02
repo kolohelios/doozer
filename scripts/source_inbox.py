@@ -545,6 +545,34 @@ def pending(path, *, limit=20):
             "pending_count": total, "pending": rows, "truncated": total > limit}
 
 
+def _check_inbox(db):
+    if db.execute("PRAGMA quick_check(1)").fetchall() != [("ok",)]:
+        raise ValueError("SQLite consistency check failed")
+    if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+        raise ValueError("SQLite foreign key check failed")
+    positions = _heads(db)
+    position, state = _load(db)
+    if position != positions[0] or position != len(state["journal"]):
+        raise ValueError("reconciliation head disagrees with journal or receipts")
+    receipts = (db.execute("SELECT position, revision FROM reconciliation_receipts ORDER BY position")
+                if _has_table(db, "reconciliation_receipts") else ())
+    for index, (receipt, entry) in enumerate(zip(receipts, state["journal"], strict=True), 1):
+        if receipt != (index, entry["revision"]):
+            raise ValueError("reconciliation receipt disagrees with journal")
+    if state["revision"] != (state["journal"][-1]["revision"] if position else 0):
+        raise ValueError("reconciliation revision disagrees with journal")
+    if not set(state["processed"]) <= state["received"].keys():
+        raise ValueError("processed source is missing from the inbox")
+    return positions
+
+
+def check_inbox(path):
+    """Check SQLite and local receipt/journal consistency without modifying the inbox."""
+    with _reader(path) as db:
+        reconciliation, intake = _check_inbox(db)
+    return {"status": "inbox-consistent", "positions": {"reconciliation": reconciliation, "intake": intake}}
+
+
 def backup(path, output):
     """Copy one consistent SQLite inbox to a new local file, without replacing anything."""
     output = Path(output)
@@ -555,7 +583,7 @@ def backup(path, output):
         with _reader(path) as source, closing(sqlite3.connect(staged)) as target:
             positions = _heads(source)  # Pin the read snapshot before copying any pages.
             source.backup(target)
-            if target.execute("PRAGMA quick_check").fetchall() != [("ok",)] or _heads(target) != positions:
+            if _check_inbox(target) != positions:
                 raise ValueError("SQLite backup did not pass consistency checks")
         staged.chmod(0o600)
         with staged.open("rb") as stream:
@@ -1183,6 +1211,7 @@ def main(argv=None):
     apply_inspection.add_argument("--operation-id", required=True)
     backlog = modes.add_parser("pending", help="List pending source IDs in intake order, without payloads")
     backlog.add_argument("--limit", type=int, default=20, help="Maximum rows to display (1–256)")
+    modes.add_parser("check-inbox", help="Check SQLite and receipt/journal consistency without writes")
     backup_mode = modes.add_parser("backup", help="Copy the durable inbox to a new SQLite file")
     backup_mode.add_argument("--output", required=True)
     export = modes.add_parser("snapshot")
@@ -1314,6 +1343,8 @@ def main(argv=None):
         print(json.dumps(receipt))
     elif args.mode == "pending":
         print(json.dumps(pending(args.db, limit=args.limit), indent=2))
+    elif args.mode == "check-inbox":
+        print(json.dumps(check_inbox(args.db)))
     elif args.mode == "backup":
         print(json.dumps(backup(args.db, args.output)))
     elif args.mode == "projection":

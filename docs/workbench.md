@@ -1615,8 +1615,9 @@ inside the pinned devshell. The envelope contains `base_position` (the current
 reconciliation position) and `request` (the workbench restore object with
 `baseRevision`, `targetPosition`, and `reason`). `targetPosition` is a journal
 prefix, not a semantic revision. Run `preview-restore --request runs/restore.json`
-against the same inbox to see membership changes and which source IDs would
-return to pending, without revealing claim text or writing a receipt. The
+against the same inbox to see membership changes, direct claim redirects added
+or removed, and which source IDs would return to pending, without revealing
+claim text or writing a receipt. The
 preview is not authorization; the actual restore still checks its base.
 A successful restore appends a compensating
 entry, preserves source receipts and historical claims, and can put previously
@@ -1729,8 +1730,8 @@ inside the pinned devshell. The envelope contains `base_position` (current
 reconciliation position), `base_revision` (current semantic revision), and
 `journal_position` (the zero-based index of the original patch entry, not its
 receipt position). Use `preview-replay --request runs/replay.json` to check
-those preconditions and see scope and processing changes without writing a
-receipt or revealing claim text. The preview reports `replayed_position` as
+those preconditions and see scope, direct redirect, and processing changes
+without writing a receipt or revealing claim text. The preview reports `replayed_position` as
 the original receipt position. Use a fresh operation ID for a new replay.
 Doozer revalidates
 the recorded patch against its original material preconditions; a restore entry

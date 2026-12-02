@@ -222,6 +222,22 @@ def restore(path, operation_id, *, base_position, request):
                        lambda state, args: wb.restore(state, args["restore"]))
 
 
+def preview_restore(path, *, base_position, request):
+    """Review a saved restore request without committing or returning claim text."""
+    if type(base_position) is not int or base_position < 0:
+        raise ValueError("base_position must be a nonnegative commit position")
+    saved = snapshot(path)
+    if base_position != saved["reconciliation_position"]:
+        raise ValueError("stale reconciliation position")
+    before = saved["state"]
+    after = wb.restore(before, request)
+    return {"status": "preview" if after != before else "no-change",
+            "base_position": base_position, "target_prefix": request["targetPosition"],
+            "revision_before": before["revision"], "revision_after": after["revision"],
+            **_transition_coverage(before, after),
+            "boundary": "Read-only preview; no receipt written and no restore authorized."}
+
+
 def replay(path, operation_id, *, base_position, journal_position, base_revision):
     """Persist exact replay of a recorded patch, not redelivery of its receipt."""
     return _transition(path, operation_id, base_position,
@@ -368,6 +384,12 @@ def _entry_kind(entry):
     return "patch" if entry["patch"]["operations"] else "processing-only"
 
 
+def _transition_coverage(before, after):
+    previous, current = set(before["processed"]), set(after["processed"])
+    return {"processed": sorted(current - previous), "returned_to_pending": sorted(previous - current),
+            "scope_impact": wb.scope_impact(before, after)}
+
+
 def explain(path, position, *, scope=None):
     """Read the recorded effect of one durable reconciliation position."""
     if type(position) is not int or position < 1:
@@ -388,19 +410,17 @@ def explain(path, position, *, scope=None):
         raise ValueError("receipt revision disagrees with the journal")
     added = {key: value for key, value in after["claims"].items() if key not in before["claims"]}
     removed = {key: value for key, value in before["claims"].items() if key not in after["claims"]}
-    processed = sorted(set(after["processed"]) - set(before["processed"]))
-    reopened = sorted(set(before["processed"]) - set(after["processed"]))
+    coverage = _transition_coverage(before, {**after, "history": state["history"]})
     kind = _entry_kind(entry)
     detail = {"position": position, "operation": operation, "kind": kind,
               "revision_before": before["revision"], "revision_after": revision,
               "added_claims": added, "removed_claims": removed,
               "redirects_added": {key: value for key, value in after["redirects"].items() if before["redirects"].get(key) != value},
               "redirects_removed": {key: value for key, value in before["redirects"].items() if after["redirects"].get(key) != value},
-              "processed": processed, "returned_to_pending": reopened,
-              "scope_impact": wb.scope_impact(before, {**after, "history": state["history"]}),
+              **coverage,
               "citation_impact": wb.citation_impact(before, after),
               "reused_active_citations": wb.reused_active_citations(before, after)}
-    source_ids = set(processed) | set(reopened)
+    source_ids = set(coverage["processed"]) | set(coverage["returned_to_pending"])
     for claim in (*added.values(), *removed.values()):
         source_ids.update(citation["source"] for citation in claim["evidence"])
     if kind == "restore":
@@ -1048,6 +1068,8 @@ def main(argv=None):
     maintenance = modes.add_parser("maintain", help="Persist a source-free maintenance patch")
     maintenance.add_argument("--operation-id", required=True)
     maintenance.add_argument("--request", required=True, help="Saved JSON envelope: base_position, patch, analysis, route")
+    restore_preview = modes.add_parser("preview-restore", help="Preview a restore request without writing to the inbox")
+    restore_preview.add_argument("--request", required=True, help="Saved restore request envelope")
     recover = modes.add_parser("restore", help="Persist a compensating restore to a journal prefix")
     recover.add_argument("--operation-id", required=True)
     recover.add_argument("--request", required=True, help="Saved JSON envelope: base_position and request (baseRevision, targetPosition, reason)")
@@ -1158,6 +1180,8 @@ def main(argv=None):
         request = json.loads(raw, object_pairs_hook=provenance.unique_object)
         apply = {"commit": commit, "maintain": maintain, "restore": restore, "replay": replay}[args.mode]
         print(json.dumps(apply(args.db, args.operation_id, **request)))
+    elif args.mode == "preview-restore":
+        print(json.dumps(preview_restore(args.db, **_read_bounded_json(args.request, MAX_COMMIT_BYTES)), indent=2))
     elif args.mode == "prepare-batch":
         print(json.dumps(prepare_batch(args.db, args.source_id, evidence_ids=args.evidence_id,
                                        nominate_evidence=args.nominate_evidence, compare_pair=args.compare_versions), indent=2))

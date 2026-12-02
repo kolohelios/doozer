@@ -895,7 +895,27 @@ print('ack')
         before = inbox.snapshot(self.path)["state"]
         cached = inbox.refresh_projection(self.path)
         request = {"baseRevision": 1, "targetPosition": 0, "reason": "Undo the claim without losing its source."}
+        artifact = self.path.with_suffix(".restore.json")
+        artifact.write_text(json.dumps({"base_position": 1, "request": request}))
+        physical = self.path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "preview-restore", "--request", str(artifact)]), 0)
+        preview = json.loads(output.getvalue())
+        self.assertEqual(preview["status"], "preview")
+        self.assertEqual(preview["returned_to_pending"], ["count-one"])
+        self.assertEqual(preview["scope_impact"]["active_membership_changes"], [{
+            "scope": "inventory", "active_before": 1, "active_after": 0,
+            "added_claim_ids": [], "removed_claim_ids": ["claim-count-one"],
+        }])
+        self.assertNotIn(SOURCE["text"], output.getvalue())
+        self.assertNotIn(request["reason"], output.getvalue())
+        self.assertEqual(self.path.read_bytes(), physical)
         receipt = inbox.restore(self.path, "undo-one", base_position=1, request=request)
+        detail = inbox.explain(self.path, receipt["position"])
+        for field in ("processed", "returned_to_pending", "scope_impact", "target_prefix", "revision_before", "revision_after"):
+            self.assertEqual(preview[field], detail[field])
+        with self.assertRaisesRegex(ValueError, "stale reconciliation position"):
+            inbox.preview_restore(self.path, base_position=1, request=request)
         self.assertEqual(receipt, {"operation_id": "undo-one", "position": 2, "revision": 2, "status": "committed-locally"})
         self.assertEqual(inbox.restore(self.path, "undo-one", base_position=1, request=request), receipt)
         reopened = inbox.snapshot(self.path)
@@ -927,6 +947,11 @@ print('ack')
             with self.subTest(base=base, operands=operands), self.assertRaisesRegex(ValueError, error):
                 inbox.restore(self.path, "undo-one", base_position=base, request=operands)
             self.assertEqual(inbox.snapshot(self.path), before)
+        no_change = inbox.preview_restore(self.path, base_position=1, request={**request, "targetPosition": 1})
+        self.assertEqual(no_change["status"], "no-change")
+        self.assertEqual(no_change["returned_to_pending"], [])
+        self.assertEqual(no_change["scope_impact"]["active_membership_changes"], [])
+        self.assertEqual(inbox.snapshot(self.path), before)
         with self.assertRaisesRegex(ValueError, "operation identity reused"):
             inbox.restore(self.path, "apply-one", base_position=1, request=request)
         self.assertEqual(inbox.restore(self.path, "undo-one", base_position=1, request=request)["position"], 2)

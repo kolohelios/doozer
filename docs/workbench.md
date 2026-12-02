@@ -1629,6 +1629,9 @@ never overwritten. The transaction refuses a changed inbox, including new
 intake at the same reconciliation position. Previewing an already-bound
 request also checks its hash; it does not silently update it. Exact redelivery
 still returns the original receipt.
+Add `--scope LABEL` to either preview to read the before and after claims and
+citations under that exact label. Without it, the preview shows metadata only.
+The scope selection changes the preview, not the saved recovery request.
 A successful restore appends a compensating
 entry, preserves source receipts and historical claims, and can put previously
 processed sources back into pending. It advances the reconciliation position so

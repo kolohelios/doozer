@@ -216,9 +216,12 @@ def state_digest(state):
     return hashlib.sha256(provenance.encoded(state).encode()).hexdigest()
 
 
-def restore(path, operation_id, *, base_position, request):
+def restore(path, operation_id, *, base_position, request, expected_state_sha256=None):
     """Persist a compensating restore without deleting source receipts or history."""
-    return _transition(path, operation_id, base_position, {"restore": request},
+    operands = {"restore": request}
+    if expected_state_sha256 is not None:
+        operands["expected_state_sha256"] = expected_state_sha256
+    return _transition(path, operation_id, base_position, operands,
                        lambda state, args: wb.restore(state, args["restore"]))
 
 
@@ -233,7 +236,7 @@ def _recovery_preview_state(path, base_position):
 
 def _recovery_preview(before, after, base_position):
     return {"status": "preview" if after != before else "no-change",
-            "base_position": base_position,
+            "base_position": base_position, "expected_state_sha256": state_digest(before),
             "revision_before": before["revision"], "revision_after": after["revision"],
             **_transition_coverage(before, after),
             "boundary": "Read-only preview; no receipt written and no recovery operation authorized."}
@@ -253,10 +256,12 @@ def preview_replay(path, *, base_position, journal_position, base_revision):
     return {**_recovery_preview(before, after, base_position), "replayed_position": journal_position + 1}
 
 
-def replay(path, operation_id, *, base_position, journal_position, base_revision):
+def replay(path, operation_id, *, base_position, journal_position, base_revision, expected_state_sha256=None):
     """Persist exact replay of a recorded patch, not redelivery of its receipt."""
-    return _transition(path, operation_id, base_position,
-                       {"replay": {"journal_position": journal_position, "base_revision": base_revision}},
+    operands = {"replay": {"journal_position": journal_position, "base_revision": base_revision}}
+    if expected_state_sha256 is not None:
+        operands["expected_state_sha256"] = expected_state_sha256
+    return _transition(path, operation_id, base_position, operands,
                        lambda state, args: wb.replay(state, args["replay"]["journal_position"],
                                                      base_revision=args["replay"]["base_revision"]))
 

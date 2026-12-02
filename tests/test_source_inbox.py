@@ -956,6 +956,29 @@ print('ack')
             inbox.restore(self.path, "apply-one", base_position=1, request=request)
         self.assertEqual(inbox.restore(self.path, "undo-one", base_position=1, request=request)["position"], 2)
 
+    def test_recovery_binding_detects_new_intake_and_allows_exact_redelivery(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        for name, preview, apply, envelope in (
+            ("restore", inbox.preview_restore, inbox.restore, {"base_position": 1,
+                "request": {"baseRevision": 1, "targetPosition": 0, "reason": "Undo."}}),
+            ("replay", inbox.preview_replay, inbox.replay,
+             {"base_position": 2, "journal_position": 0, "base_revision": 2}),
+        ):
+            with self.subTest(name=name):
+                old = preview(self.path, **envelope)["expected_state_sha256"]
+                inbox.receive(self.path, f"before-{name}", SOURCE)
+                self.assertEqual(inbox.activity(self.path)["positions"][0], envelope["base_position"])
+                physical = self.path.read_bytes()
+                with self.assertRaisesRegex(ValueError, "inbox state changed since inspection"):
+                    apply(self.path, name, **envelope, expected_state_sha256=old)
+                self.assertEqual(self.path.read_bytes(), physical)
+                digest = preview(self.path, **envelope)["expected_state_sha256"]
+                self.assertNotEqual(digest, old)
+                receipt = apply(self.path, name, **envelope, expected_state_sha256=digest)
+                inbox.receive(self.path, f"after-{name}", SOURCE)
+                self.assertEqual(apply(self.path, name, **envelope, expected_state_sha256=digest), receipt)
+
     def test_restore_process_exit_before_ack_does_not_repeat_effect(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

@@ -1641,7 +1641,10 @@ to 256 reconciliation entries in memory using the current workbench rules.
 It checks each reconstructed entry and the final logical state, including
 restore and replay. The audit uses retained source records; it does not
 reconstruct intake order, verify receipt digests, or assess meaning. Backups
-run only the basic consistency checks by default. Open the copy
+run only the basic consistency checks by default. Add `--audit-journal` to
+`backup` to audit the staged copy before publishing it. A failed audit leaves
+no output file. The original read transaction is closed before the audit runs.
+Open the copy
 with `--db` to inspect it or rehearse recovery independently. The copy includes
 pending source text, history, receipts, and any cached projection. Keep it local;
 inspection and recovery request files saved separately are not included. This

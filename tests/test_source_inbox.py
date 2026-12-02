@@ -936,6 +936,10 @@ print('ack')
         self.assertEqual(inbox.check_inbox(self.path)["status"], "inbox-consistent")
         with self.assertRaisesRegex(ValueError, "journal audit failed at reconciliation position 2"):
             inbox.check_inbox(self.path, audit_journal=True)
+        output = self.path.with_suffix(".audited.sqlite")
+        with self.assertRaisesRegex(ValueError, "journal audit failed at reconciliation position 2"):
+            inbox.backup(self.path, output, audit_journal=True)
+        self.assertFalse(output.exists())
         self.assertEqual(self.path.read_bytes(), physical)
 
     def test_durable_restore_keeps_history_and_rewinds_processing_not_receipt(self):

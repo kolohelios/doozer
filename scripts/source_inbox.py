@@ -578,24 +578,28 @@ def check_inbox(path, *, audit_journal=False):
     return result
 
 
-def backup(path, output):
+def backup(path, output, *, audit_journal=False):
     """Copy one consistent SQLite inbox to a new local file, without replacing anything."""
     output = Path(output)
     if output.exists() or output.is_symlink():
         raise FileExistsError(f"backup output already exists: {output}")
     with TemporaryDirectory(prefix=".doozer-backup-", dir=output.parent) as directory:
         staged = Path(directory) / "inbox.sqlite"
-        with _reader(path) as source, closing(sqlite3.connect(staged)) as target:
-            positions = _heads(source)  # Pin the read snapshot before copying any pages.
-            source.backup(target)
-            if _check_inbox(target) != positions:
+        with closing(sqlite3.connect(staged)) as target:
+            with _reader(path) as source:
+                positions = _heads(source)  # Pin the read snapshot before copying any pages.
+                source.backup(target)
+            if _check_inbox(target, audit_journal=audit_journal) != positions:
                 raise ValueError("SQLite backup did not pass consistency checks")
         staged.chmod(0o600)
         with staged.open("rb") as stream:
             os.fsync(stream.fileno())
         os.link(staged, output)  # Atomic publication, including refusal of a racing destination.
         _sync_directory(output.parent)
-    return {"status": "backup-created", "positions": dict(zip(("reconciliation", "intake"), positions))}
+    result = {"status": "backup-created", "positions": dict(zip(("reconciliation", "intake"), positions))}
+    if audit_journal:
+        result["journal_audit"] = "rebuilt-in-memory"
+    return result
 
 
 def snapshot(path, *, include_inspections=False):
@@ -1220,6 +1224,7 @@ def main(argv=None):
     check.add_argument("--audit-journal", action="store_true", help="Rebuild up to 256 reconciliation entries in memory")
     backup_mode = modes.add_parser("backup", help="Copy the durable inbox to a new SQLite file")
     backup_mode.add_argument("--output", required=True)
+    backup_mode.add_argument("--audit-journal", action="store_true", help="Rebuild up to 256 reconciliation entries before publishing")
     export = modes.add_parser("snapshot")
     export.add_argument("--output", required=True, help="New JSON workbench inspection artifact")
     modes.add_parser("projection", help="Read the local projection and its freshness markers")
@@ -1352,7 +1357,7 @@ def main(argv=None):
     elif args.mode == "check-inbox":
         print(json.dumps(check_inbox(args.db, audit_journal=args.audit_journal)))
     elif args.mode == "backup":
-        print(json.dumps(backup(args.db, args.output)))
+        print(json.dumps(backup(args.db, args.output, audit_journal=args.audit_journal)))
     elif args.mode == "projection":
         print(json.dumps(projection(args.db)))
     elif args.mode == "refresh-projection":

@@ -329,9 +329,10 @@ class WatchWorkbenchTests(unittest.TestCase):
             copy = Path(directory) / "backup.sqlite"
             original = db.read_bytes()
             with redirect_stdout(io.StringIO()) as report:
-                self.assertEqual(inbox.main(["--db", str(db), "backup", "--output", str(copy)]), 0)
+                self.assertEqual(inbox.main(["--db", str(db), "backup", "--output", str(copy), "--audit-journal"]), 0)
             self.assertEqual(json.loads(report.getvalue()), {
                 "status": "backup-created", "positions": {"reconciliation": 3, "intake": 2},
+                "journal_audit": "rebuilt-in-memory",
             })
             saved = request.read_bytes()
             copied = copy.read_bytes()

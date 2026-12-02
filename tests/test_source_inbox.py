@@ -951,6 +951,13 @@ print('ack')
         self.assertEqual(no_change["status"], "no-change")
         self.assertEqual(no_change["returned_to_pending"], [])
         self.assertEqual(no_change["scope_impact"]["active_membership_changes"], [])
+        artifact = self.path.with_suffix(".restore.json")
+        artifact.write_text(json.dumps({"base_position": 1, "request": {**request, "targetPosition": 1}}))
+        bound = self.path.with_suffix(".bound.json")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(inbox.main(["--db", str(self.path), "preview-restore", "--request", str(artifact),
+                                         "--output", str(bound)]), 0)
+        self.assertFalse(bound.exists())
         self.assertEqual(inbox.snapshot(self.path), before)
         with self.assertRaisesRegex(ValueError, "operation identity reused"):
             inbox.restore(self.path, "apply-one", base_position=1, request=request)
@@ -966,18 +973,35 @@ print('ack')
              {"base_position": 2, "journal_position": 0, "base_revision": 2}),
         ):
             with self.subTest(name=name):
-                old = preview(self.path, **envelope)["expected_state_sha256"]
+                request_file = self.path.with_suffix(f".{name}.json")
+                request_file.write_text(json.dumps(envelope))
+                saved = self.path.with_suffix(f".{name}-bound.json")
+                args = ["--db", str(self.path), f"preview-{name}", "--request", str(request_file), "--output", str(saved)]
+                physical = self.path.read_bytes()
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(inbox.main(args), 0)
+                bound = json.loads(saved.read_text())
+                self.assertEqual(bound, {**envelope, "expected_state_sha256": json.loads(output.getvalue())["expected_state_sha256"]})
+                with self.assertRaises(FileExistsError):
+                    inbox.main(args)
+                self.assertEqual(json.loads(saved.read_text()), bound)
+                self.assertEqual(self.path.read_bytes(), physical)
                 inbox.receive(self.path, f"before-{name}", SOURCE)
                 self.assertEqual(inbox.activity(self.path)["positions"][0], envelope["base_position"])
                 physical = self.path.read_bytes()
-                with self.assertRaisesRegex(ValueError, "inbox state changed since inspection"):
-                    apply(self.path, name, **envelope, expected_state_sha256=old)
+                for operation, positional in ((preview, ()), (apply, (name,))):
+                    with self.assertRaisesRegex(ValueError, "inbox state changed since inspection"):
+                        operation(self.path, *positional, **bound)
                 self.assertEqual(self.path.read_bytes(), physical)
-                digest = preview(self.path, **envelope)["expected_state_sha256"]
-                self.assertNotEqual(digest, old)
-                receipt = apply(self.path, name, **envelope, expected_state_sha256=digest)
+                fresh = self.path.with_suffix(f".{name}-fresh.json")
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(inbox.main([*args[:-1], str(fresh)]), 0)
+                apply_args = ["--db", str(self.path), name, "--operation-id", name, "--request", str(fresh)]
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(inbox.main(apply_args), 0)
+                receipt = json.loads(output.getvalue())
                 inbox.receive(self.path, f"after-{name}", SOURCE)
-                self.assertEqual(apply(self.path, name, **envelope, expected_state_sha256=digest), receipt)
+                self.assertEqual(apply(self.path, name, **json.loads(fresh.read_text())), receipt)
 
     def test_restore_process_exit_before_ack_does_not_repeat_effect(self):
         inbox.receive(self.path, "count-one", SOURCE)

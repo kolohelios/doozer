@@ -1615,9 +1615,11 @@ inside the pinned devshell. The envelope contains `base_position` (the current
 reconciliation position) and `request` (the workbench restore object with
 `baseRevision`, `targetPosition`, and `reason`). `targetPosition` is a journal
 prefix, not a semantic revision. Run `preview-restore --request runs/restore.json`
-against the same inbox to see membership changes, direct claim redirects added
-or removed, and which source IDs would return to pending, without revealing
-claim text or writing a receipt. The
+against the same inbox to see membership changes, redirect changes, and which
+source IDs would return to pending, without revealing claim text or writing a
+receipt. Both recovery previews and `--explain` report direct redirect edits
+and `historical_reference_changes`: changes to the final targets of claims
+already inactive on both sides, including changes through intermediate hops. The
 preview is not authorization; the actual restore still checks its base.
 A successful restore appends a compensating
 entry, preserves source receipts and historical claims, and can put previously

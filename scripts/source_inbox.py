@@ -405,7 +405,8 @@ def _transition_coverage(before, after):
     return {"processed": sorted(current - previous), "returned_to_pending": sorted(previous - current),
             "redirects_added": {key: value for key, value in new_links.items() if old_links.get(key) != value},
             "redirects_removed": {key: value for key, value in old_links.items() if new_links.get(key) != value},
-            "scope_impact": wb.scope_impact(before, after)}
+            "scope_impact": wb.scope_impact(before, after),
+            "historical_reference_changes": wb.historical_reference_changes(before, after)}
 
 
 def explain(path, position, *, scope=None):
@@ -428,7 +429,8 @@ def explain(path, position, *, scope=None):
         raise ValueError("receipt revision disagrees with the journal")
     added = {key: value for key, value in after["claims"].items() if key not in before["claims"]}
     removed = {key: value for key, value in before["claims"].items() if key not in after["claims"]}
-    coverage = _transition_coverage(before, {**after, "history": state["history"]})
+    # Redirect endpoints come from the adjacent views; history supplies immutable scope labels.
+    coverage = _transition_coverage({**before, "history": state["history"]}, {**after, "history": state["history"]})
     kind = _entry_kind(entry)
     detail = {"position": position, "operation": operation, "kind": kind,
               "revision_before": before["revision"], "revision_after": revision,

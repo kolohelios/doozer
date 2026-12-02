@@ -172,9 +172,10 @@ class MaintenanceHandoffTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), physical)
         inbox.restore(self.path, "undo-second-move", base_position=3, request=undo_request)
         detail = inbox.explain(self.path, 4)
-        for field in ("redirects_added", "redirects_removed"):
-            self.assertEqual(undo_preview[field], detail[field])
         reverse = {**change, "before": change["after"], "after": change["before"]}
+        self.assertEqual(undo_preview["historical_reference_changes"], [reverse])
+        for field in ("redirects_added", "redirects_removed", "historical_reference_changes"):
+            self.assertEqual(undo_preview[field], detail[field])
         for start, end, expected in ((2, 3, [change]), (3, 4, [reverse]), (2, 4, [])):
             result = inbox.compare(self.path, scope="inventory", from_position=start, to_position=end)
             self.assertEqual(result["historical_reference_changes"], expected)
@@ -217,7 +218,8 @@ class MaintenanceHandoffTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), physical)
         receipt = inbox.replay(self.path, "redo-second-move", **replay_request)
         detail = inbox.explain(self.path, receipt["position"])
-        for field in ("redirects_added", "redirects_removed"):
+        self.assertEqual(redo_preview["historical_reference_changes"], [change])
+        for field in ("redirects_added", "redirects_removed", "historical_reference_changes"):
             self.assertEqual(redo_preview[field], detail[field])
         trail = inbox.evidence(self.path, "claim-count-one", follow_reference=True)
         self.assertEqual(trail["reference_path"], ["claim-count-one", "scoped-count", "latest-count"])

@@ -308,6 +308,38 @@ class WatchWorkbenchTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
             self.assertEqual({p.name: p.read_bytes() for p in output.iterdir()}, before)
 
+    def test_kept_markdown_demo_can_stop_before_replay_and_resume_explicitly(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "saved"
+            db = output / "watch.sqlite"
+            request = output / "replay-bound.json"
+
+            def step(_prompt):
+                if request.exists():
+                    raise KeyboardInterrupt
+                return ""
+
+            with patch("builtins.input", side_effect=step), redirect_stdout(io.StringIO()) as log:
+                self.assertEqual(watch.main(["--markdown-revision", "--keep-demo", str(output), "--step"]), 130)
+            self.assertIn("Preview replay", log.getvalue())
+            self.assertIn("Playback stopped.", log.getvalue())
+            self.assertNotIn("Replayed", log.getvalue())
+            self.assertEqual(inbox.activity(db)["positions"], (3, 2))
+            self.assertEqual([c["id"] for c in inbox.browse(db, "inventory")["claims"]], ["closure-1"])
+            saved = request.read_bytes()
+            args = ["--db", str(db), "replay", "--operation-id", "redo-markdown-revision", "--request", str(request)]
+            receipts = []
+            for _ in range(2):
+                with redirect_stdout(io.StringIO()) as receipt:
+                    self.assertEqual(inbox.main(args), 0)
+                receipts.append(json.loads(receipt.getvalue()))
+            self.assertEqual(receipts[0], receipts[1])
+            self.assertEqual(receipts[0]["position"], 4)
+            self.assertEqual(inbox.activity(db)["positions"], (4, 2))
+            self.assertEqual([c["id"] for c in inbox.browse(db, "inventory")["claims"]], ["closure-2"])
+            self.assertEqual(inbox.explain(db, 4)["replayed_position"], 2)
+            self.assertEqual(request.read_bytes(), saved)
+
     def test_contextual_reply_demo_restores_and_replays_scoped_discovery(self):
         scope = "automatic-retries"
         with TemporaryDirectory() as directory:

@@ -291,6 +291,32 @@ def replay(state, position, *, base_revision):
     return commit(state, patch, record["batch"], record["analysis"], record["route"], replay_of=position, maintenance=record.get("maintenance", False))
 
 
+def audit_journal(state):
+    """Rebuild recorded reconciliation under current rules, not historical intake."""
+    if len(state["journal"]) > 256:
+        raise ValueError("journal audit exceeds 256 entries; no partial audit performed")
+    rebuilt = new_state()
+    rebuilt["received"] = state["received"]
+    for position, entry in enumerate(state["journal"], 1):
+        try:
+            if entry["kind"] == "restore":
+                next_state = restore(rebuilt, entry["request"])
+            elif entry["kind"] == "patch" and entry["replayOf"] is not None:
+                next_state = replay(rebuilt, entry["replayOf"], base_revision=rebuilt["revision"])
+            elif entry["kind"] == "patch" and type(entry["maintenance"]) is bool:
+                next_state = commit(rebuilt, entry["patch"], entry["batch"], entry["analysis"], entry["route"],
+                                    maintenance=entry["maintenance"])
+            else:
+                raise ValueError("unsupported journal entry")
+            if len(next_state["journal"]) != position or next_state["journal"][-1] != entry:
+                raise ValueError("rebuilt entry differs")
+        except (ValueError, KeyError, TypeError, RecursionError):
+            raise ValueError(f"journal audit failed at reconciliation position {position}") from None
+        rebuilt = next_state
+    if rebuilt != state:
+        raise ValueError("journal audit rebuilt a different final state")
+
+
 def rehearse_recovery(before, after):
     """Exercise the last patch in memory, including any change to processing coverage."""
     if after == before:

@@ -1636,8 +1636,12 @@ reconciliation positions in the copy. Before publishing, it checks SQLite
 structure and foreign keys, reconciliation receipt positions and revisions
 against the journal, and that processed source IDs exist. It never overwrites
 an existing path. Run `check-inbox` against an existing original or backup to
-perform the same checks without writing. These are consistency checks, not a
-full replay or a semantic audit. Open the copy
+perform the same checks without writing. Add `--audit-journal` to rebuild up
+to 256 reconciliation entries in memory using the current workbench rules.
+It checks each reconstructed entry and the final logical state, including
+restore and replay. The audit uses retained source records; it does not
+reconstruct intake order, verify receipt digests, or assess meaning. Backups
+run only the basic consistency checks by default. Open the copy
 with `--db` to inspect it or rehearse recovery independently. The copy includes
 pending source text, history, receipts, and any cached projection. Keep it local;
 inspection and recovery request files saved separately are not included. This

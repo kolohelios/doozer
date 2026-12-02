@@ -911,6 +911,33 @@ print('ack')
         self.assertFalse(output.exists())
         self.assertEqual(self.path.read_bytes(), physical)
 
+    def test_journal_audit_rebuilds_recovery_and_detects_bad_checkpoint(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        restored = inbox.restore(self.path, "undo-one", base_position=1,
+                                 request={"baseRevision": 1, "targetPosition": 0, "reason": "Undo."})
+        inbox.receive(self.path, "pending", SOURCE)
+        inbox.replay(self.path, "redo-one", base_position=2, journal_position=0, base_revision=restored["revision"])
+        physical = self.path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "check-inbox", "--audit-journal"]), 0)
+        self.assertEqual(json.loads(output.getvalue()), {
+            "status": "inbox-consistent", "positions": {"reconciliation": 3, "intake": 2},
+            "journal_audit": "rebuilt-in-memory",
+        })
+        self.assertEqual(self.path.read_bytes(), physical)
+        with closing(sqlite3.connect(self.path)) as db:
+            payload, = db.execute("SELECT payload FROM reconciliation_state").fetchone()
+            material = json.loads(payload)
+            material["journal"][1]["beforeRevision"] = 99
+            db.execute("UPDATE reconciliation_state SET payload = ?", (json.dumps(material),))
+            db.commit()
+        physical = self.path.read_bytes()
+        self.assertEqual(inbox.check_inbox(self.path)["status"], "inbox-consistent")
+        with self.assertRaisesRegex(ValueError, "journal audit failed at reconciliation position 2"):
+            inbox.check_inbox(self.path, audit_journal=True)
+        self.assertEqual(self.path.read_bytes(), physical)
+
     def test_durable_restore_keeps_history_and_rewinds_processing_not_receipt(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

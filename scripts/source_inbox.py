@@ -545,7 +545,7 @@ def pending(path, *, limit=20):
             "pending_count": total, "pending": rows, "truncated": total > limit}
 
 
-def _check_inbox(db):
+def _check_inbox(db, *, audit_journal=False):
     if db.execute("PRAGMA quick_check(1)").fetchall() != [("ok",)]:
         raise ValueError("SQLite consistency check failed")
     if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
@@ -563,14 +563,19 @@ def _check_inbox(db):
         raise ValueError("reconciliation revision disagrees with journal")
     if not set(state["processed"]) <= state["received"].keys():
         raise ValueError("processed source is missing from the inbox")
+    if audit_journal:
+        wb.audit_journal(state)
     return positions
 
 
-def check_inbox(path):
+def check_inbox(path, *, audit_journal=False):
     """Check SQLite and local receipt/journal consistency without modifying the inbox."""
     with _reader(path) as db:
-        reconciliation, intake = _check_inbox(db)
-    return {"status": "inbox-consistent", "positions": {"reconciliation": reconciliation, "intake": intake}}
+        reconciliation, intake = _check_inbox(db, audit_journal=audit_journal)
+    result = {"status": "inbox-consistent", "positions": {"reconciliation": reconciliation, "intake": intake}}
+    if audit_journal:
+        result["journal_audit"] = "rebuilt-in-memory"
+    return result
 
 
 def backup(path, output):
@@ -1211,7 +1216,8 @@ def main(argv=None):
     apply_inspection.add_argument("--operation-id", required=True)
     backlog = modes.add_parser("pending", help="List pending source IDs in intake order, without payloads")
     backlog.add_argument("--limit", type=int, default=20, help="Maximum rows to display (1–256)")
-    modes.add_parser("check-inbox", help="Check SQLite and receipt/journal consistency without writes")
+    check = modes.add_parser("check-inbox", help="Check SQLite and receipt/journal consistency without writes")
+    check.add_argument("--audit-journal", action="store_true", help="Rebuild up to 256 reconciliation entries in memory")
     backup_mode = modes.add_parser("backup", help="Copy the durable inbox to a new SQLite file")
     backup_mode.add_argument("--output", required=True)
     export = modes.add_parser("snapshot")
@@ -1344,7 +1350,7 @@ def main(argv=None):
     elif args.mode == "pending":
         print(json.dumps(pending(args.db, limit=args.limit), indent=2))
     elif args.mode == "check-inbox":
-        print(json.dumps(check_inbox(args.db)))
+        print(json.dumps(check_inbox(args.db, audit_journal=args.audit_journal)))
     elif args.mode == "backup":
         print(json.dumps(backup(args.db, args.output)))
     elif args.mode == "projection":

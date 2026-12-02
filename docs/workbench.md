@@ -908,7 +908,18 @@ for each recovery operation. The inbox is disposable by default; no model is
 called. Add `--keep-demo runs/markdown-demo` to retain `watch.sqlite`, both
 inspection reports, and `restore-bound.json` and `replay-bound.json` in a new
 local directory. Artifacts are saved before apply, so stopping the demo can
-leave a report or request without a matching commit. After a complete run, verify the second inspection with:
+leave a report or request without a matching commit. If you stop at the replay
+preview and want to proceed later, use the saved request against that inbox:
+
+```sh
+nix develop --command python -m scripts.source_inbox \
+  --db runs/markdown-demo/watch.sqlite replay \
+  --operation-id redo-markdown-revision --request runs/markdown-demo/replay-bound.json
+```
+
+This applies only the saved replay. A changed inbox rejects the stale request;
+if the demo already committed that exact request, the same operation ID returns
+the original receipt. Verify the second inspection with:
 
 ```sh
 nix develop --command python -m scripts.source_inbox \

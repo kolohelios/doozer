@@ -306,14 +306,19 @@ def rehearse_recovery(before, after):
             "replayed_position": position + 1}
 
 
-def resolve(state, claim_id):
-    visited = set()
+def reference_path(state, claim_id):
+    path, visited = [claim_id], {claim_id}
     while claim_id in state["redirects"]:
+        claim_id = state["redirects"][claim_id]
         if claim_id in visited:
             raise ValueError("cyclic historical reference")
         visited.add(claim_id)
-        claim_id = state["redirects"][claim_id]
-    return copy.deepcopy(state["claims"].get(claim_id))
+        path.append(claim_id)
+    return path
+
+
+def resolve(state, claim_id):
+    return copy.deepcopy(state["claims"].get(reference_path(state, claim_id)[-1]))
 
 
 def _check_scope(scope):
@@ -521,6 +526,11 @@ def scope_impact(before, after):
             "boundary": "Exact labels and membership only, not reader usefulness. Historical access does not restore active scope or establish applicability."}
 
 
+def missing_exact_citations(original, target):
+    carried = {(c["source"], c["quote"]) for c in target["evidence"]}
+    return [copy.deepcopy(c) for c in original["evidence"] if (c["source"], c["quote"]) not in carried]
+
+
 def citation_impact(before, after):
     """Report exact quotations not carried to a retired claim's replacement."""
     losses = []
@@ -528,9 +538,7 @@ def citation_impact(before, after):
         replacement = resolve(after, key)
         if replacement is None:
             continue
-        carried = {(c["source"], c["quote"]) for c in replacement["evidence"]}
-        missing = [copy.deepcopy(c) for c in before["claims"][key]["evidence"]
-                   if (c["source"], c["quote"]) not in carried]
+        missing = missing_exact_citations(before["claims"][key], replacement)
         if missing:
             losses.append({"retired_claim_id": key, "replacement_id": replacement["id"], "missing_exact_citations": missing})
     return {"changes": losses,

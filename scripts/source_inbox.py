@@ -696,9 +696,13 @@ def evidence(path, claim_id, *, at_position=None, locate_quotes=False, follow_re
     state, positions = _reader_state(path, at_position)
     result = _reader_result(wb.claim_evidence(state, claim_id, locate_quotes=locate_quotes), positions)
     if follow_reference:
-        target = wb.resolve(state, claim_id) if result["status"] == "historical-claim" else None
+        path_ids = wb.reference_path(state, claim_id) if result["status"] == "historical-claim" else []
+        target = state["claims"].get(path_ids[-1]) if len(path_ids) > 1 else None
+        result["reference_path"] = path_ids if len(path_ids) > 1 else []
         result["resolved_reference"] = (_reader_result(wb.claim_evidence(state, target["id"], locate_quotes=locate_quotes), positions)
                                         if target is not None else None)
+        result["missing_exact_citations"] = (wb.missing_exact_citations(result["claim"], target)
+                                             if target is not None else None)
         result["reference_boundary"] = "Recorded navigation only. The target does not establish applicability to the original scope."
     return result
 

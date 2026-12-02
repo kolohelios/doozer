@@ -179,6 +179,22 @@ class MaintenanceHandoffTests(unittest.TestCase):
                          inbox.compare(self.path, scope="inventory", from_position=2, to_position=3))
         restored = inbox.explain(self.path, 4, scope="inventory")["reader_comparison"]
         self.assertEqual(restored["historical_reference_changes"], [reverse])
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "evidence", "--claim", "claim-count-one",
+                                         "--at-position", "3", "--follow-reference", "--quote-locations"]), 0)
+        followed = json.loads(output.getvalue())
+        original = inbox.evidence(self.path, "claim-count-one", at_position=3, locate_quotes=True)
+        self.assertEqual(followed.pop("resolved_reference"),
+                         inbox.evidence(self.path, "latest-count", at_position=3, locate_quotes=True))
+        self.assertIn("does not establish applicability", followed.pop("reference_boundary"))
+        self.assertEqual(followed, original)
+        self.assertEqual(original["claim"]["scope"], "inventory")
+        for position in (2, 4):
+            trail = inbox.evidence(self.path, "claim-count-one", at_position=position, follow_reference=True)
+            self.assertEqual(trail["resolved_reference"]["claim"]["scope"], "storage inventory")
+        for position in (0, 1):
+            trail = inbox.evidence(self.path, "claim-count-one", at_position=position, follow_reference=True)
+            self.assertIsNone(trail["resolved_reference"])
         self.assertEqual(self.path.read_bytes(), physical)
 
     def test_inspection_names_lost_scope_and_historical_access(self):

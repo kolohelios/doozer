@@ -692,9 +692,15 @@ def _reader_result(result, positions):
     return {**result, "positions": positions}
 
 
-def evidence(path, claim_id, *, at_position=None, locate_quotes=False):
+def evidence(path, claim_id, *, at_position=None, locate_quotes=False, follow_reference=False):
     state, positions = _reader_state(path, at_position)
-    return _reader_result(wb.claim_evidence(state, claim_id, locate_quotes=locate_quotes), positions)
+    result = _reader_result(wb.claim_evidence(state, claim_id, locate_quotes=locate_quotes), positions)
+    if follow_reference:
+        target = wb.resolve(state, claim_id) if result["status"] == "historical-claim" else None
+        result["resolved_reference"] = (_reader_result(wb.claim_evidence(state, target["id"], locate_quotes=locate_quotes), positions)
+                                        if target is not None else None)
+        result["reference_boundary"] = "Recorded navigation only. The target does not establish applicability to the original scope."
+    return result
 
 
 def claim_timeline(path, claim_id):
@@ -1068,6 +1074,7 @@ def main(argv=None):
     trail = modes.add_parser("evidence", help="Read a claim's citations and recorded reply context")
     trail.add_argument("--claim", required=True, help="Exact active or historical claim ID")
     trail.add_argument("--quote-locations", action="store_true", help="List byte ranges for literal quotation matches")
+    trail.add_argument("--follow-reference", action="store_true", help="Also show evidence for a historical claim's resolved target")
     search = modes.add_parser("discover", help="Search a read-only snapshot of committed inbox state")
     search.add_argument("--query", help="Lexical search terms")
     scopes = search.add_mutually_exclusive_group()
@@ -1175,7 +1182,7 @@ def main(argv=None):
         print(json.dumps(refresh_projection(args.db)))
     elif args.mode == "evidence":
         print(json.dumps(evidence(args.db, args.claim, at_position=args.at_position,
-                                  locate_quotes=args.quote_locations), indent=2))
+                                  locate_quotes=args.quote_locations, follow_reference=args.follow_reference), indent=2))
     elif args.mode == "claim-timeline":
         print(json.dumps(claim_timeline(args.db, args.claim), indent=2))
     elif args.mode == "search-sources":

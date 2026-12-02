@@ -149,7 +149,8 @@ class MaintenanceHandoffTests(unittest.TestCase):
         handoff.apply(self.path, "move-inventory", report, inspection_sha256=report["inspection_sha256"])
         target = first["operations"][0]["assertion"]
         second = {**first, "baseRevision": 2, "operations": [
-            {"op": "add", "assertion": {**target, "id": "latest-count", "scope": "closing inventory"}},
+            {"op": "add", "assertion": {**target, "id": "latest-count", "scope": "closing inventory",
+                                         "evidence": [{"source": "count-one", "quote": "lanterns twice"}]}},
             {"op": "retire", "id": target["id"], "replacement": "latest-count", "reason": "Retain the source path."},
         ]}
         physical = self.path.read_bytes()
@@ -186,15 +187,21 @@ class MaintenanceHandoffTests(unittest.TestCase):
         original = inbox.evidence(self.path, "claim-count-one", at_position=3, locate_quotes=True)
         self.assertEqual(followed.pop("resolved_reference"),
                          inbox.evidence(self.path, "latest-count", at_position=3, locate_quotes=True))
+        self.assertEqual(followed.pop("reference_path"), ["claim-count-one", "scoped-count", "latest-count"])
+        self.assertEqual(followed.pop("missing_exact_citations"), original["claim"]["evidence"])
         self.assertIn("does not establish applicability", followed.pop("reference_boundary"))
         self.assertEqual(followed, original)
         self.assertEqual(original["claim"]["scope"], "inventory")
         for position in (2, 4):
             trail = inbox.evidence(self.path, "claim-count-one", at_position=position, follow_reference=True)
             self.assertEqual(trail["resolved_reference"]["claim"]["scope"], "storage inventory")
+            self.assertEqual(trail["reference_path"], ["claim-count-one", "scoped-count"])
+            self.assertEqual(trail["missing_exact_citations"], [])
         for position in (0, 1):
             trail = inbox.evidence(self.path, "claim-count-one", at_position=position, follow_reference=True)
             self.assertIsNone(trail["resolved_reference"])
+            self.assertEqual(trail["reference_path"], [])
+            self.assertIsNone(trail["missing_exact_citations"])
         self.assertEqual(self.path.read_bytes(), physical)
 
     def test_inspection_names_lost_scope_and_historical_access(self):

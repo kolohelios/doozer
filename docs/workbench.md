@@ -1512,8 +1512,11 @@ This read-only lookup labels active and historical claims separately. It returns
 recorded quotations and source anchors, plus one hop of recorded reply context.
 Add `--follow-reference` to also inspect the final active target of a historical
 claim's recorded redirect. The target has its own scope and evidence, read at
-the same reconciliation position. The original record stays visible, and the
-redirect does not establish applicability to the original scope.
+the same reconciliation position. `reference_path` lists the recorded IDs in
+order, and `missing_exact_citations` lists original source-and-quote pairs not
+carried by the final target, even when it still cites the same source. The
+original record stays visible. Neither the redirect nor the citation comparison
+establishes applicability to the original scope.
 Add `--quote-locations` to list up to eight literal matches per processed citation.
 Ranges are half-open UTF-8 byte offsets: relative to the retained text for whole
 records, or in recorded source coordinates for excerpts. Multiple matches are

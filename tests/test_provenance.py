@@ -59,6 +59,33 @@ class ProvenanceTests(unittest.TestCase):
             self.assertEqual(inbox.projection(db), cached)
             self.assertEqual(db.read_bytes(), before)
 
+    def test_omit_payloads_preserves_graph_identities_and_links(self):
+        state = copy.deepcopy(self.experiment["recovery"]["state"])
+        state["received"]["incident"]["attributedTo"] = {
+            "id": "fixture-actor-canary", "label": "Fixture actor label canary", "basis": "Fixture attribution canary",
+        }
+        omitted = {"prov:value", "doozer:recordJSON", "doozer:reason", "doozer:recordedIdentity",
+                   "doozer:label", "doozer:attributionBasis"}
+        with TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            root = Path(directory)
+            artifact, output = root / "state.json", root / "metadata.jsonld"
+            artifact.write_text(json.dumps({"state": state}))
+            self.assertEqual(prov.main(["--input", str(artifact), "--output", str(output),
+                                        "--dataset-id", "synthetic-retry-development", "--omit-payloads"]), 0)
+            raw = output.read_text()
+        complete = self.export(state)
+        self.assertEqual({key for node in complete["@graph"] for key in node} & omitted, omitted)
+        self.assertEqual(json.loads(raw)["@graph"], [
+            {key: value for key, value in node.items() if key not in omitted} for node in complete["@graph"]
+        ])
+        self.assertNotIn("fixture-actor-canary", raw)
+        self.assertNotIn("Stop.", raw)
+        graph = Graph().parse(data=raw, format="json-ld")
+        self.assertTrue(list(graph.subject_objects(P.wasQuotedFrom)))
+        self.assertTrue(list(graph.subject_objects(D.claimRedirects)))
+        self.assertTrue(list(graph.subject_objects(D.replayOf)))
+        self.assertFalse(list(graph.subject_objects(P.value)))
+
     def test_processing_deltas_match_durable_no_op_restore_and_replay(self):
         from scripts import source_inbox as inbox
         from tests.test_source_inbox import SOURCE, reconciliation

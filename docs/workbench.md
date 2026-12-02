@@ -574,9 +574,16 @@ claims are omitted; snapshots and retained records keep their IDs. The rendered
 views mark historical intake and pending coverage as unknown. This is not a
 source-time cutoff or a privacy-redaction filter.
 
-The command does not read private evaluator rubrics or model traces. It caps the artifact or serialized inbox state at 4 MiB, has no live
-option, and will not overwrite an output. The output contains source/claim payloads and is not a privacy-redaction
-filter: retain the input's handling restrictions. Its inline context requires no
+Add `--omit-payloads` to keep graph IDs and links without exporting serialized
+records, claim or source prose, quotation text, patch and restore payloads,
+disposition reasons, rendered projections, or actor identity details. Quotation
+links and byte ranges remain, but verifying the bytes requires the original
+source. Anchors, scope labels, local IDs, times, and content-derived IDs remain
+visible. This is not anonymization: retain the input's handling restrictions.
+
+The command does not read private evaluator rubrics or model traces. It caps
+the artifact or serialized inbox state at 4 MiB, has no live option, and will
+not overwrite an output. Full payloads are included by default. The inline context requires no
 network lookup. RDFLib in the pinned shell/CI parses the
 result as JSON-LD/RDF; tests check entity separation, membership/history,
 source paths, restore/replay identities, and no source-state mutation. These

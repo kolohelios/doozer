@@ -164,8 +164,16 @@ class MaintenanceHandoffTests(unittest.TestCase):
         explanation = inbox.explain(self.path, 3, scope="inventory")
         self.assertEqual(explanation["reader_comparison"]["historical_reference_changes"], [change])
         self.assertNotIn("reader_comparison", inbox.explain(self.path, 3))
-        inbox.restore(self.path, "undo-second-move", base_position=3,
-                      request={"baseRevision": 3, "targetPosition": 2, "reason": "Recover the prior reference."})
+        undo_request = {"baseRevision": 3, "targetPosition": 2, "reason": "Recover the prior reference."}
+        physical = self.path.read_bytes()
+        undo_preview = inbox.preview_restore(self.path, base_position=3, request=undo_request)
+        self.assertEqual(undo_preview["redirects_added"], {})
+        self.assertEqual(undo_preview["redirects_removed"], {"scoped-count": "latest-count"})
+        self.assertEqual(self.path.read_bytes(), physical)
+        inbox.restore(self.path, "undo-second-move", base_position=3, request=undo_request)
+        detail = inbox.explain(self.path, 4)
+        for field in ("redirects_added", "redirects_removed"):
+            self.assertEqual(undo_preview[field], detail[field])
         reverse = {**change, "before": change["after"], "after": change["before"]}
         for start, end, expected in ((2, 3, [change]), (3, 4, [reverse]), (2, 4, [])):
             result = inbox.compare(self.path, scope="inventory", from_position=start, to_position=end)
@@ -202,7 +210,17 @@ class MaintenanceHandoffTests(unittest.TestCase):
             self.assertIsNone(trail["resolved_reference"])
             self.assertEqual(trail["reference_path"], [])
             self.assertIsNone(trail["missing_exact_citations"])
+        replay_request = {"base_position": 4, "journal_position": 2, "base_revision": 4}
+        redo_preview = inbox.preview_replay(self.path, **replay_request)
+        self.assertEqual(redo_preview["redirects_added"], {"scoped-count": "latest-count"})
+        self.assertEqual(redo_preview["redirects_removed"], {})
         self.assertEqual(self.path.read_bytes(), physical)
+        receipt = inbox.replay(self.path, "redo-second-move", **replay_request)
+        detail = inbox.explain(self.path, receipt["position"])
+        for field in ("redirects_added", "redirects_removed"):
+            self.assertEqual(redo_preview[field], detail[field])
+        trail = inbox.evidence(self.path, "claim-count-one", follow_reference=True)
+        self.assertEqual(trail["reference_path"], ["claim-count-one", "scoped-count", "latest-count"])
 
     def test_inspection_names_lost_scope_and_historical_access(self):
         physical = self.path.read_bytes()

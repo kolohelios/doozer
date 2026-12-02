@@ -401,7 +401,10 @@ def _entry_kind(entry):
 
 def _transition_coverage(before, after):
     previous, current = set(before["processed"]), set(after["processed"])
+    old_links, new_links = before["redirects"], after["redirects"]
     return {"processed": sorted(current - previous), "returned_to_pending": sorted(previous - current),
+            "redirects_added": {key: value for key, value in new_links.items() if old_links.get(key) != value},
+            "redirects_removed": {key: value for key, value in old_links.items() if new_links.get(key) != value},
             "scope_impact": wb.scope_impact(before, after)}
 
 
@@ -430,8 +433,6 @@ def explain(path, position, *, scope=None):
     detail = {"position": position, "operation": operation, "kind": kind,
               "revision_before": before["revision"], "revision_after": revision,
               "added_claims": added, "removed_claims": removed,
-              "redirects_added": {key: value for key, value in after["redirects"].items() if before["redirects"].get(key) != value},
-              "redirects_removed": {key: value for key, value in before["redirects"].items() if after["redirects"].get(key) != value},
               **coverage,
               "citation_impact": wb.citation_impact(before, after),
               "reused_active_citations": wb.reused_active_citations(before, after)}

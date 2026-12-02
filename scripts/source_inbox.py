@@ -216,12 +216,16 @@ def state_digest(state):
     return hashlib.sha256(provenance.encoded(state).encode()).hexdigest()
 
 
-def restore(path, operation_id, *, base_position, request, expected_state_sha256=None):
-    """Persist a compensating restore without deleting source receipts or history."""
-    operands = {"restore": request}
+def _recovery_operands(kind, payload, expected_state_sha256):
+    operands = {kind: payload}
     if expected_state_sha256 is not None:
         operands["expected_state_sha256"] = expected_state_sha256
-    return _transition(path, operation_id, base_position, operands,
+    return operands
+
+
+def restore(path, operation_id, *, base_position, request, expected_state_sha256=None):
+    """Persist a compensating restore without deleting source receipts or history."""
+    return _transition(path, operation_id, base_position, _recovery_operands("restore", request, expected_state_sha256),
                        lambda state, args: wb.restore(state, args["restore"]))
 
 
@@ -277,9 +281,8 @@ def save_recovery_request(path, envelope, preview):
 
 def replay(path, operation_id, *, base_position, journal_position, base_revision, expected_state_sha256=None):
     """Persist exact replay of a recorded patch, not redelivery of its receipt."""
-    operands = {"replay": {"journal_position": journal_position, "base_revision": base_revision}}
-    if expected_state_sha256 is not None:
-        operands["expected_state_sha256"] = expected_state_sha256
+    operands = _recovery_operands("replay", {"journal_position": journal_position, "base_revision": base_revision},
+                                  expected_state_sha256)
     return _transition(path, operation_id, base_position, operands,
                        lambda state, args: wb.replay(state, args["replay"]["journal_position"],
                                                      base_revision=args["replay"]["base_revision"]))
@@ -723,6 +726,26 @@ def verify_inspection(path, position, report):
         raise ValueError("inspection does not match the recorded hash")
     return {"status": "matches-recorded-inspection", "position": position,
             "operation_id": operation, "inspection_sha256": digest}
+
+
+def verify_recovery(path, operation_id, kind, envelope):
+    """Check a saved recovery request against its durable operation receipt."""
+    fields = {"restore": {"request"}, "replay": {"journal_position", "base_revision"}}
+    if kind not in fields or not isinstance(envelope, dict):
+        raise ValueError("expected a restore or replay request envelope")
+    required = fields[kind] | {"base_position"}
+    if set(envelope) - {"expected_state_sha256"} != required:
+        raise ValueError("unexpected recovery request fields")
+    payload = envelope["request"] if kind == "restore" else {key: envelope[key] for key in fields[kind]}
+    operands = _recovery_operands(kind, payload, envelope.get("expected_state_sha256"))
+    digest = state_digest({"base_position": envelope["base_position"], **operands})
+    with _reader(path) as db:
+        row = (db.execute("SELECT position, revision, request_digest FROM reconciliation_receipts WHERE operation_id = ?",
+                          (operation_id,)).fetchone() if _has_table(db, "reconciliation_receipts") else None)
+    if row is None or row[2] != digest:
+        raise ValueError("recovery request does not match a recorded receipt")
+    return {"status": "matches-recorded-recovery", "kind": kind, "operation_id": operation_id,
+            "position": row[0], "revision": row[1]}
 
 
 def _read_bounded_json(path, limit):
@@ -1197,6 +1220,10 @@ def main(argv=None):
     verify = modes.add_parser("verify-inspection", help="Match a saved inspection payload to its original commit receipt")
     verify.add_argument("--position", type=int, help="Check a specific position instead of finding it by verified hash")
     verify.add_argument("--inspection", required=True)
+    verify_recovery_mode = modes.add_parser("verify-recovery", help="Match a saved restore or replay request to its receipt")
+    verify_recovery_mode.add_argument("--kind", required=True, choices=("restore", "replay"))
+    verify_recovery_mode.add_argument("--operation-id", required=True)
+    verify_recovery_mode.add_argument("--request", required=True)
     args = parser.parse_args(argv)
     if args.mode == "compare" and args.query is None and args.scope is None:
         comparison.error("--query or --scope is required")
@@ -1247,6 +1274,13 @@ def main(argv=None):
         print(json.dumps(apply_batch(args.db, args.operation_id, report, inspection_sha256=args.sha256)))
     elif args.mode == "inspection-receipts":
         print(json.dumps(inspection_receipts(args.db, after=args.after, limit=args.limit), indent=2))
+    elif args.mode == "verify-recovery":
+        try:
+            envelope = _read_bounded_json(args.request, MAX_COMMIT_BYTES)
+            receipt = verify_recovery(args.db, args.operation_id, args.kind, envelope)
+        except (OSError, ValueError, RecursionError, sqlite3.Error):
+            verify_recovery_mode.exit(1, "Recovery verification failed: no matching receipt for the saved request.\n")
+        print(json.dumps(receipt))
     elif args.mode == "verify-inspection":
         try:
             report = _read_bounded_json(args.inspection, 16 * 1024 * 1024)

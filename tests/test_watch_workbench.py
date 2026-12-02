@@ -327,7 +327,12 @@ class WatchWorkbenchTests(unittest.TestCase):
             self.assertEqual(inbox.activity(db)["positions"], (3, 2))
             self.assertEqual([c["id"] for c in inbox.browse(db, "inventory")["claims"]], ["closure-1"])
             saved = request.read_bytes()
-            args = ["--db", str(db), "replay", "--operation-id", "redo-markdown-revision", "--request", str(request)]
+            common = ["--operation-id", "redo-markdown-revision", "--request", str(request)]
+            verify_args = ["--db", str(db), "verify-recovery", "--kind", "replay", *common]
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as missing:
+                inbox.main(verify_args)
+            self.assertEqual(missing.exception.code, 1)
+            args = ["--db", str(db), "replay", *common]
             receipts = []
             for _ in range(2):
                 with redirect_stdout(io.StringIO()) as receipt:
@@ -338,6 +343,20 @@ class WatchWorkbenchTests(unittest.TestCase):
             self.assertEqual(inbox.activity(db)["positions"], (4, 2))
             self.assertEqual([c["id"] for c in inbox.browse(db, "inventory")["claims"]], ["closure-2"])
             self.assertEqual(inbox.explain(db, 4)["replayed_position"], 2)
+            physical = db.read_bytes()
+            with redirect_stdout(io.StringIO()) as output_stream:
+                self.assertEqual(inbox.main(verify_args), 0)
+            self.assertEqual(json.loads(output_stream.getvalue()), {
+                "status": "matches-recorded-recovery", "kind": "replay", "operation_id": "redo-markdown-revision",
+                "position": 4, "revision": 4,
+            })
+            restored = json.loads((output / "restore-bound.json").read_text())
+            self.assertEqual(inbox.verify_recovery(db, "undo-markdown-revision", "restore", restored)["position"], 3)
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                inbox.verify_recovery(db, "undo-markdown-revision", "restore", {**restored, "expected_state_sha256": None})
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                inbox.verify_recovery(db, "redo-markdown-revision", "replay", {**json.loads(saved), "journal_position": 0})
+            self.assertEqual(db.read_bytes(), physical)
             self.assertEqual(request.read_bytes(), saved)
 
     def test_contextual_reply_demo_restores_and_replays_scoped_discovery(self):

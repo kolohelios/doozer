@@ -919,7 +919,11 @@ nix develop --command python -m scripts.source_inbox \
 
 This applies only the saved replay. A changed inbox rejects the stale request;
 if the demo already committed that exact request, the same operation ID returns
-the original receipt. Verify the second inspection with:
+the original receipt. To check the saved replay without submitting it, run
+`verify-recovery --kind replay --operation-id redo-markdown-revision --request runs/markdown-demo/replay-bound.json`
+against the same inbox. The verifier also supports `--kind restore`. It checks
+the recorded request digest and returns receipt metadata only; it does not
+revalidate the request against today's state. Verify the second inspection with:
 
 ```sh
 nix develop --command python -m scripts.source_inbox \

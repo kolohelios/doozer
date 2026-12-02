@@ -474,11 +474,17 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(receipt["inspection_sha256"], digest)
         self.assertEqual(inbox.explain(self.path, 1)["inspection_sha256"], digest)
         physical = self.path.read_bytes()
-        verify_args = ["--db", str(self.path), "verify-inspection", "--position", "1", "--inspection", str(artifact)]
-        with redirect_stdout(io.StringIO()) as verified:
-            self.assertEqual(inbox.main(verify_args), 0)
-        self.assertEqual(json.loads(verified.getvalue()), {"status": "matches-recorded-inspection", "position": 1,
-                                                           "operation_id": "apply-one", "inspection_sha256": digest})
+        expected = {"status": "matches-recorded-inspection", "position": 1,
+                    "operation_id": "apply-one", "inspection_sha256": digest}
+        for selection in ([], ["--position", "1"]):
+            with redirect_stdout(io.StringIO()) as verified:
+                self.assertEqual(inbox.main(["--db", str(self.path), "verify-inspection", "--inspection",
+                                             str(artifact), *selection]), 0)
+            self.assertEqual(json.loads(verified.getvalue()), expected)
+        with self.assertRaisesRegex(ValueError, "no inspection recorded"):
+            inbox.verify_inspection(self.path, None, alternative)
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            inbox.verify_inspection(self.path, None, {**inspected, "after": None})
         with self.assertRaisesRegex(ValueError, "does not match"):
             inbox.verify_inspection(self.path, 1, {**inspected, "after": None})
         with self.assertRaisesRegex(ValueError, "no inspection recorded"):

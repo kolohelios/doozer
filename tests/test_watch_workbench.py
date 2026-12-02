@@ -263,10 +263,19 @@ class WatchWorkbenchTests(unittest.TestCase):
             revision = output / "inspection-2.json"
             args = ["--markdown-revision", "--keep-demo", str(output)]
             pauses = []
+            recovery = {}
 
             def step(_prompt):
                 if revision.exists():
                     pauses.append(inbox.activity(db)["positions"])
+                for name in ("restore", "replay"):
+                    artifact = output / f"{name}-bound.json"
+                    if name not in recovery and artifact.exists():
+                        state = inbox.snapshot(db)
+                        bound = json.loads(artifact.read_text())
+                        self.assertEqual(bound["base_position"], state["reconciliation_position"])
+                        self.assertEqual(bound["expected_state_sha256"], inbox.state_digest(state["state"]))
+                        recovery[name] = bound
                 return ""
 
             with patch("builtins.input", side_effect=step):
@@ -274,7 +283,12 @@ class WatchWorkbenchTests(unittest.TestCase):
             self.assertEqual(pauses[0], (1, 2))  # Report is present before its commit.
             self.assertEqual(inbox.activity(db)["positions"], (4, 2))
             self.assertEqual(sorted(p.name for p in output.iterdir()),
-                             ["inspection-1.json", "inspection-2.json", "watch.sqlite"])
+                             ["inspection-1.json", "inspection-2.json", "replay-bound.json", "restore-bound.json", "watch.sqlite"])
+            self.assertEqual({name: bound["base_position"] for name, bound in recovery.items()}, {"restore": 2, "replay": 3})
+            for name, apply, op in (("restore", inbox.restore, "undo-markdown-revision"),
+                                    ("replay", inbox.replay, "redo-markdown-revision")):
+                receipt = apply(db, op, **recovery[name])
+                self.assertEqual(receipt["position"], recovery[name]["base_position"] + 1)
             before = {p.name: p.read_bytes() for p in output.iterdir()}
             with redirect_stdout(io.StringIO()) as listing:
                 self.assertEqual(inbox.main(["--db", str(db), "inspection-receipts", "--limit", "1"]), 0)

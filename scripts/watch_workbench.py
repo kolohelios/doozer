@@ -365,16 +365,33 @@ def play_markdown_revision(path, *, emit, pause=None, inspection_directory=None)
             applied = inbox.apply_batch(path, f"authored-markdown-{index}", inspected,
                                         inspection_sha256=inspected["inspection_sha256"])
             show()
-            if pause:
+            if pause and index == 1:
                 pause()
-    restored = inbox.restore(path, "undo-markdown-revision", base_position=applied["position"],
-                             request={"baseRevision": applied["revision"], "targetPosition": applied["position"] - 1,
-                                      "reason": "Restore the prior instruction without deleting the newer file receipt."})
+
+    def review_recovery(label, envelope, preview):
+        comparison = preview(path, **envelope, scope=scope)
+        view = comparison["reader_comparison"]
+        before = "; ".join(claim["text"] for claim in view["before"]["claims"])
+        after = "; ".join(claim["text"] for claim in view["after"]["claims"])
+        emit(f"Preview {label} · {scope}: {before} → {after}")
+        if inspection_directory is not None:
+            artifact = inspection_directory / f"{label}-bound.json"
+            inbox.save_recovery_request(artifact, envelope, comparison)
+            emit(f"Saved recovery request · {artifact}")
+        if pause:
+            pause()
+        return {**envelope, "expected_state_sha256": comparison["expected_state_sha256"]}
+
+    undo = review_recovery("restore", {"base_position": applied["position"], "request": {
+        "baseRevision": applied["revision"], "targetPosition": applied["position"] - 1,
+        "reason": "Restore the prior instruction without deleting the newer file receipt.",
+    }}, inbox.preview_restore)
+    restored = inbox.restore(path, "undo-markdown-revision", **undo)
     show()
-    if pause:
-        pause()
-    inbox.replay(path, "redo-markdown-revision", base_position=restored["position"],
-                 journal_position=applied["position"] - 1, base_revision=restored["revision"])
+    redo = review_recovery("replay", {"base_position": restored["position"],
+                                    "journal_position": applied["position"] - 1,
+                                    "base_revision": restored["revision"]}, inbox.preview_replay)
+    inbox.replay(path, "redo-markdown-revision", **redo)
     show()
     return 0
 

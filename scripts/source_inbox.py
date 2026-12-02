@@ -262,6 +262,19 @@ def preview_replay(path, *, base_position, journal_position, base_revision, expe
     return {**_recovery_preview(before, after, base_position, scope=scope), "replayed_position": journal_position + 1}
 
 
+def save_recovery_request(path, envelope, preview):
+    """Save the reviewed request exclusively; no-change previews write nothing."""
+    if preview["status"] != "preview":
+        return False
+    bound = {**envelope, "expected_state_sha256": preview["expected_state_sha256"]}
+    payload = (provenance.encoded(bound) + "\n").encode()
+    if len(payload) > MAX_COMMIT_BYTES:
+        raise ValueError("bound recovery file exceeds local byte bound")
+    with Path(path).open("xb") as stream:
+        stream.write(payload)
+    return True
+
+
 def replay(path, operation_id, *, base_position, journal_position, base_revision, expected_state_sha256=None):
     """Persist exact replay of a recorded patch, not redelivery of its receipt."""
     operands = {"replay": {"journal_position": journal_position, "base_revision": base_revision}}
@@ -1219,13 +1232,8 @@ def main(argv=None):
         if isinstance(envelope, dict) and "scope" in envelope:
             raise ValueError("select the preview scope with --scope, not in the request")
         report = preview(args.db, **envelope, scope=args.scope)
-        if args.output is not None and report["status"] == "preview":
-            bound = {**envelope, "expected_state_sha256": report["expected_state_sha256"]}
-            payload = (provenance.encoded(bound) + "\n").encode()
-            if len(payload) > MAX_COMMIT_BYTES:
-                raise ValueError("bound recovery file exceeds local byte bound")
-            with Path(args.output).open("xb") as stream:
-                stream.write(payload)
+        if args.output is not None:
+            save_recovery_request(args.output, envelope, report)
         print(json.dumps(report, indent=2))
     elif args.mode == "prepare-batch":
         print(json.dumps(prepare_batch(args.db, args.source_id, evidence_ids=args.evidence_id,

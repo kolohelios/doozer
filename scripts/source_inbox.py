@@ -222,20 +222,35 @@ def restore(path, operation_id, *, base_position, request):
                        lambda state, args: wb.restore(state, args["restore"]))
 
 
-def preview_restore(path, *, base_position, request):
-    """Review a saved restore request without committing or returning claim text."""
+def _recovery_preview_state(path, base_position):
     if type(base_position) is not int or base_position < 0:
         raise ValueError("base_position must be a nonnegative commit position")
     saved = snapshot(path)
     if base_position != saved["reconciliation_position"]:
         raise ValueError("stale reconciliation position")
-    before = saved["state"]
-    after = wb.restore(before, request)
+    return saved["state"]
+
+
+def _recovery_preview(before, after, base_position):
     return {"status": "preview" if after != before else "no-change",
-            "base_position": base_position, "target_prefix": request["targetPosition"],
+            "base_position": base_position,
             "revision_before": before["revision"], "revision_after": after["revision"],
             **_transition_coverage(before, after),
-            "boundary": "Read-only preview; no receipt written and no restore authorized."}
+            "boundary": "Read-only preview; no receipt written and no recovery operation authorized."}
+
+
+def preview_restore(path, *, base_position, request):
+    """Review a saved restore request without committing or returning claim text."""
+    before = _recovery_preview_state(path, base_position)
+    after = wb.restore(before, request)
+    return {**_recovery_preview(before, after, base_position), "target_prefix": request["targetPosition"]}
+
+
+def preview_replay(path, *, base_position, journal_position, base_revision):
+    """Revalidate and preview exact replay without committing or returning claim text."""
+    before = _recovery_preview_state(path, base_position)
+    after = wb.replay(before, journal_position, base_revision=base_revision)
+    return {**_recovery_preview(before, after, base_position), "replayed_position": journal_position + 1}
 
 
 def replay(path, operation_id, *, base_position, journal_position, base_revision):
@@ -1070,6 +1085,8 @@ def main(argv=None):
     maintenance.add_argument("--request", required=True, help="Saved JSON envelope: base_position, patch, analysis, route")
     restore_preview = modes.add_parser("preview-restore", help="Preview a restore request without writing to the inbox")
     restore_preview.add_argument("--request", required=True, help="Saved restore request envelope")
+    replay_preview = modes.add_parser("preview-replay", help="Preview exact replay without writing to the inbox")
+    replay_preview.add_argument("--request", required=True, help="Saved replay request envelope")
     recover = modes.add_parser("restore", help="Persist a compensating restore to a journal prefix")
     recover.add_argument("--operation-id", required=True)
     recover.add_argument("--request", required=True, help="Saved JSON envelope: base_position and request (baseRevision, targetPosition, reason)")
@@ -1180,8 +1197,9 @@ def main(argv=None):
         request = json.loads(raw, object_pairs_hook=provenance.unique_object)
         apply = {"commit": commit, "maintain": maintain, "restore": restore, "replay": replay}[args.mode]
         print(json.dumps(apply(args.db, args.operation_id, **request)))
-    elif args.mode == "preview-restore":
-        print(json.dumps(preview_restore(args.db, **_read_bounded_json(args.request, MAX_COMMIT_BYTES)), indent=2))
+    elif args.mode in ("preview-restore", "preview-replay"):
+        preview = preview_restore if args.mode == "preview-restore" else preview_replay
+        print(json.dumps(preview(args.db, **_read_bounded_json(args.request, MAX_COMMIT_BYTES)), indent=2))
     elif args.mode == "prepare-batch":
         print(json.dumps(prepare_batch(args.db, args.source_id, evidence_ids=args.evidence_id,
                                        nominate_evidence=args.nominate_evidence, compare_pair=args.compare_versions), indent=2))

@@ -990,7 +990,20 @@ print('ack')
         self.assertEqual(inbox.commit(self.path, "apply-one", **reconciliation()), original_receipt)
         self.assertEqual(inbox.snapshot(self.path)["state"]["processed"], [])
         envelope = {"base_position": 2, "journal_position": 0, "base_revision": 2}
+        artifact = self.path.with_suffix(".replay.json")
+        artifact.write_text(json.dumps(envelope))
+        physical = self.path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "preview-replay", "--request", str(artifact)]), 0)
+        preview = json.loads(output.getvalue())
+        self.assertEqual(preview["status"], "preview")
+        self.assertEqual(preview["processed"], ["count-one"])
+        self.assertNotIn(SOURCE["text"], output.getvalue())
+        self.assertEqual(self.path.read_bytes(), physical)
         receipt = inbox.replay(self.path, "redo-one", **envelope)
+        detail = inbox.explain(self.path, receipt["position"])
+        for field in ("processed", "returned_to_pending", "scope_impact", "replayed_position", "revision_before", "revision_after"):
+            self.assertEqual(preview[field], detail[field])
         self.assertEqual(receipt, {"operation_id": "redo-one", "position": 3, "revision": 3, "status": "committed-locally"})
         self.assertEqual(inbox.replay(self.path, "redo-one", **envelope), receipt)
         state = inbox.snapshot(self.path)["state"]
@@ -1018,8 +1031,11 @@ print('ack')
             (3, 4, 3, "invalid historical journal position"),
             (3, 0, 3, "original material preconditions"),
         ):
-            with self.subTest(target=target, error=error), self.assertRaisesRegex(ValueError, error):
-                inbox.replay(self.path, "redo-one", base_position=base, journal_position=target, base_revision=revision)
+            with self.subTest(target=target, error=error):
+                with self.assertRaisesRegex(ValueError, error):
+                    inbox.preview_replay(self.path, base_position=base, journal_position=target, base_revision=revision)
+                with self.assertRaisesRegex(ValueError, error):
+                    inbox.replay(self.path, "redo-one", base_position=base, journal_position=target, base_revision=revision)
             self.assertEqual(inbox.snapshot(self.path), divergent)
         inbox.restore(self.path, "undo-two", base_position=3,
                       request={"baseRevision": 3, "targetPosition": 0, "reason": "Return to the original prefix."})

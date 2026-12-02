@@ -10,13 +10,16 @@ from scripts import workbench as wb
 
 CONTEXT = {"prov": "http://www.w3.org/ns/prov#", "doozer": "urn:doozer:vocab:"}
 MAX_INPUT_BYTES = 4 * 1024 * 1024
+PAYLOAD_PROPERTIES = frozenset({"prov:value", "doozer:recordJSON", "doozer:reason", "doozer:recordedIdentity",
+                                "doozer:label", "doozer:attributionBasis"})
 
 
 def encoded(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
-def project(state, *, dataset_id, projection_title="Retry safety", reconciliation_only=False, inspection_hashes=None):
+def project(state, *, dataset_id, projection_title="Retry safety", reconciliation_only=False,
+            inspection_hashes=None, omit_payloads=False):
     """Describe recorded provenance, not truth, authenticated authorship, or authority."""
     if not isinstance(dataset_id, str) or not dataset_id.strip():
         raise ValueError("an explicit dataset identity is required")
@@ -185,7 +188,11 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
             "prov:wasDerivedFrom": ref(snapshots[-1])})
     # Source agents require recorded metadata; activity actors/times are never guessed.
     # Retirement does not invalidate an immutable historical record.
-    return {"@context": dict(CONTEXT), "@graph": [nodes[key] for key in sorted(nodes)]}
+    graph = [nodes[key] for key in sorted(nodes)]
+    if omit_payloads:
+        # Keep content-derived identities and graph structure; omit the serialized payload properties.
+        graph = [{key: value for key, value in node.items() if key not in PAYLOAD_PROPERTIES} for node in graph]
+    return {"@context": dict(CONTEXT), "@graph": graph}
 
 
 def unique_object(pairs):
@@ -206,6 +213,7 @@ def main(argv=None):
     parser.add_argument("--include-inspections", action="store_true", help="Include recorded inspection hashes from --db")
     parser.add_argument("--at-position", type=int, help="Limit export to a recorded reconciliation prefix, not historical intake")
     parser.add_argument("--projection-title", default="Retry safety", help="Projection label; legacy default retained")
+    parser.add_argument("--omit-payloads", action="store_true", help="Omit prose, serialized records and actor details; not redaction")
     parser.add_argument("--output", required=True)
     args = parser.parse_args(argv)
     if args.include_inspections and args.db is None:
@@ -232,7 +240,7 @@ def main(argv=None):
         state = wb.reconciliation_prefix(state, args.at_position)
     result = project(state, dataset_id=args.dataset_id,
                      projection_title=args.projection_title, reconciliation_only=args.at_position is not None,
-                     inspection_hashes=inspection_hashes)
+                     inspection_hashes=inspection_hashes, omit_payloads=args.omit_payloads)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x") as stream:
         stream.write(json.dumps(result, indent=2, allow_nan=False) + "\n")

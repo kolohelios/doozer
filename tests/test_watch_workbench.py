@@ -326,7 +326,26 @@ class WatchWorkbenchTests(unittest.TestCase):
             self.assertNotIn("Replayed", log.getvalue())
             self.assertEqual(inbox.activity(db)["positions"], (3, 2))
             self.assertEqual([c["id"] for c in inbox.browse(db, "inventory")["claims"]], ["closure-1"])
+            copy = Path(directory) / "backup.sqlite"
+            original = db.read_bytes()
+            with redirect_stdout(io.StringIO()) as report:
+                self.assertEqual(inbox.main(["--db", str(db), "backup", "--output", str(copy)]), 0)
+            self.assertEqual(json.loads(report.getvalue()), {
+                "status": "backup-created", "positions": {"reconciliation": 3, "intake": 2},
+            })
             saved = request.read_bytes()
+            copied = copy.read_bytes()
+            with self.assertRaises(FileExistsError):
+                inbox.backup(db, copy)
+            self.assertEqual(copy.read_bytes(), copied)
+            self.assertEqual(inbox.evidence(db, "closure-2"), inbox.evidence(copy, "closure-2"))
+            inspection = json.loads((output / "inspection-2.json").read_text())
+            self.assertEqual(inbox.verify_inspection(copy, 2, inspection), inbox.verify_inspection(db, 2, inspection))
+            self.assertEqual(inbox.replay(copy, "redo-markdown-revision", **json.loads(saved))["position"], 4)
+            self.assertEqual(inbox.activity(copy)["positions"], (4, 2))
+            self.assertEqual([c["id"] for c in inbox.browse(copy, "inventory")["claims"]], ["closure-2"])
+            self.assertEqual(inbox.activity(db)["positions"], (3, 2))
+            self.assertEqual(db.read_bytes(), original)
             common = ["--operation-id", "redo-markdown-revision", "--request", str(request)]
             verify_args = ["--db", str(db), "verify-recovery", "--kind", "replay", *common]
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as missing:

@@ -615,6 +615,22 @@ def apply_batch(path, operation_id, report, *, inspection_sha256):
     return _commit(path, operation_id, **request, inspection_sha256=inspection_sha256)
 
 
+def inspection_receipts(path, *, after=0, limit=20):
+    """List original inspection receipts in reconciliation order, without reading payloads."""
+    if type(after) is not int or not 0 <= after <= 2**63 - 1:
+        raise ValueError("inspection receipt cursor must be a nonnegative SQLite position")
+    if type(limit) is not int or not 1 <= limit <= 256:
+        raise ValueError("inspection receipt limit must be between 1 and 256")
+    with _reader(path) as db:
+        rows = (db.execute("SELECT position, operation_id, revision, inspection_sha256 "
+                           "FROM batch_inspection_receipts JOIN reconciliation_receipts USING (position) "
+                           "WHERE position > ? ORDER BY position LIMIT ?", (after, limit + 1)).fetchall()
+                if _has_table(db, "batch_inspection_receipts") else [])
+    receipts = [{"position": position, "operation_id": operation, "revision": revision, "inspection_sha256": digest}
+                for position, operation, revision, digest in rows[:limit]]
+    return {"receipts": receipts, "next_after": receipts[-1]["position"] if len(rows) > limit else None}
+
+
 def verify_inspection(path, position, report):
     """Match a saved hashed payload to an original durable receipt, without applying it."""
     if position is not None and (type(position) is not int or position < 1):
@@ -1096,6 +1112,9 @@ def main(argv=None):
     for diff in (comparison, usage_diff, scope_diff):
         diff.add_argument("--from-position", type=int, required=True)
         diff.add_argument("--to-position", type=int, required=True)
+    inspections = modes.add_parser("inspection-receipts", help="List original batch and maintenance inspection receipts")
+    inspections.add_argument("--after", type=int, default=0, help="Exclusive reconciliation position cursor")
+    inspections.add_argument("--limit", type=int, default=20)
     verify = modes.add_parser("verify-inspection", help="Match a saved inspection payload to its original commit receipt")
     verify.add_argument("--position", type=int, help="Check a specific position instead of finding it by verified hash")
     verify.add_argument("--inspection", required=True)
@@ -1138,6 +1157,8 @@ def main(argv=None):
     elif args.mode == "apply-batch":
         report = _read_bounded_json(args.inspection, MAX_BATCH_INSPECTION_BYTES)
         print(json.dumps(apply_batch(args.db, args.operation_id, report, inspection_sha256=args.sha256)))
+    elif args.mode == "inspection-receipts":
+        print(json.dumps(inspection_receipts(args.db, after=args.after, limit=args.limit), indent=2))
     elif args.mode == "verify-inspection":
         try:
             report = _read_bounded_json(args.inspection, 16 * 1024 * 1024)

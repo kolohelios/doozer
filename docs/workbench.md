@@ -1020,6 +1020,11 @@ the inbox does not store it or authenticate the reviewer. Exact redelivery
 returns the same receipt; another report for the same patch cannot reuse that
 operation ID. Restore and replay leave the original receipt intact, and replay
 points back to the original position rather than recording a new inspection.
+Use `source_inbox --db PATH inspection-receipts` to list original inspected
+commits without opening their reports. The output contains positions, operation
+IDs, revisions, and inspection hashes. For more results, pass `next_after` as
+`--after`. Restore and replay do not create inspection receipts.
+
 Use `source_inbox --db PATH verify-inspection --inspection FILE` to find the
 original receipt for a saved batch or maintenance report. Add `--position N`
 to check a specific receipt. Without a position, multiple matches are rejected

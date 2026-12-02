@@ -225,13 +225,16 @@ def restore(path, operation_id, *, base_position, request, expected_state_sha256
                        lambda state, args: wb.restore(state, args["restore"]))
 
 
-def _recovery_preview_state(path, base_position):
+def _recovery_preview_state(path, base_position, expected_state_sha256):
     if type(base_position) is not int or base_position < 0:
         raise ValueError("base_position must be a nonnegative commit position")
     saved = snapshot(path)
     if base_position != saved["reconciliation_position"]:
         raise ValueError("stale reconciliation position")
-    return saved["state"]
+    state = saved["state"]
+    if expected_state_sha256 is not None and expected_state_sha256 != state_digest(state):
+        raise ValueError("inbox state changed since inspection")
+    return state
 
 
 def _recovery_preview(before, after, base_position):
@@ -242,16 +245,16 @@ def _recovery_preview(before, after, base_position):
             "boundary": "Read-only preview; no receipt written and no recovery operation authorized."}
 
 
-def preview_restore(path, *, base_position, request):
+def preview_restore(path, *, base_position, request, expected_state_sha256=None):
     """Review a saved restore request without committing or returning claim text."""
-    before = _recovery_preview_state(path, base_position)
+    before = _recovery_preview_state(path, base_position, expected_state_sha256)
     after = wb.restore(before, request)
     return {**_recovery_preview(before, after, base_position), "target_prefix": request["targetPosition"]}
 
 
-def preview_replay(path, *, base_position, journal_position, base_revision):
+def preview_replay(path, *, base_position, journal_position, base_revision, expected_state_sha256=None):
     """Revalidate and preview exact replay without committing or returning claim text."""
-    before = _recovery_preview_state(path, base_position)
+    before = _recovery_preview_state(path, base_position, expected_state_sha256)
     after = wb.replay(before, journal_position, base_revision=base_revision)
     return {**_recovery_preview(before, after, base_position), "replayed_position": journal_position + 1}
 
@@ -1092,9 +1095,10 @@ def main(argv=None):
     maintenance.add_argument("--operation-id", required=True)
     maintenance.add_argument("--request", required=True, help="Saved JSON envelope: base_position, patch, analysis, route")
     restore_preview = modes.add_parser("preview-restore", help="Preview a restore request without writing to the inbox")
-    restore_preview.add_argument("--request", required=True, help="Saved restore request envelope")
     replay_preview = modes.add_parser("preview-replay", help="Preview exact replay without writing to the inbox")
-    replay_preview.add_argument("--request", required=True, help="Saved replay request envelope")
+    for recovery in (restore_preview, replay_preview):
+        recovery.add_argument("--request", required=True, help="Saved recovery request envelope")
+        recovery.add_argument("--output", help="Save a state-bound request to a new file if the preview changes state")
     recover = modes.add_parser("restore", help="Persist a compensating restore to a journal prefix")
     recover.add_argument("--operation-id", required=True)
     recover.add_argument("--request", required=True, help="Saved JSON envelope: base_position and request (baseRevision, targetPosition, reason)")
@@ -1207,7 +1211,16 @@ def main(argv=None):
         print(json.dumps(apply(args.db, args.operation_id, **request)))
     elif args.mode in ("preview-restore", "preview-replay"):
         preview = preview_restore if args.mode == "preview-restore" else preview_replay
-        print(json.dumps(preview(args.db, **_read_bounded_json(args.request, MAX_COMMIT_BYTES)), indent=2))
+        envelope = _read_bounded_json(args.request, MAX_COMMIT_BYTES)
+        report = preview(args.db, **envelope)
+        if args.output is not None and report["status"] == "preview":
+            bound = {**envelope, "expected_state_sha256": report["expected_state_sha256"]}
+            payload = (provenance.encoded(bound) + "\n").encode()
+            if len(payload) > MAX_COMMIT_BYTES:
+                raise ValueError("bound recovery file exceeds local byte bound")
+            with Path(args.output).open("xb") as stream:
+                stream.write(payload)
+        print(json.dumps(report, indent=2))
     elif args.mode == "prepare-batch":
         print(json.dumps(prepare_batch(args.db, args.source_id, evidence_ids=args.evidence_id,
                                        nominate_evidence=args.nominate_evidence, compare_pair=args.compare_versions), indent=2))

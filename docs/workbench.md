@@ -1020,8 +1020,10 @@ the inbox does not store it or authenticate the reviewer. Exact redelivery
 returns the same receipt; another report for the same patch cannot reuse that
 operation ID. Restore and replay leave the original receipt intact, and replay
 points back to the original position rather than recording a new inspection.
-Use `source_inbox --db PATH verify-inspection --position N --inspection FILE`
-to check a saved batch or maintenance report against that original receipt.
+Use `source_inbox --db PATH verify-inspection --inspection FILE` to find the
+original receipt for a saved batch or maintenance report. Add `--position N`
+to check a specific receipt. Without a position, multiple matches are rejected
+rather than choosing one.
 This read-only check prints only receipt metadata. It recomputes the hash of
 the batch report or the nested maintenance `inspection` payload; outer
 maintenance labels are not covered. It does not revalidate the patch against

@@ -617,21 +617,31 @@ def apply_batch(path, operation_id, report, *, inspection_sha256):
 
 def verify_inspection(path, position, report):
     """Match a saved hashed payload to an original durable receipt, without applying it."""
-    if type(position) is not int or position < 1:
+    if position is not None and (type(position) is not int or position < 1):
         raise ValueError("reconciliation position must be a positive integer")
-    with _reader(path) as db:
-        row = (db.execute("SELECT operation_id, inspection_sha256 FROM batch_inspection_receipts "
-                          "JOIN reconciliation_receipts USING (position) WHERE position = ?", (position,)).fetchone()
-               if _has_table(db, "batch_inspection_receipts") else None)
-    if row is None:
-        raise ValueError("no inspection recorded at this position; select the original commit")
-    operation, digest = row
-    if not isinstance(report, dict) or report.get("inspection_sha256") != digest:
+    if not isinstance(report, dict):
         raise ValueError("inspection does not match the recorded hash")
     # Maintenance hashes the nested payload; batch hashes all fields except the digest.
     payload = (report["inspection"] if "inspection" in report else
                {key: value for key, value in report.items() if key != "inspection_sha256"})
-    if not isinstance(payload, dict) or state_digest(payload) != digest:
+    digest = state_digest(payload) if isinstance(payload, dict) else None
+    if digest is None or digest != report.get("inspection_sha256"):
+        raise ValueError("inspection does not match the recorded hash")
+    with _reader(path) as db:
+        rows = []
+        if _has_table(db, "batch_inspection_receipts"):
+            query = ("SELECT position, operation_id, inspection_sha256 FROM batch_inspection_receipts "
+                     "JOIN reconciliation_receipts USING (position)")
+            if position is None:
+                rows = db.execute(query + " WHERE inspection_sha256 = ? LIMIT 2", (digest,)).fetchall()
+            else:
+                rows = db.execute(query + " WHERE position = ?", (position,)).fetchall()
+    if not rows:
+        raise ValueError("no inspection recorded for this report or position")
+    if len(rows) != 1:
+        raise ValueError("multiple receipts match this inspection; specify a position")
+    position, operation, recorded = rows[0]
+    if recorded != digest:
         raise ValueError("inspection does not match the recorded hash")
     return {"status": "matches-recorded-inspection", "position": position,
             "operation_id": operation, "inspection_sha256": digest}
@@ -1087,7 +1097,7 @@ def main(argv=None):
         diff.add_argument("--from-position", type=int, required=True)
         diff.add_argument("--to-position", type=int, required=True)
     verify = modes.add_parser("verify-inspection", help="Match a saved inspection payload to its original commit receipt")
-    verify.add_argument("--position", type=int, required=True)
+    verify.add_argument("--position", type=int, help="Check a specific position instead of finding it by verified hash")
     verify.add_argument("--inspection", required=True)
     args = parser.parse_args(argv)
     if args.mode == "compare" and args.query is None and args.scope is None:
@@ -1134,7 +1144,7 @@ def main(argv=None):
             receipt = verify_inspection(args.db, args.position, report)
         except (OSError, ValueError, RecursionError, sqlite3.Error):
             # Do not surface JSON parser input or filesystem details.
-            verify.exit(1, "Inspection verification failed: use the saved report and its original commit position.\n")
+            verify.exit(1, "Inspection verification failed: use the saved report; specify the original commit position if needed.\n")
         print(json.dumps(receipt))
     elif args.mode == "pending":
         print(json.dumps(pending(args.db, limit=args.limit), indent=2))

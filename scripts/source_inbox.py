@@ -237,26 +237,29 @@ def _recovery_preview_state(path, base_position, expected_state_sha256):
     return state
 
 
-def _recovery_preview(before, after, base_position):
-    return {"status": "preview" if after != before else "no-change",
+def _recovery_preview(before, after, base_position, *, scope=None):
+    report = {"status": "preview" if after != before else "no-change",
             "base_position": base_position, "expected_state_sha256": state_digest(before),
             "revision_before": before["revision"], "revision_after": after["revision"],
             **_transition_coverage(before, after),
             "boundary": "Read-only preview; no receipt written and no recovery operation authorized."}
+    if scope is not None:
+        report["reader_comparison"] = wb.compare_reader_views(before, after, scope=scope)
+    return report
 
 
-def preview_restore(path, *, base_position, request, expected_state_sha256=None):
-    """Review a saved restore request without committing or returning claim text."""
+def preview_restore(path, *, base_position, request, expected_state_sha256=None, scope=None):
+    """Review a saved restore request without committing."""
     before = _recovery_preview_state(path, base_position, expected_state_sha256)
     after = wb.restore(before, request)
-    return {**_recovery_preview(before, after, base_position), "target_prefix": request["targetPosition"]}
+    return {**_recovery_preview(before, after, base_position, scope=scope), "target_prefix": request["targetPosition"]}
 
 
-def preview_replay(path, *, base_position, journal_position, base_revision, expected_state_sha256=None):
-    """Revalidate and preview exact replay without committing or returning claim text."""
+def preview_replay(path, *, base_position, journal_position, base_revision, expected_state_sha256=None, scope=None):
+    """Revalidate and preview exact replay without committing."""
     before = _recovery_preview_state(path, base_position, expected_state_sha256)
     after = wb.replay(before, journal_position, base_revision=base_revision)
-    return {**_recovery_preview(before, after, base_position), "replayed_position": journal_position + 1}
+    return {**_recovery_preview(before, after, base_position, scope=scope), "replayed_position": journal_position + 1}
 
 
 def replay(path, operation_id, *, base_position, journal_position, base_revision, expected_state_sha256=None):
@@ -1099,6 +1102,7 @@ def main(argv=None):
     for recovery in (restore_preview, replay_preview):
         recovery.add_argument("--request", required=True, help="Saved recovery request envelope")
         recovery.add_argument("--output", help="Save a state-bound request to a new file if the preview changes state")
+        recovery.add_argument("--scope", help="Include an exact-scope comparison with claim text and citations")
     recover = modes.add_parser("restore", help="Persist a compensating restore to a journal prefix")
     recover.add_argument("--operation-id", required=True)
     recover.add_argument("--request", required=True, help="Saved JSON envelope: base_position and request (baseRevision, targetPosition, reason)")
@@ -1212,7 +1216,9 @@ def main(argv=None):
     elif args.mode in ("preview-restore", "preview-replay"):
         preview = preview_restore if args.mode == "preview-restore" else preview_replay
         envelope = _read_bounded_json(args.request, MAX_COMMIT_BYTES)
-        report = preview(args.db, **envelope)
+        if isinstance(envelope, dict) and "scope" in envelope:
+            raise ValueError("select the preview scope with --scope, not in the request")
+        report = preview(args.db, **envelope, scope=args.scope)
         if args.output is not None and report["status"] == "preview":
             bound = {**envelope, "expected_state_sha256": report["expected_state_sha256"]}
             payload = (provenance.encoded(bound) + "\n").encode()

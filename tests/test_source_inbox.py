@@ -981,7 +981,10 @@ print('ack')
                 with redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(inbox.main(args), 0)
                 bound = json.loads(saved.read_text())
-                self.assertEqual(bound, {**envelope, "expected_state_sha256": json.loads(output.getvalue())["expected_state_sha256"]})
+                unscoped = json.loads(output.getvalue())
+                self.assertNotIn("reader_comparison", unscoped)
+                self.assertNotIn(SOURCE["text"], output.getvalue())
+                self.assertEqual(bound, {**envelope, "expected_state_sha256": unscoped["expected_state_sha256"]})
                 with self.assertRaises(FileExistsError):
                     inbox.main(args)
                 self.assertEqual(json.loads(saved.read_text()), bound)
@@ -994,12 +997,25 @@ print('ack')
                         operation(self.path, *positional, **bound)
                 self.assertEqual(self.path.read_bytes(), physical)
                 fresh = self.path.with_suffix(f".{name}-fresh.json")
-                with redirect_stdout(io.StringIO()):
-                    self.assertEqual(inbox.main([*args[:-1], str(fresh)]), 0)
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(inbox.main([*args[:-1], str(fresh), "--scope", "inventory"]), 0)
+                scoped = json.loads(output.getvalue())
+                self.assertEqual(json.loads(fresh.read_text()), {**envelope, "expected_state_sha256": scoped["expected_state_sha256"]})
+                comparison = scoped["reader_comparison"]
+                side = "before" if name == "restore" else "after"
+                claim, = comparison[side]["claims"]
+                self.assertEqual(claim["text"], SOURCE["text"])
+                self.assertEqual(claim["evidence"], [{"source": "count-one", "quote": SOURCE["text"]}])
                 apply_args = ["--db", str(self.path), name, "--operation-id", name, "--request", str(fresh)]
                 with redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(inbox.main(apply_args), 0)
                 receipt = json.loads(output.getvalue())
+                recorded = inbox.explain(self.path, receipt["position"], scope="inventory")["reader_comparison"]
+                for side in ("before", "after"):
+                    for field in ("claims", "source_anchors", "status"):
+                        self.assertEqual(comparison[side][field], recorded[side][field])
+                for field in ("added_claim_ids", "removed_claim_ids", "historical_reference_changes"):
+                    self.assertEqual(comparison[field], recorded[field])
                 inbox.receive(self.path, f"after-{name}", SOURCE)
                 self.assertEqual(apply(self.path, name, **json.loads(fresh.read_text())), receipt)
 

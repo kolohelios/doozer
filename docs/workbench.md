@@ -1728,7 +1728,11 @@ Use `python -m scripts.source_inbox --db runs/inbox.sqlite replay --operation-id
 inside the pinned devshell. The envelope contains `base_position` (current
 reconciliation position), `base_revision` (current semantic revision), and
 `journal_position` (the zero-based index of the original patch entry, not its
-receipt position). Use a fresh operation ID for a new replay. Doozer revalidates
+receipt position). Use `preview-replay --request runs/replay.json` to check
+those preconditions and see scope and processing changes without writing a
+receipt or revealing claim text. The preview reports `replayed_position` as
+the original receipt position. Use a fresh operation ID for a new replay.
+Doozer revalidates
 the recorded patch against its original material preconditions; a restore entry
 or divergent working view is not replayable. The transition and its receipt
 commit together. Exact redelivery has no further effect, and the cached

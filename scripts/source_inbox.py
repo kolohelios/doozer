@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+from tempfile import TemporaryDirectory
 
 from scripts import provenance, workbench as wb
 
@@ -542,6 +543,26 @@ def pending(path, *, limit=20):
                 rows.append({"position": position, "source_id": source_id})
     return {"positions": {"reconciliation": reconciliation, "intake": intake},
             "pending_count": total, "pending": rows, "truncated": total > limit}
+
+
+def backup(path, output):
+    """Copy one consistent SQLite inbox to a new local file, without replacing anything."""
+    output = Path(output)
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f"backup output already exists: {output}")
+    with TemporaryDirectory(prefix=".doozer-backup-", dir=output.parent) as directory:
+        staged = Path(directory) / "inbox.sqlite"
+        with _reader(path) as source, closing(sqlite3.connect(staged)) as target:
+            positions = _heads(source)  # Pin the read snapshot before copying any pages.
+            source.backup(target)
+            if target.execute("PRAGMA quick_check").fetchall() != [("ok",)] or _heads(target) != positions:
+                raise ValueError("SQLite backup did not pass consistency checks")
+        staged.chmod(0o600)
+        with staged.open("rb") as stream:
+            os.fsync(stream.fileno())
+        os.link(staged, output)  # Atomic publication, including refusal of a racing destination.
+        _sync_directory(output.parent)
+    return {"status": "backup-created", "positions": dict(zip(("reconciliation", "intake"), positions))}
 
 
 def snapshot(path, *, include_inspections=False):
@@ -1162,6 +1183,8 @@ def main(argv=None):
     apply_inspection.add_argument("--operation-id", required=True)
     backlog = modes.add_parser("pending", help="List pending source IDs in intake order, without payloads")
     backlog.add_argument("--limit", type=int, default=20, help="Maximum rows to display (1–256)")
+    backup_mode = modes.add_parser("backup", help="Copy the durable inbox to a new SQLite file")
+    backup_mode.add_argument("--output", required=True)
     export = modes.add_parser("snapshot")
     export.add_argument("--output", required=True, help="New JSON workbench inspection artifact")
     modes.add_parser("projection", help="Read the local projection and its freshness markers")
@@ -1291,6 +1314,8 @@ def main(argv=None):
         print(json.dumps(receipt))
     elif args.mode == "pending":
         print(json.dumps(pending(args.db, limit=args.limit), indent=2))
+    elif args.mode == "backup":
+        print(json.dumps(backup(args.db, args.output)))
     elif args.mode == "projection":
         print(json.dumps(projection(args.db)))
     elif args.mode == "refresh-projection":

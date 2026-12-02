@@ -1624,6 +1624,21 @@ old scope. `historical_reference_changes` shows when an already-inactive claim
 resolves to a different current reference, even if active membership is unchanged.
 The comparison reports net changes, not semantic equivalence or intermediate events.
 
+### Local SQLite backup
+
+```sh
+nix develop --command python -m scripts.source_inbox --db runs/inbox.sqlite \
+  backup --output runs/inbox-backup.sqlite
+```
+
+`backup` copies one consistent SQLite read snapshot and reports the intake and
+reconciliation positions in the copy. It checks SQLite consistency before
+publishing the output and never overwrites an existing path. Open the copy
+with `--db` to inspect it or rehearse recovery independently. The copy includes
+pending source text, history, receipts, and any cached projection. Keep it local;
+inspection and recovery request files saved separately are not included. This
+is a local copy, not an off-device backup or a power-loss guarantee.
+
 ### Durable restore
 
 Use `python -m scripts.source_inbox --db runs/inbox.sqlite restore --operation-id undo-note --request runs/restore.json`

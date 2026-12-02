@@ -1614,7 +1614,11 @@ Use `python -m scripts.source_inbox --db runs/inbox.sqlite restore --operation-i
 inside the pinned devshell. The envelope contains `base_position` (the current
 reconciliation position) and `request` (the workbench restore object with
 `baseRevision`, `targetPosition`, and `reason`). `targetPosition` is a journal
-prefix, not a semantic revision. A successful restore appends a compensating
+prefix, not a semantic revision. Run `preview-restore --request runs/restore.json`
+against the same inbox to see membership changes and which source IDs would
+return to pending, without revealing claim text or writing a receipt. The
+preview is not authorization; the actual restore still checks its base.
+A successful restore appends a compensating
 entry, preserves source receipts and historical claims, and can put previously
 processed sources back into pending. It advances the reconciliation position so
 the cached projection reports `behind` until refreshed.

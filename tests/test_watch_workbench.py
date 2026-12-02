@@ -276,10 +276,19 @@ class WatchWorkbenchTests(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in output.iterdir()),
                              ["inspection-1.json", "inspection-2.json", "watch.sqlite"])
             before = {p.name: p.read_bytes() for p in output.iterdir()}
-            for position in (1, 2):
+            with redirect_stdout(io.StringIO()) as listing:
+                self.assertEqual(inbox.main(["--db", str(db), "inspection-receipts", "--limit", "1"]), 0)
+            first = json.loads(listing.getvalue())
+            self.assertEqual(first["next_after"], 1)
+            second = inbox.inspection_receipts(db, after=first["next_after"], limit=1)
+            self.assertIsNone(second["next_after"])
+            self.assertEqual(inbox.inspection_receipts(db, after=2), {"receipts": [], "next_after": None})
+            for position, row in enumerate(first["receipts"] + second["receipts"], 1):
                 report = json.loads(before[f"inspection-{position}.json"])
                 verified = inbox.verify_inspection(db, position, report)
-                self.assertEqual(verified["inspection_sha256"], report["inspection_sha256"])
+                self.assertEqual(row, {"position": position, "revision": position,
+                                       "operation_id": verified["operation_id"],
+                                       "inspection_sha256": report["inspection_sha256"]})
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
                 watch.main(args)
             self.assertEqual(error.exception.code, 2)

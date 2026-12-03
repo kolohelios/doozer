@@ -7,8 +7,9 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
-from scripts import maintenance_proposer as proposer, provenance, standards_replay as replay, workbench as wb
+from scripts import maintenance_proposer as proposer, provenance, source_inbox as inbox, standards_replay as replay, workbench as wb
 
 
 TITLE = "HTTP problem details"
@@ -44,6 +45,30 @@ def source_records(capture, plan, checkpoint):
     return result, context
 
 
+def _checkpoint(plan, checkpoint_id):
+    checkpoint = next((c for c in plan["checkpoints"] if c["id"] == checkpoint_id), None)
+    if checkpoint is None:
+        raise ValueError("unknown corpus cutoff")
+    return checkpoint
+
+
+def stage_inbox(checkpoint_id, output):
+    """Publish a fresh local inbox of eligible pending excerpts, without preparing a patch."""
+    output = Path(output)
+    if output.exists() or output.is_symlink():
+        raise FileExistsError("output exists; no overwrite")
+    capture, plan = replay.load()
+    checkpoint = _checkpoint(plan, checkpoint_id)
+    sources, _ = source_records(capture, plan, checkpoint)
+    keys = sorted(sources, key=lambda key: (sources[key]["origin"]["versionNotBefore"], key))
+    with TemporaryDirectory(prefix=".doozer-stage-", dir=output.parent) as directory:
+        staged = Path(directory) / "pending.sqlite"
+        inbox.receive_batch(staged, [{"source_id": key, "source": sources[key]} for key in keys])
+        result = inbox.backup(staged, output)
+    return {**result, "status": "cutoff-staged-pending", "checkpoint": checkpoint_id,
+            "as_of": checkpoint["asOf"], "network_calls": 0, "canonical_acceptance": False}
+
+
 def prepare(checkpoint_id, *, state=None, source_id=None, maintenance=False):
     capture, plan = replay.load()
     approval = replay.approval_status(capture, plan)
@@ -51,9 +76,7 @@ def prepare(checkpoint_id, *, state=None, source_id=None, maintenance=False):
     if (settings["plannedCalls"] != 0 or settings["budgetUSD"] != 0 or settings["model"] is not None
             or settings["provider"] is not None or type(maintenance) is not bool or (maintenance and source_id is not None)):
         raise ValueError("invalid offline batch mode or execution authority")
-    checkpoint = next((c for c in plan["checkpoints"] if c["id"] == checkpoint_id), None)
-    if checkpoint is None:
-        raise ValueError("unknown corpus cutoff")
+    checkpoint = _checkpoint(plan, checkpoint_id)
     eligible, context = source_records(capture, plan, checkpoint)
     before = copy.deepcopy(wb.new_state() if state is None else state)
     if not set(before["received"]) <= eligible.keys():
@@ -237,12 +260,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, help="New private artifact; only model_messages() is prospective model input")
     parser.add_argument("--checkpoint")
+    parser.add_argument("--stage-inbox", action="store_true", help="Write a new pending SQLite inbox instead of a preparation artifact")
     parser.add_argument("--state", help="Existing local workbench/inspection artifact containing state")
     parser.add_argument("--source-id", help="Explicit eligible unprocessed artifact; default oldest available version")
     parser.add_argument("--maintenance", action="store_true")
     parser.add_argument("--prepared")
     parser.add_argument("--proposal", help="Saved raw patch; never generated here")
     args = parser.parse_args(argv)
+    if args.stage_inbox:
+        if not args.checkpoint or any((args.state, args.source_id, args.maintenance, args.prepared, args.proposal)):
+            parser.error("--stage-inbox requires --checkpoint and cannot be combined with patch options")
+        print(json.dumps(stage_inbox(args.checkpoint, args.output)))
+        return 0
     if bool(args.prepared) != bool(args.proposal):
         parser.error("--prepared and --proposal are required together")
     if args.prepared and (args.checkpoint or args.state or args.source_id or args.maintenance):

@@ -144,6 +144,21 @@ class StandardsMaintenanceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unavailable at this cutoff"):
                 loop.stage_inbox("checkpoint-02", rejected, from_db=later)
             self.assertFalse(rejected.exists())
+            prepared = root / "draft-five.json"
+            args = ["--checkpoint", "checkpoint-06", "--source-id", "draft-05", "--output", str(prepared)]
+            with self.assertRaisesRegex(ValueError, "missing eligible sources"):
+                loop.main([*args, "--from-db", str(earlier)])
+            self.assertFalse(prepared.exists())
+            later_physical = later.read_bytes()
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(loop.main([*args, "--from-db", str(later)]), 0)
+            frozen = loop.check(json.loads(prepared.read_text()))
+            self.assertEqual(frozen["before"], inbox.snapshot(later)["state"])
+            self.assertEqual(frozen["batch"], ["draft-05"])
+            self.assertEqual(set(json.loads(frozen["messages"][1]["content"])["sources"]), {"draft-04", "draft-05"})
+            with self.assertRaisesRegex(ValueError, "unavailable at this cutoff"):
+                loop.prepare("checkpoint-02", from_db=later)
+            self.assertEqual(later.read_bytes(), later_physical)
 
     def test_verified_backup_preserves_standard_excerpt_evidence_through_recovery(self):
         expected = self.applied["state"]

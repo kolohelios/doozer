@@ -78,7 +78,11 @@ def stage_inbox(checkpoint_id, output, *, from_db=None):
             "as_of": checkpoint["asOf"], "newly_received": len(keys), "network_calls": 0, "canonical_acceptance": False}
 
 
-def prepare(checkpoint_id, *, state=None, source_id=None, maintenance=False):
+def prepare(checkpoint_id, *, state=None, from_db=None, source_id=None, maintenance=False):
+    if state is not None and from_db is not None:
+        raise ValueError("choose a saved state or an inbox, not both")
+    if from_db is not None:
+        state = inbox.snapshot(from_db)["state"]
     capture, plan = replay.load()
     approval = replay.approval_status(capture, plan)
     settings = wb.export_cue(sorted((wb.ROOT / "experiments/workbench").glob("*.cue")))["standardsMaintenance"]
@@ -90,6 +94,8 @@ def prepare(checkpoint_id, *, state=None, source_id=None, maintenance=False):
     before = copy.deepcopy(wb.new_state() if state is None else state)
     if not set(before["received"]) <= eligible.keys():
         raise ValueError("state contains sources unavailable at this cutoff; no inferred historical filtering")
+    if from_db is not None and before["received"].keys() != eligible.keys():
+        raise ValueError("inbox is missing eligible sources; stage the selected cutoff first")
     if len(before["processed"]) != len(set(before["processed"])) or not set(before["processed"]) <= before["received"].keys():
         raise ValueError("invalid processing coverage")
     for key, source in eligible.items():
@@ -270,7 +276,7 @@ def main(argv=None):
     parser.add_argument("--output", required=True, help="New private artifact; only model_messages() is prospective model input")
     parser.add_argument("--checkpoint")
     parser.add_argument("--stage-inbox", action="store_true", help="Write a new SQLite inbox instead of a preparation artifact")
-    parser.add_argument("--from-db", help="With --stage-inbox, extend an existing curated inbox in a new copy")
+    parser.add_argument("--from-db", help="Read a curated inbox for preparation, or extend a copy with --stage-inbox")
     parser.add_argument("--state", help="Existing local workbench/inspection artifact containing state")
     parser.add_argument("--source-id", help="Explicit eligible unprocessed artifact; default oldest available version")
     parser.add_argument("--maintenance", action="store_true")
@@ -282,11 +288,11 @@ def main(argv=None):
             parser.error("--stage-inbox requires --checkpoint and cannot be combined with patch options")
         print(json.dumps(stage_inbox(args.checkpoint, args.output, from_db=args.from_db)))
         return 0
-    if args.from_db is not None:
-        parser.error("--from-db requires --stage-inbox")
+    if args.from_db is not None and args.state is not None:
+        parser.error("choose --from-db or --state, not both")
     if bool(args.prepared) != bool(args.proposal):
         parser.error("--prepared and --proposal are required together")
-    if args.prepared and (args.checkpoint or args.state or args.source_id or args.maintenance):
+    if args.prepared and (args.checkpoint or args.state or args.from_db or args.source_id or args.maintenance):
         parser.error("saved inspection cannot change its source/cutoff/context")
     if not args.prepared and not args.checkpoint:
         parser.error("preparation requires --checkpoint")
@@ -300,7 +306,7 @@ def main(argv=None):
             result = inspect_proposal(prepared, stream.read(frozen["plan"]["maxProposalBytes"] + 1))
     else:
         result = prepare(args.checkpoint, state=read_json(args.state)["state"] if args.state else None,
-                         source_id=args.source_id, maintenance=args.maintenance)
+                         from_db=args.from_db, source_id=args.source_id, maintenance=args.maintenance)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x") as stream:
         stream.write(json.dumps(result, indent=2, allow_nan=False) + "\n")

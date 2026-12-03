@@ -637,6 +637,19 @@ the selected cutoff, and receives newly eligible sources as pending. Earlier
 receipts and reconciled claims stay intact. Staging backward fails if the inbox
 contains later sources; it never strips evidence to simulate an earlier view.
 
+For offline patch preparation from that staged inbox, omit `--stage-inbox`:
+
+```sh
+nix develop --command python -m scripts.standards_maintenance \
+  --checkpoint checkpoint-06 --from-db runs/standards-later-cutoff.sqlite \
+  --source-id draft-05 --output runs/standards-next-batch.json
+```
+
+Preparation reads the inbox without writing. Its retained sources must match
+the curated cutoff exactly; stage the cutoff first if receipts are missing.
+Only the selected pending artifact and sources cited by active claims enter
+the local message preview.
+
 ```sh
 nix develop --command python -m scripts.standards_maintenance \
   --checkpoint checkpoint-02 --source-id draft-04 \

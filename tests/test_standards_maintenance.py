@@ -220,6 +220,8 @@ class StandardsMaintenanceTests(unittest.TestCase):
 
             prepared_batch = json.loads(prepared.read_text())
             candidate = proposal(prepared_batch, claim_id="draft-five-introduction", text="Draft 05 includes an introduction.")
+            new_scope = "Draft 05 only"
+            candidate["operations"][0]["assertion"]["scope"] = new_scope
             invalid = copy.deepcopy(candidate)
             invalid["operations"][0]["assertion"]["evidence"] = [{"source": "draft-03", "quote": "1.  Introduction"}]
             rejection = inspect(prepared_batch, invalid)
@@ -257,6 +259,18 @@ class StandardsMaintenanceTests(unittest.TestCase):
             self.assertEqual(comparison["lost_hit_ids"], [])
             self.assertEqual([hit["claim"]["id"] for hit in comparison["before"]["hits"]], ["draft-four-field"])
             self.assertNotIn("draft-05", comparison["after"]["pending"])
+            old_scope = comparison["before"]["hits"][0]["claim"]["scope"]
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(loop.main([*comparison_args[:-2], "--scope", old_scope]), 0)
+            scoped = json.loads(output.getvalue())
+            self.assertEqual(scoped["before"]["claims"], scoped["after"]["claims"])
+            self.assertEqual(scoped["added_claim_ids"], [])
+            self.assertEqual(scoped["removed_claim_ids"], [])
+            scoped = loop.compare_readers("checkpoint-02", earlier, "checkpoint-06", later, scope=new_scope)
+            self.assertEqual(scoped["before"]["claims"], [])
+            self.assertEqual(scoped["added_claim_ids"], ["draft-five-introduction"])
+            scoped_search = loop.compare_readers("checkpoint-02", earlier, "checkpoint-06", later, "draft", scope=old_scope)
+            self.assertEqual(scoped_search["gained_hit_ids"], [])
             self.assertEqual(later.read_bytes(), committed_bytes)
             self.assertEqual(earlier.read_bytes(), physical)
             inbox.restore(later, "undo-draft-five", base_position=2,

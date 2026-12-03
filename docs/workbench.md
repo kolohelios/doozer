@@ -676,6 +676,10 @@ earlier reconciliation prefix. The report includes matching claims, gained
 and lost hits, newly received IDs, and pending IDs in each snapshot. Intake
 alone can change pending coverage without changing search results. The report
 includes local claim and citation text; it does not assess meaning or authority.
+Replace `--query draft` with `--scope 'EXACT LABEL'` to compare active membership
+without a lexical query. Supply both flags to limit search to that exact scope.
+A claim added under a new label can change broad search without changing what
+readers find under the earlier label.
 
 For offline patch preparation from that staged inbox, omit `--stage-inbox`:
 

@@ -895,7 +895,8 @@ print('ack')
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(inbox.main(["--db", str(self.path), "check-inbox"]), 0)
         result = json.loads(output.getvalue())
-        self.assertRegex(result.pop("intake_sha256"), r"^[a-f0-9]{64}$")
+        for field in ("intake_sha256", "reconciliation_sha256"):
+            self.assertRegex(result.pop(field), r"^[a-f0-9]{64}$")
         self.assertEqual(result, {"status": "inbox-consistent", "positions": {"reconciliation": 1, "intake": 1}})
         self.assertEqual(self.path.read_bytes(), physical)
         with closing(sqlite3.connect(self.path)) as db:
@@ -910,6 +911,29 @@ print('ack')
             inbox.backup(self.path, output)
         self.assertFalse(output.exists())
         self.assertEqual(self.path.read_bytes(), physical)
+
+    def test_reconciliation_fingerprint_detects_changed_receipt_digest(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        expected = inbox.check_inbox(self.path)
+        copy_path = self.path.with_suffix(".backup.sqlite")
+        saved = inbox.backup(self.path, copy_path)
+        digest = expected["reconciliation_sha256"]
+        self.assertEqual(saved["reconciliation_sha256"], digest)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(copy_path), "check-inbox",
+                                         "--expected-reconciliation-sha256", digest]), 0)
+        self.assertEqual(json.loads(output.getvalue()), expected)
+        with closing(sqlite3.connect(copy_path)) as db:
+            db.execute("UPDATE reconciliation_receipts SET request_digest = ? WHERE position = 1", ("0" * 64,))
+            db.commit()
+        physical = copy_path.read_bytes()
+        checked = inbox.check_inbox(copy_path, audit_journal=True, expected_intake_sha256=expected["intake_sha256"])
+        self.assertEqual(checked["journal_audit"], "rebuilt-in-memory")
+        self.assertNotEqual(checked["reconciliation_sha256"], digest)
+        with self.assertRaisesRegex(ValueError, "reconciliation fingerprint does not match"):
+            inbox.check_inbox(copy_path, expected_reconciliation_sha256=digest)
+        self.assertEqual(copy_path.read_bytes(), physical)
 
     def test_intake_fingerprint_detects_truncated_tail_and_reordered_receipts(self):
         inbox.receive(self.path, "one", SOURCE)
@@ -997,7 +1021,8 @@ print('ack')
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(inbox.main(["--db", str(self.path), "check-inbox", "--audit-journal"]), 0)
         result = json.loads(output.getvalue())
-        self.assertRegex(result.pop("intake_sha256"), r"^[a-f0-9]{64}$")
+        for field in ("intake_sha256", "reconciliation_sha256"):
+            self.assertRegex(result.pop(field), r"^[a-f0-9]{64}$")
         self.assertEqual(result, {
             "status": "inbox-consistent", "positions": {"reconciliation": 3, "intake": 2},
             "journal_audit": "rebuilt-in-memory",

@@ -566,16 +566,25 @@ def _check_inbox(db):
     position, state = _load(db, check_intake=True)
     if position != positions[0] or position != len(state["journal"]):
         raise ValueError("reconciliation head disagrees with journal or receipts")
-    receipts = (db.execute("SELECT position, revision FROM reconciliation_receipts ORDER BY position")
-                if _has_table(db, "reconciliation_receipts") else ())
+    receipts = (list(db.execute("SELECT position, revision, operation_id, request_digest "
+                               "FROM reconciliation_receipts ORDER BY position"))
+                if _has_table(db, "reconciliation_receipts") else [])
     for index, (receipt, entry) in enumerate(zip(receipts, state["journal"], strict=True), 1):
-        if receipt != (index, entry["revision"]):
+        if receipt[:2] != (index, entry["revision"]):
             raise ValueError("reconciliation receipt disagrees with journal")
     if state["revision"] != (state["journal"][-1]["revision"] if position else 0):
         raise ValueError("reconciliation revision disagrees with journal")
     if not set(state["processed"]) <= state["received"].keys():
         raise ValueError("processed source is missing from the inbox")
-    return positions, state
+    inspections = (list(db.execute("SELECT position, inspection_sha256 FROM batch_inspection_receipts ORDER BY position"))
+                   if _has_table(db, "batch_inspection_receipts") else [])
+    return positions, state, receipts, inspections
+
+
+def _reconciliation_digest(state, receipts, inspections):
+    return state_digest({"version": "doozer-reconciliation-v1",
+                         "state": {key: value for key, value in state.items() if key != "received"},
+                         "receipts": receipts, "inspections": inspections})
 
 
 def _intake_digest(state):
@@ -586,15 +595,18 @@ def _intake_digest(state):
     return digest.hexdigest()
 
 
-def check_inbox(path, *, audit_journal=False, expected_intake_sha256=None):
+def check_inbox(path, *, audit_journal=False, expected_intake_sha256=None, expected_reconciliation_sha256=None):
     """Check SQLite and local receipt/journal consistency without modifying the inbox."""
     with _reader(path) as db:
-        (reconciliation, intake), state = _check_inbox(db)
+        (reconciliation, intake), state, receipts, inspections = _check_inbox(db)
     digest = _intake_digest(state)
     if expected_intake_sha256 is not None and digest != expected_intake_sha256:
         raise ValueError("intake fingerprint does not match")
+    reconciliation_digest = _reconciliation_digest(state, receipts, inspections)
+    if expected_reconciliation_sha256 is not None and reconciliation_digest != expected_reconciliation_sha256:
+        raise ValueError("reconciliation fingerprint does not match")
     result = {"status": "inbox-consistent", "positions": {"reconciliation": reconciliation, "intake": intake},
-              "intake_sha256": digest}
+              "intake_sha256": digest, "reconciliation_sha256": reconciliation_digest}
     if audit_journal:
         wb.audit_journal(state)
         result["journal_audit"] = "rebuilt-in-memory"
@@ -612,19 +624,20 @@ def backup(path, output, *, audit_journal=False):
             with _reader(path) as source:
                 positions = _heads(source)  # Pin the read snapshot before copying any pages.
                 source.backup(target)
-            copied_positions, state = _check_inbox(target)
+            copied_positions, state, receipts, inspections = _check_inbox(target)
             if copied_positions != positions:
                 raise ValueError("SQLite backup did not pass consistency checks")
         if audit_journal:
             wb.audit_journal(state)
         digest = _intake_digest(state)
+        reconciliation_digest = _reconciliation_digest(state, receipts, inspections)
         staged.chmod(0o600)
         with staged.open("rb") as stream:
             os.fsync(stream.fileno())
         os.link(staged, output)  # Atomic publication, including refusal of a racing destination.
         _sync_directory(output.parent)
     result = {"status": "backup-created", "positions": dict(zip(("reconciliation", "intake"), positions)),
-              "intake_sha256": digest}
+              "intake_sha256": digest, "reconciliation_sha256": reconciliation_digest}
     if audit_journal:
         result["journal_audit"] = "rebuilt-in-memory"
     return result
@@ -1250,6 +1263,7 @@ def main(argv=None):
     backlog.add_argument("--limit", type=int, default=20, help="Maximum rows to display (1–256)")
     check = modes.add_parser("check-inbox", help="Check SQLite and receipt/journal consistency without writes")
     check.add_argument("--expected-intake-sha256", help="Require a match to a previously recorded intake fingerprint")
+    check.add_argument("--expected-reconciliation-sha256", help="Require a match to a recorded reconciliation fingerprint")
     check.add_argument("--audit-journal", action="store_true", help="Rebuild up to 256 reconciliation entries in memory")
     backup_mode = modes.add_parser("backup", help="Copy the durable inbox to a new SQLite file")
     backup_mode.add_argument("--output", required=True)
@@ -1385,7 +1399,8 @@ def main(argv=None):
         print(json.dumps(pending(args.db, limit=args.limit), indent=2))
     elif args.mode == "check-inbox":
         print(json.dumps(check_inbox(args.db, audit_journal=args.audit_journal,
-                                     expected_intake_sha256=args.expected_intake_sha256)))
+                                     expected_intake_sha256=args.expected_intake_sha256,
+                                     expected_reconciliation_sha256=args.expected_reconciliation_sha256)))
     elif args.mode == "backup":
         print(json.dumps(backup(args.db, args.output, audit_journal=args.audit_journal)))
     elif args.mode == "projection":

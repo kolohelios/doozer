@@ -1640,7 +1640,12 @@ removing the last unprocessed receipt leaves no position gap. Both commands
 report `intake_sha256`, a fingerprint of source IDs and canonical payloads in
 receipt order. Save it separately and use `check-inbox --expected-intake-sha256 HASH`
 to verify the same intake snapshot later. New intake changes the fingerprint;
-it does not cover reconciliation or authenticate the saved fingerprint. It never overwrites
+it does not cover reconciliation or authenticate the saved fingerprint.
+Both commands also report `reconciliation_sha256`, covering the logical
+reconciliation state, journal, operation receipts, and recorded inspection
+hashes. Use `check-inbox --expected-reconciliation-sha256 HASH` to verify it
+against a separately saved value. Intake alone does not change this fingerprint.
+Neither fingerprint covers the cached projection or rejection log. It never overwrites
 an existing path. Run `check-inbox` against an existing original or backup to
 perform the same checks without writing. Add `--audit-journal` to rebuild up
 to 256 reconciliation entries in memory using the current workbench rules.

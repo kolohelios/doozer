@@ -35,6 +35,57 @@ class StandardsMaintenanceTests(unittest.TestCase):
             cls.first = loop.prepare("checkpoint-02", source_id="draft-04")
             cls.applied = inspect(cls.first, proposal(cls.first))
 
+    def test_longitudinal_reader_keeps_draft_discussion_and_release_distinct(self):
+        def apply(db, cutoff, source, claim_id, scope, text, quote):
+            prepared = loop.prepare(cutoff, from_db=db, source_id=source)
+            candidate = proposal(prepared, claim_id=claim_id, text=text, evidence=[{"source": source, "quote": quote}])
+            candidate["operations"][0]["assertion"]["scope"] = scope
+            report = inspect(prepared, candidate)
+            self.assertEqual(report["status"], "applied-in-isolated-copy")
+            inbox.commit(db, claim_id, **report["durable_request"])
+            self.assertEqual(inbox.snapshot(db)["state"], report["state"])
+
+        with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            draft, discussion, release = (Path(directory) / f"{name}.sqlite" for name in ("draft", "discussion", "release"))
+            loop.stage_inbox("checkpoint-02", draft)
+            apply(draft, "checkpoint-02", "draft-04", "draft-field", "Draft 04",
+                  "Draft 04 defines a Problem HTTP field.", "4.  The Problem HTTP Field")
+            draft_claim = inbox.evidence(draft, "draft-field", locate_quotes=True)
+            draft_bytes = draft.read_bytes()
+
+            loop.stage_inbox("checkpoint-04", discussion, from_db=draft)
+            apply(discussion, "checkpoint-04", "g67-c-1402805495", "removal-proposal", "Issue 67 discussion",
+                  "A participant proposes removing the field, leaving open separate reintroduction.",
+                  "we can always reintroduce it separately.")
+            apply(discussion, "checkpoint-04", "g67-c-1403213007", "reluctant-response", "Issue 67 discussion",
+                  "A respondent is reluctantly willing to remove the field if it is the only publication blocker.",
+                  "If this is the only thing holding publication back")
+            readers = loop.compare_readers("checkpoint-02", draft, "checkpoint-04", discussion, scope="Issue 67 discussion")
+            self.assertEqual(readers["added_claim_ids"], ["reluctant-response", "removal-proposal"])
+            self.assertEqual(readers["before"]["claims"], [])
+            self.assertNotIn("rfc9457", inbox.snapshot(discussion)["state"]["received"])
+            discussion_bytes = discussion.read_bytes()
+
+            loop.stage_inbox("checkpoint-07", release, from_db=discussion)
+            readers = loop.compare_readers("checkpoint-04", discussion, "checkpoint-07", release, scope="RFC 9457")
+            self.assertIn("rfc9457", readers["after"]["pending"])
+            self.assertEqual(readers["added_claim_ids"], [])
+            apply(release, "checkpoint-07", "rfc9457", "release-media-type", "RFC 9457",
+                  "RFC 9457 identifies application/problem+json as the media type for JSON problem details.",
+                  "that format is identified with\n   the \"application/problem+json\" media type.")
+            readers = loop.compare_readers("checkpoint-04", discussion, "checkpoint-07", release, scope="RFC 9457")
+            self.assertEqual(readers["added_claim_ids"], ["release-media-type"])
+            self.assertEqual(set(readers["after"]["source_anchors"]), {"rfc9457"})
+            self.assertNotIn("rfc9457", readers["after"]["pending"])
+            self.assertTrue({"draft-05", "rfc7807"} <= set(readers["after"]["pending"]))
+            readers = loop.compare_readers("checkpoint-04", discussion, "checkpoint-07", release, scope="Issue 67 discussion")
+            self.assertEqual(readers["before"]["claims"], readers["after"]["claims"])
+            retained = inbox.evidence(release, "draft-field", locate_quotes=True)
+            self.assertEqual(retained["claim"], draft_claim["claim"])
+            self.assertEqual(retained["citations"], draft_claim["citations"])
+            self.assertEqual(draft.read_bytes(), draft_bytes)
+            self.assertEqual(discussion.read_bytes(), discussion_bytes)
+
     def test_real_cutoff_intake_preserves_whole_artifacts_actor_ranges_and_rights(self):
         frozen = self.first["protocol"]["frozen"]
         self.assertEqual(frozen["batch"], ["draft-04"])

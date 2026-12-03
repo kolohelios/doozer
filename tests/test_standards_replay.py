@@ -85,6 +85,36 @@ class StandardsReplayTests(unittest.TestCase):
         self.assertNotIn("rfc9457", self.context(6)["sources"])
         self.assertIn("rfc9457", self.context(7)["sources"])
 
+    def test_compare_cutoffs_reports_availability_without_text_or_references(self):
+        with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(replay.main(["--compare-cutoffs", "checkpoint-05", "checkpoint-06"]), 0)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["network_calls"], 0)
+        self.assertEqual(report["capture_sha256"], self.plan["captureSHA256"])
+        changes = {row["id"]: row for row in report["changes"]}
+        draft = changes["draft-05"]
+        self.assertEqual(set(draft), {"id", "kind", "before", "after", "statement_at", "version_not_before",
+                                      "eligibility_threshold", "availability_basis"})
+        self.assertEqual((draft["before"], draft["after"]), ("future-or-historical-version-unavailable", "included"))
+        self.assertIsNone(draft["statement_at"])
+        self.assertEqual(draft["availability_basis"], "datatracker-availability-event")
+        self.assertEqual(draft["version_not_before"], "2023-01-27T02:05:42Z")
+        self.assertGreater(draft["eligibility_threshold"], report["before"]["asOf"])
+        self.assertNotIn("draft-04", changes)
+        self.assertNotIn("removal-commit", changes)
+        self.assertNotIn("rfc9457", changes)
+        self.assertNotIn(self.plan["references"]["checkpoint-06"]["meaning"], output.getvalue())
+        for before, after in zip(self.plan["checkpoints"], self.plan["checkpoints"][1:]):
+            old, new = [{row["id"]: row["status"] for row in self.report["checkpoints"][cell["id"]]["private_audit"]}
+                        for cell in (before, after)]
+            changes = replay.compare_cutoffs(self.capture, self.plan, before["id"], after["id"])["changes"]
+            self.assertEqual([(row["id"], row["before"], row["after"]) for row in changes],
+                             [(key, old[key], new[key]) for key in sorted(old) if old[key] != new[key]])
+        with self.assertRaisesRegex(ValueError, "strictly increasing"):
+            replay.compare_cutoffs(self.capture, self.plan, "checkpoint-06", "checkpoint-05")
+        with self.assertRaisesRegex(ValueError, "unknown corpus cutoff"):
+            replay.compare_cutoffs(self.capture, self.plan, "missing", "checkpoint-06")
+
     def test_edit_and_unknown_version_gaps_are_not_silently_filled(self):
         gap = "g35-c-1095414455"
         checkpoint = {"id": "checkpoint-01", "asOf": "2022-04-11T18:40:00Z"}

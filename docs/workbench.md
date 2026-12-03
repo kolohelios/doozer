@@ -609,6 +609,20 @@ not generate one. Authored test responses exercise real intake, amendment throug
 add/retire, alias access, source-free no-op, and processing-only rollback/replay.
 These are mechanical integration tests, not model-selected maintenance results.
 
+To see which retained sources changed eligibility between two cutoffs:
+
+```sh
+nix develop --command python -m scripts.standards_replay \
+  --compare-cutoffs checkpoint-05 checkpoint-06
+```
+
+This local report prints IDs, timing, and availability status changes, not
+excerpt text or evaluator references. Draft 05 has a document date before
+checkpoint 05, but the reported availability event at `02:05:42Z` comes after
+that cutoff (`02:03:00Z`). It becomes eligible by checkpoint 06 without making
+draft 04 ineligible. These are conditional corpus boundaries, not observed inbox
+receipts or judgments about supersession.
+
 To stage a cutoff for durable local inspection without preparing a model request:
 
 ```sh

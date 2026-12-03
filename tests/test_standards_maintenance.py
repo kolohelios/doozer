@@ -88,6 +88,33 @@ class StandardsMaintenanceTests(unittest.TestCase):
         self.assertEqual(result["recovery"]["status"], "exercised")
         self.assertEqual(before, self.applied["state"])
 
+    def test_stage_cutoff_into_new_pending_inbox(self):
+        expected = self.first["protocol"]["frozen"]["before"]["received"]
+        with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            db = Path(directory) / "cutoff.sqlite"
+            args = ["--checkpoint", "checkpoint-02", "--stage-inbox", "--output", str(db)]
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(loop.main(args), 0)
+            report = json.loads(output.getvalue())
+            self.assertEqual(report["status"], "cutoff-staged-pending")
+            self.assertEqual(report["positions"], {"reconciliation": 0, "intake": 31})
+            self.assertEqual(report["network_calls"], 0)
+            self.assertFalse(report["canonical_acceptance"])
+            state = inbox.snapshot(db)["state"]
+            self.assertEqual(state, {**wb.new_state(), "received": expected})
+            self.assertNotIn("draft-05", state["received"])
+            self.assertEqual(inbox.pending(db)["pending_count"], 31)
+            self.assertEqual(inbox.check_inbox(db, expected_report=report)["positions"], report["positions"])
+            batch = inbox.prepare_batch(db, ["draft-04"])
+            shown = batch["incoming"]["draft-04"]
+            self.assertNotIn("text", shown)
+            self.assertEqual(shown["excerpts"], expected["draft-04"]["excerpts"])
+            self.assertIn("IETF Trust", shown["origin"]["legalNotice"])
+            physical = db.read_bytes()
+            with self.assertRaises(FileExistsError):
+                loop.main(args)
+            self.assertEqual(db.read_bytes(), physical)
+
     def test_verified_backup_preserves_standard_excerpt_evidence_through_recovery(self):
         expected = self.applied["state"]
         with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):

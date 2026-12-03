@@ -609,6 +609,21 @@ not generate one. Authored test responses exercise real intake, amendment throug
 add/retire, alias access, source-free no-op, and processing-only rollback/replay.
 These are mechanical integration tests, not model-selected maintenance results.
 
+To stage a cutoff for durable local inspection without preparing a model request:
+
+```sh
+nix develop --command python -m scripts.standards_maintenance \
+  --checkpoint checkpoint-02 --stage-inbox --output runs/standards-cutoff.sqlite
+```
+
+The destination directory must exist. The command publishes a new SQLite inbox
+with 31 pending artifacts at this cutoff and no reconciliation entries. Intake
+order here is the fixture's availability order, not reconstructed historical
+intake. Use `source_inbox --db runs/standards-cutoff.sqlite pending` to list
+receipts, or explicitly select `draft-04` with `prepare-batch --source-id` for
+local review. The staging report includes both backup fingerprints. Neither
+staging nor preparation authorizes provider transmission.
+
 ```sh
 nix develop --command python -m scripts.standards_maintenance \
   --checkpoint checkpoint-02 --source-id draft-04 \

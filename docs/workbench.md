@@ -657,7 +657,19 @@ unchanged as a separate JSON file and pass it to `source_inbox commit --request`
 (or `maintain --request` for source-free maintenance). The request is bound to the
 original reconciliation position and inbox state, including pending receipts.
 Intervening intake requires fresh preparation and inspection. This is a
-saved-patch request, not an inspection receipt or semantic approval.
+saved-patch request, not an inspection receipt or semantic approval. After
+committing, verify the archived request without resubmitting it:
+
+```sh
+nix develop --command python -m scripts.source_inbox --db runs/standards-later-cutoff.sqlite \
+  verify-patch-request --kind commit --operation-id draft-five --request runs/commit.json
+```
+
+This matches the normalized request digest under the original operation ID,
+even after a restore. Use `--kind maintain` for a direct maintenance request.
+No-change maintenance has no receipt. For commits made through `apply-batch` or
+`apply-maintenance`, use `verify-inspection` instead. A match establishes what
+request was recorded, not whether its claims are still active or correct.
 
 ```sh
 nix develop --command python -m scripts.standards_maintenance \

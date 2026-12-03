@@ -663,6 +663,20 @@ matches into pending and processed. It exits with status 1 on a mismatch and doe
 not print source payloads. An exact match checks retained source records,
 including excerpts and notices; it does not audit the journal or judge claims.
 
+Compare lexical discovery in the two actual inbox snapshots:
+
+```sh
+nix develop --command python -m scripts.standards_maintenance \
+  --compare-readers --checkpoint checkpoint-02 --from-db runs/standards-cutoff.sqlite \
+  --to-checkpoint checkpoint-06 --to-db runs/standards-later-cutoff.sqlite --query draft
+```
+
+Both inboxes must match their cutoffs, and the later one must contain the
+earlier reconciliation prefix. The report includes matching claims, gained
+and lost hits, newly received IDs, and pending IDs in each snapshot. Intake
+alone can change pending coverage without changing search results. The report
+includes local claim and citation text; it does not assess meaning or authority.
+
 For offline patch preparation from that staged inbox, omit `--stage-inbox`:
 
 ```sh

@@ -183,6 +183,25 @@ class StandardsMaintenanceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unavailable at this cutoff"):
                 loop.stage_inbox("checkpoint-02", rejected, from_db=later)
             self.assertFalse(rejected.exists())
+            comparison_args = ["--compare-readers", "--checkpoint", "checkpoint-02", "--from-db", str(earlier),
+                               "--to-checkpoint", "checkpoint-06", "--to-db", str(later), "--query", "draft"]
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(loop.main(comparison_args), 0)
+            comparison = json.loads(output.getvalue())
+            self.assertIn("draft-05", comparison["newly_received_ids"])
+            self.assertNotIn("draft-05", comparison["before"]["pending"])
+            self.assertIn("draft-05", comparison["after"]["pending"])
+            self.assertEqual(comparison["gained_hit_ids"], [])
+            self.assertEqual(comparison["lost_hit_ids"], [])
+            with self.assertRaisesRegex(ValueError, "does not match checkpoint-06"):
+                loop.compare_readers("checkpoint-02", earlier, "checkpoint-06", earlier, "draft")
+            fork = root / "fork.sqlite"
+            loop.stage_inbox("checkpoint-02", fork)
+            fork_request = copy.deepcopy(request)
+            fork_request["patch"]["rationale"] = "Independent authored change."
+            inbox.commit(fork, "draft-four", base_position=0, **fork_request)
+            with self.assertRaisesRegex(ValueError, "do not share the earlier reconciliation prefix"):
+                loop.compare_readers("checkpoint-02", fork, "checkpoint-06", later, "draft")
             prepared = root / "draft-five.json"
             args = ["--checkpoint", "checkpoint-06", "--source-id", "draft-05", "--output", str(prepared)]
             with self.assertRaisesRegex(ValueError, "missing eligible sources"):
@@ -232,6 +251,14 @@ class StandardsMaintenanceTests(unittest.TestCase):
                 receipts.append(json.loads(output.getvalue()))
             self.assertEqual(*receipts)
             self.assertEqual(inbox.snapshot(later)["state"], report["state"])
+            committed_bytes = later.read_bytes()
+            comparison = loop.compare_readers("checkpoint-02", earlier, "checkpoint-06", later, "draft")
+            self.assertEqual(comparison["gained_hit_ids"], ["draft-five-introduction"])
+            self.assertEqual(comparison["lost_hit_ids"], [])
+            self.assertEqual([hit["claim"]["id"] for hit in comparison["before"]["hits"]], ["draft-four-field"])
+            self.assertNotIn("draft-05", comparison["after"]["pending"])
+            self.assertEqual(later.read_bytes(), committed_bytes)
+            self.assertEqual(earlier.read_bytes(), physical)
             inbox.restore(later, "undo-draft-five", base_position=2,
                           request={"baseRevision": 2, "targetPosition": 1, "reason": "Reopen draft 05 for local review."})
             self.assertEqual(inbox.show_source(later, "draft-05")["status"], "pending")

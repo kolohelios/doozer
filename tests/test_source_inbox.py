@@ -911,6 +911,29 @@ print('ack')
         self.assertFalse(output.exists())
         self.assertEqual(self.path.read_bytes(), physical)
 
+    def test_inbox_check_rejects_noncanonical_intake_and_receipt_gaps(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.receive(self.path, "count-two", SOURCE)
+        output = self.path.with_suffix(".backup.sqlite")
+        for statement, parameters, error in (
+            ("UPDATE source_inbox SET payload = ? WHERE position = 1",
+             (inbox.provenance.encoded({**SOURCE, "unrecognized": "silent-loss-canary"}),),
+             "invalid stored source payload at intake position 1"),
+            ("DELETE FROM source_inbox WHERE position = 1", (), "intake receipt sequence disagrees at position 1"),
+        ):
+            with self.subTest(error=error):
+                with closing(sqlite3.connect(self.path)) as db:
+                    db.execute(statement, parameters)
+                    db.commit()
+                    self.assertEqual(db.execute("PRAGMA quick_check").fetchall(), [("ok",)])
+                physical = self.path.read_bytes()
+                with self.assertRaisesRegex(ValueError, error):
+                    inbox.check_inbox(self.path)
+                with self.assertRaisesRegex(ValueError, error):
+                    inbox.backup(self.path, output)
+                self.assertFalse(output.exists())
+                self.assertEqual(self.path.read_bytes(), physical)
+
     def test_journal_audit_uses_pinned_state_without_holding_reader_lock(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

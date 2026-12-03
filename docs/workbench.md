@@ -681,6 +681,16 @@ without a lexical query. Supply both flags to limit search to that exact scope.
 A claim added under a new label can change broad search without changing what
 readers find under the earlier label.
 
+The [authored longitudinal test](../tests/test_standards_maintenance.py) uses
+cutoffs 02, 04, and 07 to keep three reader views distinct: the field definition
+in draft 04, the proposed removal and conditional response in issue 67, and
+RFC 9457's JSON media type. Receiving RFC 9457 adds no released guidance to
+search or browse until its patch is committed. Afterward, the discussion scope
+and original draft citation ranges are unchanged. Draft 05 and RFC 7807 remain
+pending in this selective replay. This exercises reader access to deliberately
+scoped authored claims; it does not establish consensus, complete coverage, or
+model-selected maintenance.
+
 For offline patch preparation from that staged inbox, omit `--stage-inbox`:
 
 ```sh

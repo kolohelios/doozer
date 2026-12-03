@@ -1633,8 +1633,10 @@ nix develop --command python -m scripts.source_inbox --db runs/inbox.sqlite \
 
 `backup` copies one consistent SQLite read snapshot and reports the intake and
 reconciliation positions in the copy. Before publishing, it checks SQLite
-structure and foreign keys, reconciliation receipt positions and revisions
-against the journal, and that processed source IDs exist. It never overwrites
+structure and foreign keys, contiguous intake receipt positions, canonical
+stored source payloads, reconciliation receipts against the journal, and that
+processed source IDs exist. These checks cannot detect every loss: for example,
+removing the last unprocessed receipt leaves no position gap. It never overwrites
 an existing path. Run `check-inbox` against an existing original or backup to
 perform the same checks without writing. Add `--audit-journal` to rebuild up
 to 256 reconciliation entries in memory using the current workbench rules.

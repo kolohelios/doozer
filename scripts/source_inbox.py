@@ -166,10 +166,20 @@ def _load_reconciliation(db):
     return position, state
 
 
-def _load(db):
+def _load(db, *, check_intake=False):
     position, state = _load_reconciliation(db)
-    for source_id, payload in db.execute("SELECT source_id, payload FROM source_inbox ORDER BY position"):
-        wb.receive(state, source_id, json.loads(payload, object_pairs_hook=provenance.unique_object))
+    rows = db.execute("SELECT position, source_id, payload FROM source_inbox ORDER BY position")
+    for index, (intake_position, source_id, payload) in enumerate(rows, 1):
+        if check_intake and intake_position != index:
+            raise ValueError(f"intake receipt sequence disagrees at position {index}")
+        try:
+            wb.receive(state, source_id, json.loads(payload, object_pairs_hook=provenance.unique_object))
+            if check_intake and provenance.encoded(state["received"][source_id]) != payload:
+                raise ValueError("stored source differs from canonical payload")
+        except (ValueError, TypeError, KeyError, RecursionError):
+            if not check_intake:
+                raise
+            raise ValueError(f"invalid stored source payload at intake position {index}") from None
     return position, state
 
 
@@ -551,7 +561,7 @@ def _check_inbox(db):
     if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("SQLite foreign key check failed")
     positions = _heads(db)
-    position, state = _load(db)
+    position, state = _load(db, check_intake=True)
     if position != positions[0] or position != len(state["journal"]):
         raise ValueError("reconciliation head disagrees with journal or receipts")
     receipts = (db.execute("SELECT position, revision FROM reconciliation_receipts ORDER BY position")

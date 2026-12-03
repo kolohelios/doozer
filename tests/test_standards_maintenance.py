@@ -115,6 +115,36 @@ class StandardsMaintenanceTests(unittest.TestCase):
                 loop.main(args)
             self.assertEqual(db.read_bytes(), physical)
 
+    def test_stage_later_cutoff_preserves_earlier_inbox_and_claim(self):
+        with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            root = Path(directory)
+            earlier, later = root / "earlier.sqlite", root / "later.sqlite"
+            loop.stage_inbox("checkpoint-02", earlier)
+            entry, = self.applied["state"]["journal"]
+            request = {key: entry[key] for key in ("patch", "batch", "analysis", "route")}
+            receipt = inbox.commit(earlier, "draft-four", base_position=0, **request)
+            before = inbox.check_inbox(earlier)
+            physical = earlier.read_bytes()
+            trail = inbox.evidence(earlier, "draft-four-field", locate_quotes=True)
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(loop.main(["--stage-inbox", "--checkpoint", "checkpoint-06", "--from-db", str(earlier),
+                                            "--output", str(later)]), 0)
+            staged = json.loads(output.getvalue())
+            self.assertGreater(staged["newly_received"], 0)
+            self.assertEqual(staged["positions"], {"reconciliation": 1, "intake": 31 + staged["newly_received"]})
+            self.assertEqual(staged["reconciliation_sha256"], before["reconciliation_sha256"])
+            self.assertEqual(inbox.snapshot(later)["state"]["processed"], ["draft-04"])
+            self.assertEqual(inbox.show_source(later, "draft-05")["status"], "pending")
+            later_trail = inbox.evidence(later, "draft-four-field", locate_quotes=True)
+            for field in ("claim", "citations"):
+                self.assertEqual(later_trail[field], trail[field])
+            self.assertEqual(inbox.commit(later, "draft-four", base_position=0, **request), receipt)
+            self.assertEqual(earlier.read_bytes(), physical)
+            rejected = root / "rejected.sqlite"
+            with self.assertRaisesRegex(ValueError, "unavailable at this cutoff"):
+                loop.stage_inbox("checkpoint-02", rejected, from_db=later)
+            self.assertFalse(rejected.exists())
+
     def test_verified_backup_preserves_standard_excerpt_evidence_through_recovery(self):
         expected = self.applied["state"]
         with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):

@@ -1668,7 +1668,12 @@ Open the copy
 with `--db` to inspect it or rehearse recovery independently. The copy includes
 pending source text, history, receipts, and any cached projection. Keep it local;
 inspection and recovery request files saved separately are not included. This
-is a local copy, not an off-device backup or a power-loss guarantee.
+is a local copy, not an off-device backup or a power-loss guarantee. The offline
+standards integration test uses the curated draft 04 excerpts and an authored
+patch: a verified copy retains the excerpt ranges and IETF Trust notice, and
+restore and replay recover the exact quotation without changing the original
+inbox. This tests local recovery, not the meaning of the draft or permission
+to transmit it.
 
 ### Durable restore
 

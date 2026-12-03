@@ -912,6 +912,27 @@ print('ack')
         self.assertFalse(output.exists())
         self.assertEqual(self.path.read_bytes(), physical)
 
+    def test_backup_expected_report_checks_staged_copy_before_publication(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        expected = inbox.check_inbox(self.path)
+        physical = self.path.read_bytes()
+        report = self.path.with_suffix(".expected.json")
+        report.write_text(json.dumps(expected))
+        copy_path = self.path.with_suffix(".backup.sqlite")
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "backup", "--expected-report", str(report),
+                                         "--output", str(copy_path), "--audit-journal"]), 0)
+        self.assertEqual(json.loads(output.getvalue())["journal_audit"], "rebuilt-in-memory")
+        self.assertEqual(inbox.check_inbox(copy_path, expected_report=expected), expected)
+        self.assertEqual(self.path.read_bytes(), physical)
+        rejected = self.path.with_suffix(".rejected.sqlite")
+        for field in ("intake_sha256", "reconciliation_sha256"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "fingerprint does not match"):
+                inbox.backup(copy_path, rejected, expected_report={**expected, field: "0" * 64})
+            self.assertFalse(rejected.exists())
+        self.assertEqual(inbox.check_inbox(copy_path), expected)
+
     def test_reconciliation_fingerprint_detects_changed_receipt_digest(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

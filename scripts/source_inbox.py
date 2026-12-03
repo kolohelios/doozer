@@ -595,9 +595,7 @@ def _intake_digest(state):
     return digest.hexdigest()
 
 
-def check_inbox(path, *, audit_journal=False, expected_intake_sha256=None, expected_reconciliation_sha256=None,
-                expected_report=None):
-    """Check SQLite and local receipt/journal consistency without modifying the inbox."""
+def _check_fingerprints(report, *, expected_intake_sha256=None, expected_reconciliation_sha256=None, expected_report=None):
     if expected_report is not None:
         if expected_intake_sha256 is not None or expected_reconciliation_sha256 is not None:
             raise ValueError("use an expected report or individual fingerprints, not both")
@@ -611,25 +609,35 @@ def check_inbox(path, *, audit_journal=False, expected_intake_sha256=None, expec
                        or any(char not in "0123456789abcdef" for char in value) for value in fingerprints)):
             raise ValueError("expected inbox report requires both positions and fingerprints")
         expected_intake_sha256, expected_reconciliation_sha256 = fingerprints
-    with _reader(path) as db:
-        (reconciliation, intake), state, receipts, inspections = _check_inbox(db)
-    if expected_report is not None and positions != {"reconciliation": reconciliation, "intake": intake}:
-        raise ValueError("inbox positions do not match the expected report")
-    digest = _intake_digest(state)
-    if expected_intake_sha256 is not None and digest != expected_intake_sha256:
+        if positions != report["positions"]:
+            raise ValueError("inbox positions do not match the expected report")
+    if expected_intake_sha256 is not None and report["intake_sha256"] != expected_intake_sha256:
         raise ValueError("intake fingerprint does not match")
-    reconciliation_digest = _reconciliation_digest(state, receipts, inspections)
-    if expected_reconciliation_sha256 is not None and reconciliation_digest != expected_reconciliation_sha256:
+    if expected_reconciliation_sha256 is not None and report["reconciliation_sha256"] != expected_reconciliation_sha256:
         raise ValueError("reconciliation fingerprint does not match")
-    result = {"status": "inbox-consistent", "positions": {"reconciliation": reconciliation, "intake": intake},
-              "intake_sha256": digest, "reconciliation_sha256": reconciliation_digest}
+
+
+def _snapshot_fingerprints(positions, state, receipts, inspections):
+    return {"positions": dict(zip(("reconciliation", "intake"), positions)),
+            "intake_sha256": _intake_digest(state),
+            "reconciliation_sha256": _reconciliation_digest(state, receipts, inspections)}
+
+
+def check_inbox(path, *, audit_journal=False, expected_intake_sha256=None, expected_reconciliation_sha256=None,
+                expected_report=None):
+    """Check SQLite and local receipt/journal consistency without modifying the inbox."""
+    with _reader(path) as db:
+        positions, state, receipts, inspections = _check_inbox(db)
+    result = {"status": "inbox-consistent", **_snapshot_fingerprints(positions, state, receipts, inspections)}
+    _check_fingerprints(result, expected_intake_sha256=expected_intake_sha256,
+                        expected_reconciliation_sha256=expected_reconciliation_sha256, expected_report=expected_report)
     if audit_journal:
         wb.audit_journal(state)
         result["journal_audit"] = "rebuilt-in-memory"
     return result
 
 
-def backup(path, output, *, audit_journal=False):
+def backup(path, output, *, audit_journal=False, expected_report=None):
     """Copy one consistent SQLite inbox to a new local file, without replacing anything."""
     output = Path(output)
     if output.exists() or output.is_symlink():
@@ -643,17 +651,15 @@ def backup(path, output, *, audit_journal=False):
             copied_positions, state, receipts, inspections = _check_inbox(target)
             if copied_positions != positions:
                 raise ValueError("SQLite backup did not pass consistency checks")
+        result = {"status": "backup-created", **_snapshot_fingerprints(copied_positions, state, receipts, inspections)}
+        _check_fingerprints(result, expected_report=expected_report)
         if audit_journal:
             wb.audit_journal(state)
-        digest = _intake_digest(state)
-        reconciliation_digest = _reconciliation_digest(state, receipts, inspections)
         staged.chmod(0o600)
         with staged.open("rb") as stream:
             os.fsync(stream.fileno())
         os.link(staged, output)  # Atomic publication, including refusal of a racing destination.
         _sync_directory(output.parent)
-    result = {"status": "backup-created", "positions": dict(zip(("reconciliation", "intake"), positions)),
-              "intake_sha256": digest, "reconciliation_sha256": reconciliation_digest}
     if audit_journal:
         result["journal_audit"] = "rebuilt-in-memory"
     return result
@@ -1284,6 +1290,7 @@ def main(argv=None):
     check.add_argument("--audit-journal", action="store_true", help="Rebuild up to 256 reconciliation entries in memory")
     backup_mode = modes.add_parser("backup", help="Copy the durable inbox to a new SQLite file")
     backup_mode.add_argument("--output", required=True)
+    backup_mode.add_argument("--expected-report", help="Publish only if the copy matches a saved backup or check report")
     backup_mode.add_argument("--audit-journal", action="store_true", help="Rebuild up to 256 reconciliation entries before publishing")
     export = modes.add_parser("snapshot")
     export.add_argument("--output", required=True, help="New JSON workbench inspection artifact")
@@ -1414,16 +1421,17 @@ def main(argv=None):
         print(json.dumps(receipt))
     elif args.mode == "pending":
         print(json.dumps(pending(args.db, limit=args.limit), indent=2))
-    elif args.mode == "check-inbox":
+    elif args.mode in ("check-inbox", "backup"):
         expected = _read_bounded_json(args.expected_report, MAX_COMMIT_BYTES) if args.expected_report is not None else None
         if args.expected_report is not None and not isinstance(expected, dict):
             raise ValueError("invalid expected inbox report")
-        print(json.dumps(check_inbox(args.db, audit_journal=args.audit_journal,
-                                     expected_intake_sha256=args.expected_intake_sha256,
-                                     expected_reconciliation_sha256=args.expected_reconciliation_sha256,
-                                     expected_report=expected)))
-    elif args.mode == "backup":
-        print(json.dumps(backup(args.db, args.output, audit_journal=args.audit_journal)))
+        if args.mode == "backup":
+            result = backup(args.db, args.output, audit_journal=args.audit_journal, expected_report=expected)
+        else:
+            result = check_inbox(args.db, audit_journal=args.audit_journal,
+                                 expected_intake_sha256=args.expected_intake_sha256,
+                                 expected_reconciliation_sha256=args.expected_reconciliation_sha256, expected_report=expected)
+        print(json.dumps(result))
     elif args.mode == "projection":
         print(json.dumps(projection(args.db)))
     elif args.mode == "refresh-projection":

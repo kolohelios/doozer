@@ -1635,6 +1635,9 @@ nix develop --command python -m scripts.source_inbox --db runs/inbox-backup.sqli
 
 Keep the report separately from the copy. `--expected-report` checks both
 positions and both fingerprints together; an incomplete report is rejected.
+To make a new working copy from a known backup, pass `--expected-report FILE`
+to `backup` as well. It checks the staged copy before publication and leaves
+no output database if the report does not match.
 
 `backup` copies one consistent SQLite read snapshot and reports the intake and
 reconciliation positions in the copy. Before publishing, it checks SQLite

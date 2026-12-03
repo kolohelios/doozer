@@ -545,7 +545,7 @@ def pending(path, *, limit=20):
             "pending_count": total, "pending": rows, "truncated": total > limit}
 
 
-def _check_inbox(db, *, audit_journal=False):
+def _check_inbox(db):
     if db.execute("PRAGMA quick_check(1)").fetchall() != [("ok",)]:
         raise ValueError("SQLite consistency check failed")
     if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
@@ -563,17 +563,16 @@ def _check_inbox(db, *, audit_journal=False):
         raise ValueError("reconciliation revision disagrees with journal")
     if not set(state["processed"]) <= state["received"].keys():
         raise ValueError("processed source is missing from the inbox")
-    if audit_journal:
-        wb.audit_journal(state)
-    return positions
+    return positions, state
 
 
 def check_inbox(path, *, audit_journal=False):
     """Check SQLite and local receipt/journal consistency without modifying the inbox."""
     with _reader(path) as db:
-        reconciliation, intake = _check_inbox(db, audit_journal=audit_journal)
+        (reconciliation, intake), state = _check_inbox(db)
     result = {"status": "inbox-consistent", "positions": {"reconciliation": reconciliation, "intake": intake}}
     if audit_journal:
+        wb.audit_journal(state)
         result["journal_audit"] = "rebuilt-in-memory"
     return result
 
@@ -589,8 +588,11 @@ def backup(path, output, *, audit_journal=False):
             with _reader(path) as source:
                 positions = _heads(source)  # Pin the read snapshot before copying any pages.
                 source.backup(target)
-            if _check_inbox(target, audit_journal=audit_journal) != positions:
+            copied_positions, state = _check_inbox(target)
+            if copied_positions != positions:
                 raise ValueError("SQLite backup did not pass consistency checks")
+        if audit_journal:
+            wb.audit_journal(state)
         staged.chmod(0o600)
         with staged.open("rb") as stream:
             os.fsync(stream.fileno())

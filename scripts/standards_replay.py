@@ -64,32 +64,61 @@ def validate(capture):
             previous = excerpt["endByte"]
 
 
+def _availability(source, cutoff, curated_at):
+    timing = source["timing"]
+    # Committer clocks do not prove push time. Review submission is not edit history.
+    since = timing["versionNotBefore"] or curated_at
+    if not source["excerpts"]:
+        return "explicit-nontechnical-omission", since
+    if instant(since) <= cutoff:
+        return "included", since
+    if (timing["basis"] != "commit-time-is-not-publication-time" and timing["statementAt"] is not None
+            and instant(timing["statementAt"]) <= cutoff):
+        return "known-context-body-unavailable", since
+    return "future-or-historical-version-unavailable", since
+
+
+def compare_cutoffs(capture, plan, before_id, after_id):
+    """Describe changed eligibility in the validated capture, without source text."""
+    validate(capture)
+    checkpoints = {cell["id"]: cell for cell in plan["checkpoints"]}
+    if before_id not in checkpoints or after_id not in checkpoints:
+        raise ValueError("unknown corpus cutoff")
+    before, after = checkpoints[before_id], checkpoints[after_id]
+    start, end = instant(before["asOf"]), instant(after["asOf"])
+    if start >= end:
+        raise ValueError("compare cutoffs in strictly increasing time order")
+    changes = []
+    for source in sorted(capture["sources"], key=lambda row: row["id"]):
+        old, _ = _availability(source, start, capture["curatedAt"])
+        new, since = _availability(source, end, capture["curatedAt"])
+        if old != new:
+            timing = source["timing"]
+            changes.append({"id": source["id"], "kind": source["kind"], "before": old, "after": new,
+                            "statement_at": timing["statementAt"], "version_not_before": timing["versionNotBefore"],
+                            "eligibility_threshold": since, "availability_basis": timing["basis"]})
+    return {"before": before, "after": after, "capture_sha256": plan["captureSHA256"], "changes": changes,
+            "boundary": "Conditional eligibility of retained excerpts, not observed intake, supersession, or authority.",
+            "network_calls": 0}
+
+
 def packet(capture, plan, checkpoint):
     validate(capture)
     cutoff = instant(checkpoint["asOf"])
     selected, gaps, audit = {}, [], []
     for source in capture["sources"]:
         timing = source["timing"]
-        since = timing["versionNotBefore"]
-        # Committer clocks do not prove push time. Review submission is not edit history.
-        if since is None:
-            since = capture["curatedAt"]
-        status = "future-or-historical-version-unavailable"
-        if instant(since) <= cutoff and source["excerpts"]:
+        status, since = _availability(source, cutoff, capture["curatedAt"])
+        if status == "included":
             selected[source["id"]] = {"kind": source["kind"], "anchor": source["anchor"],
                 "statementAt": timing["statementAt"], "versionNotBefore": since, "availabilityBasis": timing["basis"],
                 "attribution": source["attribution"], "actor": copy.deepcopy(source["actor"]), "thread": source["thread"],
                 "excerpts": copy.deepcopy(source["excerpts"])}
             if "legalNotice" in source:
                 selected[source["id"]]["legalNotice"] = source["legalNotice"]
-            status = "included"
-        elif (timing["basis"] != "commit-time-is-not-publication-time" and timing["statementAt"] is not None
-              and instant(timing["statementAt"]) <= cutoff and source["excerpts"]):
+        elif status == "known-context-body-unavailable":
             gaps.append({"id": source["id"], "anchor": source["anchor"],
                          "reason": "Historical body version is not established at this cutoff; current body withheld."})
-            status = "known-context-body-unavailable"
-        elif not source["excerpts"]:
-            status = "explicit-nontechnical-omission"
         audit.append({"id": source["id"], "status": status})
     context = {"asOf": checkpoint["asOf"], "sources": selected, "unavailableContext": gaps,
                "questions": copy.deepcopy(plan["questions"]),
@@ -149,8 +178,18 @@ def prepare():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", required=True, help="Private preparation manifest; transmit only selected messages, never the whole report")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--output", help="Private preparation manifest; transmit only selected messages, never the whole report")
+    mode.add_argument("--compare-cutoffs", nargs=2, metavar=("BEFORE", "AFTER"), help="Print local eligibility changes without excerpt text")
     args = parser.parse_args(argv)
+    if args.compare_cutoffs:
+        capture, plan = load()
+        try:
+            report = compare_cutoffs(capture, plan, *args.compare_cutoffs)
+        except ValueError as error:
+            parser.error(str(error))
+        print(json.dumps(report, indent=2))
+        return 0
     path = Path(args.output)
     if path.exists():
         raise ValueError("output exists; no overwrite")

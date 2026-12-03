@@ -75,6 +75,32 @@ def check_cutoff(checkpoint_id, path):
             "network_calls": 0}
 
 
+def compare_readers(before_id, before_db, after_id, after_db, query):
+    """Compare reader access in two exact cutoffs with a shared reconciliation prefix."""
+    capture, plan = replay.load()
+    checkpoints = [_checkpoint(plan, key) for key in (before_id, after_id)]
+    if replay.instant(checkpoints[0]["asOf"]) >= replay.instant(checkpoints[1]["asOf"]):
+        raise ValueError("compare cutoffs in strictly increasing time order")
+    snapshots = []
+    for checkpoint, path in zip(checkpoints, (before_db, after_db)):
+        eligible, _ = source_records(capture, plan, checkpoint)
+        saved = inbox.snapshot(path)
+        if any(_cutoff_differences(eligible, saved["state"]["received"]).values()):
+            raise ValueError(f"inbox does not match {checkpoint['id']}; run --check-cutoff")
+        snapshots.append(saved)
+    before, after = (saved["state"] for saved in snapshots)
+    position, head = (saved["reconciliation_position"] for saved in snapshots)
+    if position > head or wb.reconciliation_prefix(before, position) != wb.reconciliation_prefix(after, position):
+        raise ValueError("inboxes do not share the earlier reconciliation prefix")
+    result = wb.compare_reader_views(before, after, query)
+    for side, checkpoint, saved in zip(("before", "after"), checkpoints, snapshots):
+        result[side].update(checkpoint=checkpoint["id"], as_of=checkpoint["asOf"],
+                            reconciliation_position=saved["reconciliation_position"])
+    return {**result, "newly_received_ids": sorted(after["received"].keys() - before["received"].keys()),
+            "boundary": "Recorded snapshots and lexical hits, not inferred intake history, authority, or semantic judgment.",
+            "network_calls": 0}
+
+
 def stage_inbox(checkpoint_id, output, *, from_db=None):
     """Publish a new inbox with eligible excerpts, optionally extending a verified copy."""
     output = Path(output)
@@ -313,13 +339,25 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--stage-inbox", action="store_true", help="Write a new SQLite inbox instead of a preparation artifact")
     mode.add_argument("--check-cutoff", action="store_true", help="Print a metadata-only comparison against a staged cutoff")
-    parser.add_argument("--from-db", help="Read a curated inbox for checking or preparation, or extend a copy with --stage-inbox")
+    mode.add_argument("--compare-readers", action="store_true", help="Compare lexical discovery across two curated inboxes")
+    parser.add_argument("--from-db", help="Read a curated inbox, or extend a copy with --stage-inbox")
+    parser.add_argument("--to-checkpoint")
+    parser.add_argument("--to-db")
+    parser.add_argument("--query")
     parser.add_argument("--state", help="Existing local workbench/inspection artifact containing state")
     parser.add_argument("--source-id", help="Explicit eligible unprocessed artifact; default oldest available version")
     parser.add_argument("--maintenance", action="store_true")
     parser.add_argument("--prepared")
     parser.add_argument("--proposal", help="Saved raw patch; never generated here")
     args = parser.parse_args(argv)
+    if args.compare_readers:
+        if (not all((args.checkpoint, args.from_db, args.to_checkpoint, args.to_db, args.query))
+                or any((args.output, args.state, args.source_id, args.maintenance, args.prepared, args.proposal))):
+            parser.error("--compare-readers requires --checkpoint, --from-db, --to-checkpoint, --to-db and --query only")
+        print(json.dumps(compare_readers(args.checkpoint, args.from_db, args.to_checkpoint, args.to_db, args.query), indent=2))
+        return 0
+    if any(item is not None for item in (args.to_checkpoint, args.to_db, args.query)):
+        parser.error("--to-checkpoint, --to-db and --query require --compare-readers")
     if args.check_cutoff:
         if not args.checkpoint or not args.from_db or any((args.output, args.state, args.source_id, args.maintenance, args.prepared, args.proposal)):
             parser.error("--check-cutoff requires --checkpoint and --from-db, without output or patch options")

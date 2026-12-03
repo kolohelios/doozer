@@ -199,9 +199,7 @@ def _commit(path, operation_id, *, base_position, patch, batch, analysis, route,
     def apply(state, args):
         return wb.commit(state, args["patch"], args["batch"], args["analysis"], args["route"])
 
-    operands = {"patch": patch, "batch": batch, "analysis": analysis, "route": route}
-    if expected_state_sha256 is not None:
-        operands["expected_state_sha256"] = expected_state_sha256
+    operands = _patch_operands("commit", patch, analysis, route, batch=batch, expected_state_sha256=expected_state_sha256)
     return _transition(path, operation_id, base_position, operands, apply, record_rejection=True,
                        inspection_sha256=inspection_sha256)
 
@@ -218,11 +216,17 @@ def _maintain(path, operation_id, *, base_position, patch, analysis, route,
         request = args["maintenance"]
         return wb.maintain(state, request["patch"], request["analysis"], request["route"])
 
-    operands = {"maintenance": {"patch": patch, "analysis": analysis, "route": route}}
-    if expected_state_sha256 is not None:
-        operands["expected_state_sha256"] = expected_state_sha256
+    operands = _patch_operands("maintain", patch, analysis, route, expected_state_sha256=expected_state_sha256)
     return _transition(path, operation_id, base_position, operands, apply, record_rejection=True,
                        allow_no_change=True, inspection_sha256=inspection_sha256)
+
+
+def _patch_operands(kind, patch, analysis, route, *, batch=None, expected_state_sha256=None):
+    payload = {"patch": patch, "analysis": analysis, "route": route}
+    operands = {**payload, "batch": batch} if kind == "commit" else {"maintenance": payload}
+    if expected_state_sha256 is not None:
+        operands["expected_state_sha256"] = expected_state_sha256
+    return operands
 
 
 def state_digest(state):
@@ -859,13 +863,31 @@ def verify_recovery(path, operation_id, kind, envelope):
         raise ValueError("unexpected recovery request fields")
     payload = envelope["request"] if kind == "restore" else {key: envelope[key] for key in fields[kind]}
     operands = _recovery_operands(kind, payload, envelope.get("expected_state_sha256"))
-    digest = state_digest({"base_position": envelope["base_position"], **operands})
+    return _verify_request(path, operation_id, kind, envelope["base_position"], operands, "recovery")
+
+
+def verify_patch_request(path, operation_id, kind, envelope):
+    """Match a direct commit or maintain request, not an apply-inspection receipt."""
+    if kind not in ("commit", "maintain") or not isinstance(envelope, dict):
+        raise ValueError("expected a commit or maintain request envelope")
+    required = {"base_position", "patch", "analysis", "route"}
+    if kind == "commit":
+        required.add("batch")
+    if set(envelope) - {"expected_state_sha256"} != required:
+        raise ValueError("unexpected patch request fields")
+    operands = _patch_operands(kind, **{key: value for key, value in envelope.items() if key != "base_position"})
+    return _verify_request(path, operation_id, kind, envelope["base_position"], operands, "patch-request")
+
+
+def _verify_request(path, operation_id, kind, base_position, operands, label):
+    digest = state_digest({"base_position": base_position, **operands})
     with _reader(path) as db:
         row = (db.execute("SELECT position, revision, request_digest FROM reconciliation_receipts WHERE operation_id = ?",
                           (operation_id,)).fetchone() if _has_table(db, "reconciliation_receipts") else None)
     if row is None or row[2] != digest:
-        raise ValueError("recovery request does not match a recorded receipt")
-    return {"status": "matches-recorded-recovery", "kind": kind, "operation_id": operation_id,
+        subject = "recovery request" if label == "recovery" else "patch request"
+        raise ValueError(f"{subject} does not match a recorded receipt")
+    return {"status": f"matches-recorded-{label}", "kind": kind, "operation_id": operation_id,
             "position": row[0], "revision": row[1]}
 
 
@@ -1354,6 +1376,10 @@ def main(argv=None):
     verify_recovery_mode.add_argument("--kind", required=True, choices=("restore", "replay"))
     verify_recovery_mode.add_argument("--operation-id", required=True)
     verify_recovery_mode.add_argument("--request", required=True)
+    verify_patch_mode = modes.add_parser("verify-patch-request", help="Match a saved direct commit or maintain request to its receipt")
+    verify_patch_mode.add_argument("--kind", required=True, choices=("commit", "maintain"))
+    verify_patch_mode.add_argument("--operation-id", required=True)
+    verify_patch_mode.add_argument("--request", required=True)
     args = parser.parse_args(argv)
     if args.mode == "compare" and args.query is None and args.scope is None:
         comparison.error("--query or --scope is required")
@@ -1404,6 +1430,13 @@ def main(argv=None):
         print(json.dumps(apply_batch(args.db, args.operation_id, report, inspection_sha256=args.sha256)))
     elif args.mode == "inspection-receipts":
         print(json.dumps(inspection_receipts(args.db, after=args.after, limit=args.limit), indent=2))
+    elif args.mode == "verify-patch-request":
+        try:
+            envelope = _read_bounded_json(args.request, MAX_COMMIT_BYTES)
+            receipt = verify_patch_request(args.db, args.operation_id, args.kind, envelope)
+        except (OSError, ValueError, RecursionError, sqlite3.Error):
+            verify_patch_mode.exit(1, "Patch request verification failed: no matching receipt for the saved request.\n")
+        print(json.dumps(receipt))
     elif args.mode == "verify-recovery":
         try:
             envelope = _read_bounded_json(args.request, MAX_COMMIT_BYTES)

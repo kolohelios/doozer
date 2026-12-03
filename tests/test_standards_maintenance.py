@@ -194,6 +194,24 @@ class StandardsMaintenanceTests(unittest.TestCase):
                 receipts.append(json.loads(output.getvalue()))
             self.assertEqual(*receipts)
             self.assertEqual(inbox.snapshot(later)["state"], report["state"])
+            inbox.restore(later, "undo-draft-five", base_position=2,
+                          request={"baseRevision": 2, "targetPosition": 1, "reason": "Reopen draft 05 for local review."})
+            self.assertEqual(inbox.show_source(later, "draft-05")["status"], "pending")
+            restored_bytes = later.read_bytes()
+            verify_args = ["--db", str(later), "verify-patch-request", "--kind", "commit",
+                           "--operation-id", "draft-five", "--request", str(request_file)]
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(inbox.main(verify_args), 0)
+            self.assertEqual(json.loads(output.getvalue()), {"status": "matches-recorded-patch-request", "kind": "commit",
+                                                            "operation_id": "draft-five", "position": 2, "revision": 2})
+            edited = copy.deepcopy(report["durable_request"])
+            edited["patch"]["rationale"] = "Edited after commit."
+            request_file.write_text(json.dumps(edited))
+            with redirect_stderr(io.StringIO()) as error, self.assertRaises(SystemExit) as failure:
+                inbox.main(verify_args)
+            self.assertEqual(failure.exception.code, 1)
+            self.assertNotIn(edited["patch"]["rationale"], error.getvalue())
+            self.assertEqual(later.read_bytes(), restored_bytes)
 
     def test_verified_backup_preserves_standard_excerpt_evidence_through_recovery(self):
         expected = self.applied["state"]

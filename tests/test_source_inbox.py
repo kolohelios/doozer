@@ -1341,6 +1341,9 @@ print('ack')
         args = {"base_position": 2, "patch": patch_value, "analysis": {"assertions": [claim]}, "route": {"action": "analyze"}}
         receipt = inbox.maintain(self.path, "combine-counts", **args)
         self.assertEqual(inbox.maintain(self.path, "combine-counts", **args), receipt)
+        self.assertEqual(inbox.verify_patch_request(self.path, "combine-counts", "maintain", args)["position"], 3)
+        with self.assertRaisesRegex(ValueError, "does not match a recorded receipt"):
+            inbox.verify_patch_request(self.path, "combine-counts", "commit", {**args, "batch": []})
         after = inbox.snapshot(self.path)["state"]
         self.assertEqual(after["processed"], before["processed"])
         self.assertEqual(after["received"], before["received"])
@@ -1363,6 +1366,8 @@ print('ack')
         empty = {"base_position": 1, "patch": {"baseRevision": 1, "accounting": {}, "operations": [], "rationale": "Retain."},
                  "analysis": reconciliation()["analysis"], "route": {"action": "analyze"}}
         self.assertEqual(inbox.maintain(self.path, "maintenance-one", **empty)["status"], "no-change")
+        with self.assertRaisesRegex(ValueError, "does not match a recorded receipt"):
+            inbox.verify_patch_request(self.path, "maintenance-one", "maintain", empty)
         self.assertEqual(inbox.snapshot(self.path), before)
         self.assertEqual(inbox.activity(self.path)["rejections"], [])
         invalid = reconciliation("count-two", base_position=1, revision=1)

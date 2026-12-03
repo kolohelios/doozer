@@ -1639,7 +1639,8 @@ an existing path. Run `check-inbox` against an existing original or backup to
 perform the same checks without writing. Add `--audit-journal` to rebuild up
 to 256 reconciliation entries in memory using the current workbench rules.
 It checks each reconstructed entry and the final logical state, including
-restore and replay. The audit uses retained source records; it does not
+restore and replay. Reconstruction runs after the read transaction closes;
+the result describes the captured positions, not any later writes. The audit uses retained source records; it does not
 reconstruct intake order, verify receipt digests, or assess meaning. Backups
 run only the basic consistency checks by default. Add `--audit-journal` to
 `backup` to audit the staged copy before publishing it. A failed audit leaves

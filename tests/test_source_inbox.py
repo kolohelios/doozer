@@ -911,6 +911,31 @@ print('ack')
         self.assertFalse(output.exists())
         self.assertEqual(self.path.read_bytes(), physical)
 
+    def test_journal_audit_uses_pinned_state_without_holding_reader_lock(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        real_audit = wb.audit_journal
+        output = self.path.with_suffix(".backup.sqlite")
+        for name, check, intake in (
+            ("check", lambda: inbox.check_inbox(self.path, audit_journal=True), 1),
+            ("backup", lambda: inbox.backup(self.path, output, audit_journal=True), 2),
+        ):
+            with self.subTest(name=name):
+                expected = inbox.snapshot(self.path)["state"]
+
+                def audit(state):
+                    inbox.receive(self.path, f"during-{name}", SOURCE)
+                    self.assertEqual(state, expected)
+                    self.assertNotIn(f"during-{name}", state["received"])
+                    real_audit(state)
+
+                with patch.object(wb, "audit_journal", side_effect=audit) as called:
+                    result = check()
+                called.assert_called_once()
+                self.assertEqual(result["positions"], {"reconciliation": 1, "intake": intake})
+                self.assertEqual(inbox.activity(self.path)["positions"], (1, intake + 1))
+        self.assertEqual(inbox.snapshot(output)["state"], expected)
+
     def test_journal_audit_rebuilds_recovery_and_detects_bad_checkpoint(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

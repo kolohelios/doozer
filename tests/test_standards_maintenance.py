@@ -116,6 +116,44 @@ class StandardsMaintenanceTests(unittest.TestCase):
                 loop.main(args)
             self.assertEqual(db.read_bytes(), physical)
 
+    def test_check_cutoff_reports_exact_processing_and_corpus_differences(self):
+        expected = self.first["protocol"]["frozen"]["before"]["received"]
+        with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            root = Path(directory)
+            exact = root / "exact.sqlite"
+            loop.stage_inbox("checkpoint-02", exact)
+            entry, = self.applied["state"]["journal"]
+            inbox.commit(exact, "draft-four", base_position=0, **{k: entry[k] for k in ("patch", "batch", "analysis", "route")})
+            physical = exact.read_bytes()
+            args = ["--check-cutoff", "--checkpoint", "checkpoint-02", "--from-db"]
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(loop.main([*args, str(exact)]), 0)
+            report = json.loads(output.getvalue())
+            self.assertEqual(report["status"], "cutoff-matches")
+            self.assertEqual(report["reconciliation_position"], 1)
+            self.assertEqual(report["matching_processed"], ["draft-04"])
+            self.assertEqual(report["matching_pending"], sorted(expected.keys() - {"draft-04"}))
+            self.assertEqual(exact.read_bytes(), physical)
+
+            altered = root / "altered.sqlite"
+            records = copy.deepcopy(expected)
+            del records["draft-03"]
+            records["extra"] = {"kind": "observation", "text": "Local note.", "anchor": "fixture:extra", "scope": "Test only"}
+            records["draft-04"]["origin"]["legalNotice"] = "Changed notice canary"
+            inbox.receive_batch(altered, [{"source_id": key, "source": record} for key, record in records.items()])
+            physical = altered.read_bytes()
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(loop.main([*args, str(altered)]), 1)
+            report = json.loads(output.getvalue())
+            self.assertEqual(report["status"], "cutoff-mismatch")
+            self.assertEqual(report["missing"], ["draft-03"])
+            self.assertEqual(report["unexpected"], ["extra"])
+            self.assertEqual(report["altered"], ["draft-04"])
+            self.assertEqual(report["matching_pending"], sorted(expected.keys() - {"draft-03", "draft-04"}))
+            self.assertNotIn("Changed notice canary", output.getvalue())
+            self.assertNotIn(expected["draft-04"]["excerpts"][0]["text"], output.getvalue())
+            self.assertEqual(altered.read_bytes(), physical)
+
     def test_stage_later_cutoff_preserves_earlier_inbox_and_claim(self):
         with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
             root = Path(directory)

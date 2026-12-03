@@ -52,6 +52,29 @@ def _checkpoint(plan, checkpoint_id):
     return checkpoint
 
 
+def _cutoff_differences(eligible, received):
+    return {"missing": sorted(eligible.keys() - received.keys()),
+            "unexpected": sorted(received.keys() - eligible.keys()),
+            "altered": sorted(key for key in eligible.keys() & received.keys() if eligible[key] != received[key])}
+
+
+def check_cutoff(checkpoint_id, path):
+    """Compare one durable snapshot against the curated cutoff without exposing source payloads."""
+    capture, plan = replay.load()
+    checkpoint = _checkpoint(plan, checkpoint_id)
+    eligible, _ = source_records(capture, plan, checkpoint)
+    saved = inbox.snapshot(path)
+    state = saved["state"]
+    differences = _cutoff_differences(eligible, state["received"])
+    exact = (eligible.keys() & state["received"].keys()) - set(differences["altered"])
+    processed = set(state["processed"])
+    return {"status": "cutoff-mismatch" if any(differences.values()) else "cutoff-matches",
+            "checkpoint": checkpoint_id, "as_of": checkpoint["asOf"], "capture_sha256": plan["captureSHA256"],
+            "reconciliation_position": saved["reconciliation_position"], "received_count": len(state["received"]),
+            **differences, "matching_pending": sorted(exact - processed), "matching_processed": sorted(exact & processed),
+            "network_calls": 0}
+
+
 def stage_inbox(checkpoint_id, output, *, from_db=None):
     """Publish a new inbox with eligible excerpts, optionally extending a verified copy."""
     output = Path(output)
@@ -66,11 +89,13 @@ def stage_inbox(checkpoint_id, output, *, from_db=None):
         if from_db is not None:
             inbox.backup(from_db, staged, audit_journal=True)
             existing = inbox.snapshot(staged)["state"]["received"]
-            if not existing.keys() <= sources.keys():
+            differences = _cutoff_differences(sources, existing)
+            if differences["unexpected"]:
                 raise ValueError("inbox contains sources unavailable at this cutoff; no historical filtering")
-            if any(source != sources[key] for key, source in existing.items()):
+            if differences["altered"]:
                 raise ValueError("inbox source disagrees with the curated cutoff record")
-            keys = [key for key in keys if key not in existing]
+            missing = set(differences["missing"])
+            keys = [key for key in keys if key in missing]
         if keys or from_db is None:
             inbox.receive_batch(staged, [{"source_id": key, "source": sources[key]} for key in keys])
         result = inbox.backup(staged, output)
@@ -283,16 +308,26 @@ def read_json(path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", required=True, help="New private artifact; only model_messages() is prospective model input")
+    parser.add_argument("--output", help="New private artifact; only model_messages() is prospective model input")
     parser.add_argument("--checkpoint")
-    parser.add_argument("--stage-inbox", action="store_true", help="Write a new SQLite inbox instead of a preparation artifact")
-    parser.add_argument("--from-db", help="Read a curated inbox for preparation, or extend a copy with --stage-inbox")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--stage-inbox", action="store_true", help="Write a new SQLite inbox instead of a preparation artifact")
+    mode.add_argument("--check-cutoff", action="store_true", help="Print a metadata-only comparison against a staged cutoff")
+    parser.add_argument("--from-db", help="Read a curated inbox for checking or preparation, or extend a copy with --stage-inbox")
     parser.add_argument("--state", help="Existing local workbench/inspection artifact containing state")
     parser.add_argument("--source-id", help="Explicit eligible unprocessed artifact; default oldest available version")
     parser.add_argument("--maintenance", action="store_true")
     parser.add_argument("--prepared")
     parser.add_argument("--proposal", help="Saved raw patch; never generated here")
     args = parser.parse_args(argv)
+    if args.check_cutoff:
+        if not args.checkpoint or not args.from_db or any((args.output, args.state, args.source_id, args.maintenance, args.prepared, args.proposal)):
+            parser.error("--check-cutoff requires --checkpoint and --from-db, without output or patch options")
+        report = check_cutoff(args.checkpoint, args.from_db)
+        print(json.dumps(report, indent=2))
+        return 1 if report["status"] == "cutoff-mismatch" else 0
+    if not args.output:
+        parser.error("--output is required except with --check-cutoff")
     if args.stage_inbox:
         if not args.checkpoint or any((args.state, args.source_id, args.maintenance, args.prepared, args.proposal)):
             parser.error("--stage-inbox requires --checkpoint and cannot be combined with patch options")

@@ -651,6 +651,18 @@ the selected cutoff, and receives newly eligible sources as pending. Earlier
 receipts and reconciled claims stay intact. Staging backward fails if the inbox
 contains later sources; it never strips evidence to simulate an earlier view.
 
+Check an inbox against the curated cutoff without modifying it:
+
+```sh
+nix develop --command python -m scripts.standards_maintenance \
+  --checkpoint checkpoint-06 --check-cutoff --from-db runs/standards-later-cutoff.sqlite
+```
+
+The report lists missing, unexpected, and altered source IDs and separates exact
+matches into pending and processed. It exits with status 1 on a mismatch and does
+not print source payloads. An exact match checks retained source records,
+including excerpts and notices; it does not audit the journal or judge claims.
+
 For offline patch preparation from that staged inbox, omit `--stage-inbox`:
 
 ```sh

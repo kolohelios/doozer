@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from scripts import provenance, standards_maintenance as loop, workbench as wb
+from scripts import provenance, source_inbox as inbox, standards_maintenance as loop, workbench as wb
 
 
 def proposal(prepared, *, claim_id="draft-four-field", text="Draft 04 defines a Problem HTTP field.", evidence=None, retire=None):
@@ -87,6 +87,50 @@ class StandardsMaintenanceTests(unittest.TestCase):
         self.assertTrue(wb.discover(result["state"], "Problem HTTP field")["hits"])
         self.assertEqual(result["recovery"]["status"], "exercised")
         self.assertEqual(before, self.applied["state"])
+
+    def test_verified_backup_preserves_standard_excerpt_evidence_through_recovery(self):
+        expected = self.applied["state"]
+        with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            db = Path(directory) / "standards.sqlite"
+            copy_path = db.with_name("standards-backup.sqlite")
+            for source_id, source in expected["received"].items():
+                inbox.receive(db, source_id, source)
+            entry, = expected["journal"]
+            inbox.commit(db, "draft-four", base_position=0, **{k: entry[k] for k in ("patch", "batch", "analysis", "route")})
+            self.assertEqual(inbox.snapshot(db)["state"], expected)
+            physical = db.read_bytes()
+            report = inbox.check_inbox(db)
+            saved = inbox.backup(db, copy_path, expected_report=report, audit_journal=True)
+            self.assertEqual(saved["positions"], {"reconciliation": 1, "intake": 31})
+            self.assertEqual(saved["journal_audit"], "rebuilt-in-memory")
+            self.assertEqual(inbox.check_inbox(copy_path, expected_report=report), report)
+
+            source = inbox.show_source(copy_path, "draft-04")["record"]
+            self.assertNotIn("text", source)
+            self.assertEqual(source["excerpts"], expected["received"]["draft-04"]["excerpts"])
+            self.assertEqual(source["origin"], expected["received"]["draft-04"]["origin"])
+            self.assertIn("IETF Trust", source["origin"]["legalNotice"])
+            trail = inbox.evidence(copy_path, "draft-four-field", locate_quotes=True)
+            citation, = trail["citations"]
+            self.assertEqual(citation["quote_locations"]["basis"], "recorded-source-bytes")
+            match, = citation["quote_locations"]["matches"]
+            excerpt, = [row for row in source["excerpts"] if row["startByte"] <= match["startByte"] < match["endByte"] <= row["endByte"]]
+            offset = excerpt["startByte"]
+            self.assertEqual(excerpt["text"].encode()[match["startByte"] - offset:match["endByte"] - offset],
+                             citation["quote"].encode())
+
+            restored = inbox.restore(copy_path, "undo-draft-four", base_position=1,
+                                     request={"baseRevision": 1, "targetPosition": 0, "reason": "Exercise backup recovery."})
+            former = inbox.evidence(copy_path, "draft-four-field")
+            self.assertEqual(former["status"], "historical-claim")
+            self.assertEqual(former["citations"][0]["coverage"], "pending")
+            self.assertEqual(inbox.pending(copy_path)["pending_count"], 31)
+            inbox.replay(copy_path, "redo-draft-four", base_position=2, journal_position=0, base_revision=restored["revision"])
+            replayed = inbox.evidence(copy_path, "draft-four-field", locate_quotes=True)
+            self.assertEqual(replayed["claim"], trail["claim"])
+            self.assertEqual(replayed["citations"], trail["citations"])
+            self.assertEqual(inbox.check_inbox(copy_path, audit_journal=True)["positions"], {"reconciliation": 3, "intake": 31})
+            self.assertEqual(db.read_bytes(), physical)
 
     def test_gap_spanning_or_changed_excerpt_is_never_accepted_as_source_prose(self):
         source = copy.deepcopy(self.first["protocol"]["frozen"]["before"]["received"]["draft-04"])

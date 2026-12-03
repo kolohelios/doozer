@@ -624,6 +624,19 @@ receipts, or explicitly select `draft-04` with `prepare-batch --source-id` for
 local review. The staging report includes both backup fingerprints. Neither
 staging nor preparation authorizes provider transmission.
 
+To advance an existing curated inbox without changing it, use:
+
+```sh
+nix develop --command python -m scripts.standards_maintenance \
+  --checkpoint checkpoint-06 --stage-inbox --from-db runs/standards-cutoff.sqlite \
+  --output runs/standards-later-cutoff.sqlite
+```
+
+The command audits the copied journal, requires every existing source to match
+the selected cutoff, and receives newly eligible sources as pending. Earlier
+receipts and reconciled claims stay intact. Staging backward fails if the inbox
+contains later sources; it never strips evidence to simulate an earlier view.
+
 ```sh
 nix develop --command python -m scripts.standards_maintenance \
   --checkpoint checkpoint-02 --source-id draft-04 \

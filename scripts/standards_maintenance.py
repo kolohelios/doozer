@@ -52,8 +52,8 @@ def _checkpoint(plan, checkpoint_id):
     return checkpoint
 
 
-def stage_inbox(checkpoint_id, output):
-    """Publish a fresh local inbox of eligible pending excerpts, without preparing a patch."""
+def stage_inbox(checkpoint_id, output, *, from_db=None):
+    """Publish a new inbox with eligible excerpts, optionally extending a verified copy."""
     output = Path(output)
     if output.exists() or output.is_symlink():
         raise FileExistsError("output exists; no overwrite")
@@ -62,11 +62,20 @@ def stage_inbox(checkpoint_id, output):
     sources, _ = source_records(capture, plan, checkpoint)
     keys = sorted(sources, key=lambda key: (sources[key]["origin"]["versionNotBefore"], key))
     with TemporaryDirectory(prefix=".doozer-stage-", dir=output.parent) as directory:
-        staged = Path(directory) / "pending.sqlite"
-        inbox.receive_batch(staged, [{"source_id": key, "source": sources[key]} for key in keys])
+        staged = Path(directory) / "cutoff.sqlite"
+        if from_db is not None:
+            inbox.backup(from_db, staged, audit_journal=True)
+            existing = inbox.snapshot(staged)["state"]["received"]
+            if not existing.keys() <= sources.keys():
+                raise ValueError("inbox contains sources unavailable at this cutoff; no historical filtering")
+            if any(source != sources[key] for key, source in existing.items()):
+                raise ValueError("inbox source disagrees with the curated cutoff record")
+            keys = [key for key in keys if key not in existing]
+        if keys or from_db is None:
+            inbox.receive_batch(staged, [{"source_id": key, "source": sources[key]} for key in keys])
         result = inbox.backup(staged, output)
     return {**result, "status": "cutoff-staged-pending", "checkpoint": checkpoint_id,
-            "as_of": checkpoint["asOf"], "network_calls": 0, "canonical_acceptance": False}
+            "as_of": checkpoint["asOf"], "newly_received": len(keys), "network_calls": 0, "canonical_acceptance": False}
 
 
 def prepare(checkpoint_id, *, state=None, source_id=None, maintenance=False):
@@ -260,7 +269,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, help="New private artifact; only model_messages() is prospective model input")
     parser.add_argument("--checkpoint")
-    parser.add_argument("--stage-inbox", action="store_true", help="Write a new pending SQLite inbox instead of a preparation artifact")
+    parser.add_argument("--stage-inbox", action="store_true", help="Write a new SQLite inbox instead of a preparation artifact")
+    parser.add_argument("--from-db", help="With --stage-inbox, extend an existing curated inbox in a new copy")
     parser.add_argument("--state", help="Existing local workbench/inspection artifact containing state")
     parser.add_argument("--source-id", help="Explicit eligible unprocessed artifact; default oldest available version")
     parser.add_argument("--maintenance", action="store_true")
@@ -270,8 +280,10 @@ def main(argv=None):
     if args.stage_inbox:
         if not args.checkpoint or any((args.state, args.source_id, args.maintenance, args.prepared, args.proposal)):
             parser.error("--stage-inbox requires --checkpoint and cannot be combined with patch options")
-        print(json.dumps(stage_inbox(args.checkpoint, args.output)))
+        print(json.dumps(stage_inbox(args.checkpoint, args.output, from_db=args.from_db)))
         return 0
+    if args.from_db is not None:
+        parser.error("--from-db requires --stage-inbox")
     if bool(args.prepared) != bool(args.proposal):
         parser.error("--prepared and --proposal are required together")
     if args.prepared and (args.checkpoint or args.state or args.source_id or args.maintenance):

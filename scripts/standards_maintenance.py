@@ -81,8 +81,9 @@ def stage_inbox(checkpoint_id, output, *, from_db=None):
 def prepare(checkpoint_id, *, state=None, from_db=None, source_id=None, maintenance=False):
     if state is not None and from_db is not None:
         raise ValueError("choose a saved state or an inbox, not both")
-    if from_db is not None:
-        state = inbox.snapshot(from_db)["state"]
+    saved = inbox.snapshot(from_db) if from_db is not None else None
+    if saved is not None:
+        state = saved["state"]
     capture, plan = replay.load()
     approval = replay.approval_status(capture, plan)
     settings = wb.export_cue(sorted((wb.ROOT / "experiments/workbench").glob("*.cue")))["standardsMaintenance"]
@@ -138,6 +139,9 @@ def prepare(checkpoint_id, *, state=None, from_db=None, source_id=None, maintena
               "implementation_sha256": implementation(),
               "evaluation": {"original_full_context_approval": approval, "original_reference": plan["references"][checkpoint_id],
                              "boundary": "Approved meanings refer to the original full cutoff contexts, not this partial working view or a generated patch. No semantic score or automatic acceptance follows."}}
+    if saved is not None:
+        frozen["commit_binding"] = {"base_position": saved["reconciliation_position"],
+                                    "expected_state_sha256": inbox.state_digest(saved["state"])}
     return {"status": "idle-no-unprocessed-source" if mode == "idle" else "prepared-offline-batch",
             "protocol": {"sha256": proposer.digest(frozen), "frozen": frozen}, "network_calls": 0, "canonical_acceptance": False}
 
@@ -238,7 +242,8 @@ def inspect_proposal(prepared, raw):
         if not {c["source"] for c in citations} <= set(frozen["shown_sources"]):
             raise ValueError("proposal cites source text outside the transmitted context")
         analysis = {"assertions": additions or copy.deepcopy(list(before["claims"].values()))}
-        after = wb.commit(before, patch, frozen["batch"], analysis, {"action": "analyze"}, maintenance=frozen["mode"] == "maintenance")
+        route = {"action": "analyze"}
+        after = wb.commit(before, patch, frozen["batch"], analysis, route, maintenance=frozen["mode"] == "maintenance")
     except (ValueError, KeyError, TypeError, OverflowError, RecursionError) as error:
         result.update(status="rejected-not-applied", failure={"type": type(error).__name__, "detail": str(error)})
         return result
@@ -258,6 +263,11 @@ def inspect_proposal(prepared, raw):
         raise ValueError("actual batch rollback/replay mismatch")
     result["recovery"] = {"status": "exercised", "material_recovered": True,
                           "restored": view(restored, title=title), "replayed": view(replayed, title=title), "state": replayed}
+    if "commit_binding" in frozen:
+        request = {**frozen["commit_binding"], "patch": patch, "analysis": analysis, "route": route}
+        if frozen["mode"] == "ingest":
+            request["batch"] = frozen["batch"]
+        result["durable_request"] = request
     return result
 
 

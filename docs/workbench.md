@@ -650,6 +650,15 @@ the curated cutoff exactly; stage the cutoff first if receipts are missing.
 Only the selected pending artifact and sources cited by active claims enter
 the local message preview.
 
+Inspect a saved patch with `--prepared` and `--proposal` as below. If the
+preparation came from an inbox and the inspected patch changes state, the report
+includes a `durable_request` object. After reviewing the report, save that object
+unchanged as a separate JSON file and pass it to `source_inbox commit --request`
+(or `maintain --request` for source-free maintenance). The request is bound to the
+original reconciliation position and inbox state, including pending receipts.
+Intervening intake requires fresh preparation and inspection. This is a
+saved-patch request, not an inspection receipt or semantic approval.
+
 ```sh
 nix develop --command python -m scripts.standards_maintenance \
   --checkpoint checkpoint-02 --source-id draft-04 \

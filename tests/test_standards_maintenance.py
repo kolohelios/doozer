@@ -67,6 +67,7 @@ class StandardsMaintenanceTests(unittest.TestCase):
         self.assertIn("unreconciled", handbook)
         self.assertEqual(result["semantic_judgment"], "pending-human-review")
         self.assertFalse(result["canonical_acceptance"])
+        self.assertNotIn("durable_request", result)
         graph = provenance.project(result["state"], dataset_id="standards-batch-test", projection_title=loop.TITLE)
         self.assertTrue(any("# HTTP problem details" in n.get("prov:value", "") for n in graph["@graph"]))
 
@@ -159,6 +160,40 @@ class StandardsMaintenanceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unavailable at this cutoff"):
                 loop.prepare("checkpoint-02", from_db=later)
             self.assertEqual(later.read_bytes(), later_physical)
+
+            prepared_batch = json.loads(prepared.read_text())
+            candidate = proposal(prepared_batch, claim_id="draft-five-introduction", text="Draft 05 includes an introduction.")
+            invalid = copy.deepcopy(candidate)
+            invalid["operations"][0]["assertion"]["evidence"] = [{"source": "draft-03", "quote": "1.  Introduction"}]
+            rejection = inspect(prepared_batch, invalid)
+            self.assertEqual(rejection["status"], "rejected-not-applied")
+            self.assertNotIn("durable_request", rejection)
+            proposal_file, report_file = root / "candidate.json", root / "inspection.json"
+            proposal_file.write_text(json.dumps(candidate))
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(loop.main(["--prepared", str(prepared), "--proposal", str(proposal_file),
+                                            "--output", str(report_file)]), 0)
+            report = json.loads(report_file.read_text())
+            self.assertEqual(report["status"], "applied-in-isolated-copy")
+            self.assertEqual(later.read_bytes(), later_physical)
+            request_file = root / "commit.json"
+            request_file.write_text(json.dumps(report["durable_request"]))
+            args = ["commit", "--operation-id", "draft-five", "--request", str(request_file)]
+            stale = root / "intervening.sqlite"
+            inbox.backup(later, stale)
+            inbox.receive(stale, "intervening", {"kind": "observation", "anchor": "fixture:intervening",
+                                                "scope": "Test only", "text": "Unrelated local intake."})
+            stale_before = inbox.snapshot(stale)
+            with self.assertRaisesRegex(ValueError, "inbox state changed since inspection"):
+                inbox.main(["--db", str(stale), *args])
+            self.assertEqual(inbox.snapshot(stale), stale_before)
+            receipts = []
+            for _ in range(2):
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(inbox.main(["--db", str(later), *args]), 0)
+                receipts.append(json.loads(output.getvalue()))
+            self.assertEqual(*receipts)
+            self.assertEqual(inbox.snapshot(later)["state"], report["state"])
 
     def test_verified_backup_preserves_standard_excerpt_evidence_through_recovery(self):
         expected = self.applied["state"]

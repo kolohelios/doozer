@@ -920,6 +920,18 @@ print('ack')
         saved = inbox.backup(self.path, copy_path)
         digest = expected["reconciliation_sha256"]
         self.assertEqual(saved["reconciliation_sha256"], digest)
+        report_path = self.path.with_suffix(".backup.json")
+        report_path.write_text(json.dumps(saved))
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(copy_path), "check-inbox", "--expected-report", str(report_path)]), 0)
+        self.assertEqual(json.loads(output.getvalue()), expected)
+        for field in ("positions", "intake_sha256", "reconciliation_sha256"):
+            with self.subTest(missing=field), self.assertRaisesRegex(ValueError, "requires both positions and fingerprints"):
+                inbox.check_inbox(copy_path, expected_report={key: value for key, value in saved.items() if key != field})
+        with self.assertRaisesRegex(ValueError, "positions do not match"):
+            inbox.check_inbox(copy_path, expected_report={**saved, "positions": {"intake": 0, "reconciliation": 1}})
+        with self.assertRaisesRegex(ValueError, "not both"):
+            inbox.check_inbox(copy_path, expected_report=saved, expected_reconciliation_sha256=digest)
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(inbox.main(["--db", str(copy_path), "check-inbox",
                                          "--expected-reconciliation-sha256", digest]), 0)
@@ -933,6 +945,8 @@ print('ack')
         self.assertNotEqual(checked["reconciliation_sha256"], digest)
         with self.assertRaisesRegex(ValueError, "reconciliation fingerprint does not match"):
             inbox.check_inbox(copy_path, expected_reconciliation_sha256=digest)
+        with self.assertRaisesRegex(ValueError, "reconciliation fingerprint does not match"):
+            inbox.check_inbox(copy_path, expected_report=saved)
         self.assertEqual(copy_path.read_bytes(), physical)
 
     def test_intake_fingerprint_detects_truncated_tail_and_reordered_receipts(self):
@@ -960,7 +974,10 @@ print('ack')
         self.assertEqual(inbox.check_inbox(copy_path)["positions"]["intake"], 2)
         with self.assertRaisesRegex(ValueError, "intake fingerprint does not match"):
             inbox.check_inbox(copy_path, expected_intake_sha256=digest)
-        self.assertEqual(inbox.check_inbox(self.path)["intake_sha256"], digest)
+        original = inbox.check_inbox(self.path)
+        self.assertEqual(original["intake_sha256"], digest)
+        with self.assertRaisesRegex(ValueError, "intake fingerprint does not match"):
+            inbox.check_inbox(copy_path, expected_report=original)
 
     def test_inbox_check_rejects_noncanonical_intake_and_receipt_gaps(self):
         inbox.receive(self.path, "count-one", SOURCE)

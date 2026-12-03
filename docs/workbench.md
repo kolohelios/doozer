@@ -1628,8 +1628,13 @@ The comparison reports net changes, not semantic equivalence or intermediate eve
 
 ```sh
 nix develop --command python -m scripts.source_inbox --db runs/inbox.sqlite \
-  backup --output runs/inbox-backup.sqlite
+  backup --output runs/inbox-backup.sqlite > runs/inbox-backup-report.json
+nix develop --command python -m scripts.source_inbox --db runs/inbox-backup.sqlite \
+  check-inbox --expected-report runs/inbox-backup-report.json
 ```
+
+Keep the report separately from the copy. `--expected-report` checks both
+positions and both fingerprints together; an incomplete report is rejected.
 
 `backup` copies one consistent SQLite read snapshot and reports the intake and
 reconciliation positions in the copy. Before publishing, it checks SQLite
@@ -1645,8 +1650,8 @@ Both commands also report `reconciliation_sha256`, covering the logical
 reconciliation state, journal, operation receipts, and recorded inspection
 hashes. Use `check-inbox --expected-reconciliation-sha256 HASH` to verify it
 against a separately saved value. Intake alone does not change this fingerprint.
-Neither fingerprint covers the cached projection or rejection log. It never overwrites
-an existing path. Run `check-inbox` against an existing original or backup to
+Neither fingerprint covers the cached projection or rejection log. The backup
+command never overwrites an existing database. Run `check-inbox` against an existing original or backup to
 perform the same checks without writing. Add `--audit-journal` to rebuild up
 to 256 reconciliation entries in memory using the current workbench rules.
 It checks each reconstructed entry and the final logical state, including

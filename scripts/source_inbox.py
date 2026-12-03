@@ -595,10 +595,26 @@ def _intake_digest(state):
     return digest.hexdigest()
 
 
-def check_inbox(path, *, audit_journal=False, expected_intake_sha256=None, expected_reconciliation_sha256=None):
+def check_inbox(path, *, audit_journal=False, expected_intake_sha256=None, expected_reconciliation_sha256=None,
+                expected_report=None):
     """Check SQLite and local receipt/journal consistency without modifying the inbox."""
+    if expected_report is not None:
+        if expected_intake_sha256 is not None or expected_reconciliation_sha256 is not None:
+            raise ValueError("use an expected report or individual fingerprints, not both")
+        if not isinstance(expected_report, dict):
+            raise ValueError("invalid expected inbox report")
+        positions = expected_report.get("positions")
+        fingerprints = [expected_report.get(key) for key in ("intake_sha256", "reconciliation_sha256")]
+        if (not isinstance(positions, dict) or set(positions) != {"reconciliation", "intake"}
+                or any(type(value) is not int or value < 0 for value in positions.values())
+                or any(not isinstance(value, str) or len(value) != 64
+                       or any(char not in "0123456789abcdef" for char in value) for value in fingerprints)):
+            raise ValueError("expected inbox report requires both positions and fingerprints")
+        expected_intake_sha256, expected_reconciliation_sha256 = fingerprints
     with _reader(path) as db:
         (reconciliation, intake), state, receipts, inspections = _check_inbox(db)
+    if expected_report is not None and positions != {"reconciliation": reconciliation, "intake": intake}:
+        raise ValueError("inbox positions do not match the expected report")
     digest = _intake_digest(state)
     if expected_intake_sha256 is not None and digest != expected_intake_sha256:
         raise ValueError("intake fingerprint does not match")
@@ -1262,6 +1278,7 @@ def main(argv=None):
     backlog = modes.add_parser("pending", help="List pending source IDs in intake order, without payloads")
     backlog.add_argument("--limit", type=int, default=20, help="Maximum rows to display (1–256)")
     check = modes.add_parser("check-inbox", help="Check SQLite and receipt/journal consistency without writes")
+    check.add_argument("--expected-report", help="Verify both positions and fingerprints from a saved backup or check report")
     check.add_argument("--expected-intake-sha256", help="Require a match to a previously recorded intake fingerprint")
     check.add_argument("--expected-reconciliation-sha256", help="Require a match to a recorded reconciliation fingerprint")
     check.add_argument("--audit-journal", action="store_true", help="Rebuild up to 256 reconciliation entries in memory")
@@ -1398,9 +1415,13 @@ def main(argv=None):
     elif args.mode == "pending":
         print(json.dumps(pending(args.db, limit=args.limit), indent=2))
     elif args.mode == "check-inbox":
+        expected = _read_bounded_json(args.expected_report, MAX_COMMIT_BYTES) if args.expected_report is not None else None
+        if args.expected_report is not None and not isinstance(expected, dict):
+            raise ValueError("invalid expected inbox report")
         print(json.dumps(check_inbox(args.db, audit_journal=args.audit_journal,
                                      expected_intake_sha256=args.expected_intake_sha256,
-                                     expected_reconciliation_sha256=args.expected_reconciliation_sha256)))
+                                     expected_reconciliation_sha256=args.expected_reconciliation_sha256,
+                                     expected_report=expected)))
     elif args.mode == "backup":
         print(json.dumps(backup(args.db, args.output, audit_journal=args.audit_journal)))
     elif args.mode == "projection":

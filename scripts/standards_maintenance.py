@@ -303,7 +303,9 @@ def inspect_proposal(prepared, raw):
     title = frozen.get("projection_title", TITLE)
     changed = wb.material(after) != wb.material(before)
     result.update(status="applied-in-isolated-copy" if patch["operations"] else "processing-only-in-isolated-copy" if changed else "no-op-in-isolated-copy",
-                  state=after, derived_analysis=analysis, before=view(before, title=title), after=view(after, title=title), semantic_judgment="pending-human-review")
+                  state=after, derived_analysis=analysis, before=view(before, title=title), after=view(after, title=title),
+                  scope_impact=wb.scope_impact(before, after), citation_impact=wb.citation_impact(before, after),
+                  semantic_judgment="pending-human-review")
     if not changed:
         result["recovery"] = {"status": "not-exercised-no-change"}
         return result

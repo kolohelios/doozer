@@ -138,6 +138,25 @@ class StandardsMaintenanceTests(unittest.TestCase):
         self.assertEqual(wb.resolve(result["state"], "draft-four-field")["id"], "draft-version-history")
         self.assertTrue(wb.discover(result["state"], "Problem HTTP field")["hits"])
         self.assertEqual(result["recovery"]["status"], "exercised")
+        self.assertEqual(result["citation_impact"]["changes"], [])
+        self.assertEqual(result["scope_impact"]["lost_active_scopes"], [])
+
+        amended = copy.deepcopy(candidate)
+        replacement = amended["operations"][0]["assertion"]
+        replacement["evidence"][0]["quote"] = "The Problem HTTP Field"
+        replacement["scope"] = "Draft transition overview"
+        inspected = inspect(prepared, amended)
+        self.assertEqual(inspected["status"], "applied-in-isolated-copy")
+        old = before["claims"]["draft-four-field"]
+        self.assertEqual(inspected["citation_impact"]["changes"], [{
+            "retired_claim_id": old["id"], "replacement_id": replacement["id"], "missing_exact_citations": old["evidence"],
+        }])
+        self.assertEqual(inspected["scope_impact"]["lost_active_scopes"], [{
+            "scope": old["scope"], "historical_claim_ids": [old["id"]],
+        }])
+        self.assertEqual(inspected["scope_impact"]["added_active_scopes"], [replacement["scope"]])
+        self.assertEqual(inspected["state"]["history"][old["id"]], old)
+        self.assertEqual(inspected["semantic_judgment"], "pending-human-review")
         self.assertEqual(before, self.applied["state"])
 
     def test_stage_cutoff_into_new_pending_inbox(self):

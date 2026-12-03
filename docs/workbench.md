@@ -704,8 +704,12 @@ the curated cutoff exactly; stage the cutoff first if receipts are missing.
 Only the selected pending artifact and sources cited by active claims enter
 the local message preview.
 
-Inspect a saved patch with `--prepared` and `--proposal` as below. If the
-preparation came from an inbox and the inspected patch changes state, the report
+Inspect a saved patch with `--prepared` and `--proposal` as below. Review
+`scope_impact` for changes to exact active scope membership and `citation_impact`
+for retiring claims whose replacements do not carry the same exact quotations.
+Even a shorter quote from the same source is flagged; the original quotation
+remains in history. These are review cues, not rejection rules or semantic
+judgments. If the preparation came from an inbox and the patch changes state, the report
 includes a `durable_request` object. After reviewing the report, save that object
 unchanged as a separate JSON file and pass it to `source_inbox commit --request`
 (or `maintain --request` for source-free maintenance). The request is bound to the

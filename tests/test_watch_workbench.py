@@ -330,7 +330,9 @@ class WatchWorkbenchTests(unittest.TestCase):
             original = db.read_bytes()
             with redirect_stdout(io.StringIO()) as report:
                 self.assertEqual(inbox.main(["--db", str(db), "backup", "--output", str(copy), "--audit-journal"]), 0)
-            self.assertEqual(json.loads(report.getvalue()), {
+            backup = json.loads(report.getvalue())
+            self.assertEqual(backup.pop("intake_sha256"), inbox.check_inbox(db)["intake_sha256"])
+            self.assertEqual(backup, {
                 "status": "backup-created", "positions": {"reconciliation": 3, "intake": 2},
                 "journal_audit": "rebuilt-in-memory",
             })

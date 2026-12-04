@@ -2412,6 +2412,14 @@ An older reconciliation prefix reproduces its own timeline without exposing
 later versions or claiming to reconstruct historical intake. Reads do not
 change the database. Only standalone, whole-text documents are supported.
 
+A recovery check restores the contested prefix after convergence. The guide
+revision becomes pending again without another intake receipt. The current
+reader withholds, while a read at the restore position reproduces the
+24–26 minute conflict and the earlier agreed prefix remains readable. Exact
+replay recovers the agreed timeline and source hashes without receiving the
+guide again. Repeating the replay request returns the same receipt. The test
+also rebuilds the journal in memory.
+
 ```sh
 nix develop --command python -m unittest discover -s tests -p test_condition_revision_sequence.py -v
 ```

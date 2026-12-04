@@ -48,6 +48,43 @@ class BookingTrialTests(unittest.TestCase):
             for private in (CONSOLIDATED, "31 minutes", "reader_tasks", "Capture the booking change instructions."):
                 self.assertNotIn(private, prompt)
 
+    def test_recorded_summaries_add_hits_without_retiring_existing_guidance(self):
+        archive = wb.ROOT / "experiments/workbench/results/booking-maintenance-pair.json"
+        result = json.loads(archive.read_text())
+        self.assertEqual((result["attempts"], result["known_cost_usd"], result["unknown_billing"]), (2, 0.009784, 0))
+        self.assertFalse(result["canonical_acceptance"])
+        self.assertEqual(result["scope"], SCOPE)
+        for case, record in result["cases"].items():
+            with self.subTest(case=case):
+                snapshot = inbox_trial.reference_snapshot(case)
+                seed = snapshot["state"]
+                inspected = inbox_trial.inspect(inbox_trial.checkpoint(snapshot), record["response_content"].encode())
+                self.assertEqual(inspected["status"], record["proposal_status"])
+                request = inspected["inspection"]["request"]
+                after = wb.maintain(seed, request["patch"], request["analysis"], request["route"])
+                self.assertEqual({key: after["claims"][key] for key in seed["claims"]}, seed["claims"])
+                self.assertEqual(after["received"], seed["received"])
+                added, = after["claims"].keys() - seed["claims"].keys()
+                self.assertEqual([citation["source"] for citation in after["claims"][added]["evidence"]], ["notice"])
+                restored = wb.restore(after, {"baseRevision": after["revision"], "targetPosition": 1, "reason": "Verify replay."})
+                replayed = wb.replay(restored, 1, base_revision=restored["revision"])
+                self.assertEqual(wb.material(restored), wb.material(seed))
+                self.assertEqual(wb.material(replayed), wb.material(after))
+                for state, view in zip((seed, after, restored, replayed), record["reader_views"], strict=True):
+                    self.assertEqual(len(state["journal"]), view["position"])
+                    self.assertEqual(sorted(wb.scoped_claims(state, SCOPE)), view["active_ids"])
+                    for query, expected in view["search_hits"].items():
+                        hits = wb.discover(state, query, scope=SCOPE)["hits"]
+                        self.assertEqual([hit["claim"]["id"] for hit in hits], expected)
+                for claim_id, expected in record["verified_quotes_at_apply"].items():
+                    trail = wb.claim_evidence(after, claim_id, locate_quotes=True)
+                    self.assertEqual(trail["status"], "active-claim")
+                    citations = []
+                    for citation in trail["citations"]:
+                        span, = citation["quote_locations"]["matches"]
+                        citations.append({key: citation[key] for key in ("source", "anchor", "quote")} | span)
+                    self.assertEqual(citations, expected)
+
     def test_controls_distinguish_source_ids_from_exact_relevant_quotes(self):
         with TemporaryDirectory() as directory:
             seed = Path(directory) / "seed.sqlite"

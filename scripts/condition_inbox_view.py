@@ -9,7 +9,7 @@ import sqlite3
 
 from scripts import condition_context, condition_item_view as reader, condition_trial as trial
 from scripts import maintenance_proposer as proposer
-from scripts import source_inbox as inbox, workbench as wb
+from scripts import source_inbox as inbox
 
 
 def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, **query):
@@ -19,14 +19,11 @@ def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, 
                    or not isinstance(key, str) or not key for label, key in selected.items())
             or len(set(selected.values())) != len(selected)):
         raise ValueError("select distinct durable source IDs under exact source labels")
-    saved = inbox.snapshot(path)
-    state = saved["state"]
-    if at_position is not None:
-        state = wb.reconciliation_prefix(state, at_position)
-    position = saved["reconciliation_position"] if at_position is None else at_position
+    state, positions = inbox._reader_state(path, at_position)
     processed = set(state["processed"])
-    pending = sorted(state["received"].keys() - processed) if at_position is None else None
-    base = {"reconciliation_position": position, "pending": pending, "source_ids": dict(selected),
+    pending = sorted(state["received"].keys() - processed) if positions["intake"] is not None else None
+    base = {"positions": positions, "reconciliation_position": positions["reconciliation"],
+            "pending": pending, "source_ids": dict(selected),
             "boundary": "Explicit source selection only; no inferred supersession or completeness."}
     if at_position is not None:
         base["boundary"] += " Historical intake and pending coverage are not reconstructed."

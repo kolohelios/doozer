@@ -2444,8 +2444,13 @@ nix develop --command python -m scripts.condition_inbox_view \
 
 `case` selects the experimental rubric; the selected IDs supply the text.
 Omit `at_position` for the current read, or omit the minute bounds for the
-whole trial range. A rendered timeline exits zero, including timelines with
-contested segments. A whole-view hold or rejected extraction returns JSON
+whole trial range. Current results report both `positions.reconciliation` and
+`positions.intake` from the same snapshot, including when pending input blocks
+the view. Historical results report `positions.intake: null` and `pending:
+null`; they do not reconstruct historical intake. Restore and replay advance
+reconciliation without advancing intake, so the positions are not a substitute
+for checking `pending`. A rendered timeline exits zero, including timelines
+with contested segments. A whole-view hold or rejected extraction returns JSON
 with exit status 2; malformed requests fail on standard error. This command
 never creates or updates an inbox.
 

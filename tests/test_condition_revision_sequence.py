@@ -63,6 +63,7 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             reconcile(path, *selections[0].values())
             old = render(0)
             self.assertEqual((old["status"], old["pending"]), ("timeline", []))
+            self.assertEqual(old["positions"], {"reconciliation": 1, "intake": 2})
             self.assertEqual(old["segments"], reader.timeline("badges", *snapshots[0], **QUERY)["segments"])
             for step, label in ((1, "sign"), (2, "guide")):
                 key = selections[step][label]
@@ -74,6 +75,7 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
                     self.assertEqual(pending["status"], "source-selection-unavailable")
                     self.assertEqual(pending["unavailable_sources"], {label: "not-processed"})
                     self.assertEqual(pending["pending"], [key])
+                    self.assertEqual(pending["positions"], {"reconciliation": step, "intake": step + 2})
                     past = render(step - 1)
                     self.assertEqual((past["status"], past["segments"]), ("pending-intake", []))
                     unavailable = render(step, at_position=step)
@@ -82,6 +84,7 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
                 reconcile(path, key)
                 current = render(step)
                 self.assertEqual(current["reconciliation_position"], step + 1)
+                self.assertEqual(current["positions"], {"reconciliation": step + 1, "intake": step + 2})
                 self.assertEqual(current["source_ids"], selections[step])
                 self.assertEqual(current["source_anchors"], {"sign": "fixture://permit/sign", "guide": "fixture://permit/guide"})
                 self.assertEqual(current["status"], "timeline", current.get("failure"))
@@ -91,6 +94,7 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             for step in range(3):
                 historical = render(step, at_position=step + 1)
                 self.assertIsNone(historical["pending"])
+                self.assertEqual(historical["positions"], {"reconciliation": step + 1, "intake": None})
                 self.assertEqual(historical["segments"], reader.timeline("badges", *snapshots[step], **QUERY)["segments"])
             self.assertEqual(render(0, at_position=1)["source_sha256"], old["source_sha256"])
 
@@ -107,6 +111,7 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
                 pending = render(2)
                 self.assertEqual((pending["status"], pending["pending"], pending["unavailable_sources"], pending["segments"]),
                                  ("source-selection-unavailable", ["guide-new"], {"guide": "not-processed"}, []))
+                self.assertEqual(pending["positions"], {"reconciliation": 4, "intake": 4})
                 self.assertEqual(render(1)["status"], "pending-intake")
             self.assertEqual(render(1, at_position=4)["segments"], conflict["segments"])
             self.assertEqual(render(2, at_position=3)["segments"], agreed["segments"])
@@ -122,6 +127,7 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertEqual(current["pending"], [])
             self.assertEqual(current["segments"], agreed["segments"])
             self.assertEqual(current["source_sha256"], agreed["source_sha256"])
+            self.assertEqual(current["positions"], {"reconciliation": 5, "intake": 4})
             self.assertEqual(inbox.activity(path)["positions"], (5, 4))
             self.assertEqual(inbox.check_inbox(path, audit_journal=True)["journal_audit"], "rebuilt-in-memory")
 
@@ -154,11 +160,13 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertEqual(current.returncode, 2, current.stderr)
             view = json.loads(current.stdout)
             self.assertEqual((view["status"], view["pending"], view["segments"]), ("pending-intake", ["sign-new"], []))
+            self.assertEqual(view["positions"], {"reconciliation": 1, "intake": 3})
             self.assertNotIn(pending, current.stdout)
             pinned = run(json.dumps({**request, "at_position": 1}))
             self.assertEqual(pinned.returncode, 0, pinned.stderr)
             view = json.loads(pinned.stdout)
             self.assertIsNone(view["pending"])
+            self.assertEqual(view["positions"], {"reconciliation": 1, "intake": None})
             self.assertEqual(view["source_ids"], selection)
             self.assertEqual(view["segments"], reader.timeline("badges", value, proposal, **QUERY)["segments"])
             for payload, message in ((json.dumps({**request, "at_position": True}), "nonnegative reconciliation position"),

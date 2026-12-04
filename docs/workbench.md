@@ -2449,8 +2449,17 @@ whole trial range. Current results report both `positions.reconciliation` and
 the view. Historical results report `positions.intake: null` and `pending:
 null`; they do not reconstruct historical intake. Restore and replay advance
 reconciliation without advancing intake, so the positions are not a substitute
-for checking `pending`. A rendered timeline exits zero, including timelines
-with contested segments. A whole-view hold or rejected extraction returns JSON
+for checking `pending`.
+
+To require the positions you previously observed, include
+`"expected_positions": {"reconciliation": 1, "intake": 2}` in the request.
+A mismatch returns `position-mismatch` with the expected and observed
+positions and no timeline. For a historical read the expectation must match
+`at_position` and use `null` intake. A match does not clear pending intake or
+prove that source content is identical across different inboxes.
+
+A rendered timeline exits zero, including timelines with contested segments.
+A position mismatch, whole-view hold, or rejected extraction returns JSON
 with exit status 2; malformed requests fail on standard error. This command
 never creates or updates an inbox.
 

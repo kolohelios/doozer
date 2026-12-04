@@ -1930,6 +1930,51 @@ apply at position 2, restore at 3, and exact replay at 4 recovered the expected
 views with intake fixed at 2. Both seeds stayed unchanged. The native reports
 are local at `runs/booking-a-live.json` and `runs/booking-b-live.json`.
 
+#### Read-only booking card
+
+Can the reader get a simpler, verifiable answer without making the stored
+knowledge smaller? On the reviewed `booking-a` seed, a fixture-bound reader card
+puts the two time windows together, using existing claim text. The portal row
+shows the original quotations from both documents. The desk row preserves the
+explicit portal prohibition and links to the original notice passage. The card
+returns no guidance for paid bookings: the retained sources do not establish
+that procedure. A lexical hit on `booking` does not change that answer.
+
+```sh
+nix develop --command python -m scripts.booking_reader
+nix develop --command python -m scripts.booking_reader --booking unpaid --minutes 30
+nix develop --command python -m scripts.booking_reader --booking paid
+nix develop --command python -m scripts.booking_reader --compare
+```
+
+Omit the time to show both routes. Optionally read the saved seed with
+`--db runs/booking-a-seed.sqlite`; otherwise the command reconstructs it in
+memory. The authored grouping and applicability are pinned to this exact
+snapshot. A changed snapshot is refused, not silently assigned the same rules.
+Each row shows the source anchors, literal quotations and byte ranges, and which
+active claims supply them. It is a projection, not a claim or independent source.
+No model calls, intake, commits, or cache refresh are involved.
+
+The offline comparison uses the unchanged seed, the recorded A response, an
+authored consolidation retaining both portal quotations, and the reader card over
+the unchanged seed:
+
+| View | Active claims | Read both routes | Also see explicit portal prohibition | Reach all three original passages |
+| --- | ---: | ---: | ---: | ---: |
+| Unchanged | 3 | 2 | 2 | 3 |
+| Recorded addition | 4 | 1 | 2 | 2 |
+| Authored consolidation | 2 | 2 | 2 | 2 |
+| Reader card | 3 | 1 | 1 | 1 |
+
+The last three columns count the minimum displayed units to consult, where a
+unit is a claim or the grouped card. The recorded summary covers both routes
+in one claim, but omits the explicit prohibition in its own wording and does
+not cite the guide. Its first-place lexical hits tie on score and sort first
+by claim ID. The card exposes all three passages from one view; verifying them
+against the originals still involves two distinct documents. This is an authored
+task walk-through with known scope and time inputs, not a measured reader study,
+a general retrieval improvement, or a test of automatic grouping.
+
 ### Local SQLite backup
 
 ```sh

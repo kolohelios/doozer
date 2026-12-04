@@ -1,11 +1,12 @@
 """Item-scoped reader for the offline linked-condition experiment."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
 
-from scripts import condition_compile as compiler, condition_context, condition_trial as trial
+from scripts import condition_compile as compiler, condition_context, condition_trial as trial, maintenance_proposer as proposer
 
 
 HEADING = re.compile(rf"the return instructions below are for {condition_context.LABEL} ({condition_context.LABEL})s\.")
@@ -204,8 +205,31 @@ def _change_kinds(before, after):
 
 def compare_timelines(case, value, before, after, *, audience, item=None, first=0, last=trial.MAX_MINUTES):
     """Compare two proposals against the same retained source text."""
+    return _compare_timelines(case, value, before, value, after, audience=audience, item=item, first=first, last=last)
+
+
+def compare_source_revisions(case, before_value, before, after_value, after, *, audience, item=None,
+                             first=0, last=trial.MAX_MINUTES):
+    """Compare proposal views on separately supplied source versions, not on inferred supersession."""
+    if any(before_value[key] != after_value[key] for key in ("audiences", "routes")):
+        raise ValueError("source revision comparison requires the same audience and route labels")
+    revisions = {}
+    for side, value in (("before", before_value), ("after", after_value)):
+        sources = value["sources"]
+        if not isinstance(sources, dict) or any(not isinstance(key, str) or not re.fullmatch(condition_context.LABEL, key)
+                                                or not isinstance(text, str) for key, text in sources.items()):
+            raise ValueError("source revisions must map source IDs to literal text")
+        revisions[side] = {key: sha256(text.encode()).hexdigest() for key, text in sorted(sources.items())}
+    old, new = revisions["before"], revisions["after"]
+    changed = [key for key in sorted(old.keys() | new.keys()) if old.get(key) != new.get(key)]
+    result = _compare_timelines(case, before_value, before, after_value, after,
+                                audience=audience, item=item, first=first, last=last)
+    return {**result, "source_sha256": revisions, "changed_sources": changed}
+
+
+def _compare_timelines(case, before_value, before, after_value, after, *, audience, item, first, last):
     before, after = (timeline(case, value, raw, audience=audience, item=item, first=first, last=last)
-                     for raw in (before, after))
+                     for value, raw in ((before_value, before), (after_value, after)))
     result = {"audience": audience, "item": item, "first": first, "last": last, "changes": []}
     if before["status"] != "timeline" or after["status"] != "timeline":
         return {**result, "status": "comparison-unavailable",
@@ -224,6 +248,15 @@ def compare_timelines(case, value, before, after, *, audience, item=None, first=
     return {**result, "status": "changed" if result["changes"] else "unchanged"}
 
 
+def _read_comparison_input(path):
+    maximum = 1024 * 1024
+    with path.open("rb") as stream:
+        data = stream.read(maximum + 1)
+    if len(data) > maximum:
+        raise ValueError("comparison input exceeds 1 MiB")
+    return data
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Replay an item timeline from the saved comparison trial.")
     parser.add_argument("--case", default="badges", choices=trial.EVIDENCE_CASES)
@@ -231,8 +264,11 @@ def main(argv=None):
     parser.add_argument("--item", required=True)
     parser.add_argument("--first", type=int, default=0)
     parser.add_argument("--last", type=int, default=trial.MAX_MINUTES)
-    parser.add_argument("--compare-proposal", type=Path, help="Compare the saved trial with a local proposal on the same sources")
+    parser.add_argument("--compare-proposal", type=Path, help="Compare the saved trial with a local proposal")
+    parser.add_argument("--compare-sources", type=Path, help="Optional revised source-ID to text JSON map for the local proposal")
     args = parser.parse_args(argv)
+    if args.compare_sources is not None and args.compare_proposal is None:
+        parser.error("--compare-sources requires --compare-proposal")
     archive = trial.DIR / "results/condition-compilation-pair.json"
     raw = json.loads(archive.read_text())["cases"][args.case]["response_content"].encode()
     try:
@@ -241,12 +277,12 @@ def main(argv=None):
         if args.compare_proposal is None:
             result = timeline(args.case, value, raw, **query)
         else:
-            maximum = 1024 * 1024
-            with args.compare_proposal.open("rb") as stream:
-                candidate = stream.read(maximum + 1)
-            if len(candidate) > maximum:
-                raise ValueError("comparison proposal exceeds 1 MiB")
-            result = compare_timelines(args.case, value, raw, candidate, **query)
+            candidate = _read_comparison_input(args.compare_proposal)
+            if args.compare_sources is None:
+                result = compare_timelines(args.case, value, raw, candidate, **query)
+            else:
+                sources = proposer.parse_proposal(_read_comparison_input(args.compare_sources), max_depth=2)
+                result = compare_source_revisions(args.case, value, raw, {**value, "sources": sources}, candidate, **query)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, allow_nan=False))

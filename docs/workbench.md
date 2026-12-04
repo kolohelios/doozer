@@ -2420,6 +2420,37 @@ replay recovers the agreed timeline and source hashes without receiving the
 guide again. Repeating the replay request returns the same receipt. The test
 also rebuilds the journal in memory.
 
+To read an existing inbox without running the test harness, pass a saved
+comparison-extraction proposal and a JSON request to the read-only command:
+
+```sh
+nix develop --command python -m scripts.condition_inbox_view \
+  --db INBOX.sqlite --request QUERY.json --proposal PROPOSAL.json
+```
+
+```json
+{
+  "case": "badges",
+  "selected": {"sign": "sign-old", "guide": "guide-old"},
+  "audiences": ["visitor"],
+  "routes": ["basket", "usher"],
+  "audience": "visitor",
+  "item": "permit",
+  "first": 0,
+  "last": 35,
+  "at_position": 1
+}
+```
+
+`case` selects the experimental rubric; the selected IDs supply the text.
+Omit `at_position` for the current read, or omit the minute bounds for the
+whole trial range. A rendered timeline exits zero, including timelines with
+contested segments. A whole-view hold or rejected extraction returns JSON
+with exit status 2; malformed requests fail on standard error. This command
+never creates or updates an inbox.
+
+Run the durable regression cases with:
+
 ```sh
 nix develop --command python -m unittest discover -s tests -p test_condition_revision_sequence.py -v
 ```

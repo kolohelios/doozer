@@ -2,6 +2,8 @@
 
 import json
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -122,6 +124,50 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertEqual(current["source_sha256"], agreed["source_sha256"])
             self.assertEqual(inbox.activity(path)["positions"], (5, 4))
             self.assertEqual(inbox.check_inbox(path, audit_journal=True)["journal_audit"], "rebuilt-in-memory")
+
+    def test_durable_cli_reads_current_hold_and_historical_view_from_saved_files(self):
+        snapshots = sequence()
+        value, proposal = snapshots[0]
+        selection = {"sign": "sign-old", "guide": "guide-old"}
+        request = {"case": "badges", "selected": selection, **QUERY,
+                   **{key: value[key] for key in ("audiences", "routes")}}
+        with TemporaryDirectory() as directory:
+            db, query, raw = (Path(directory) / name for name in ("inbox.sqlite", "query.json", "proposal.json"))
+            for label, key in selection.items():
+                receive(db, key, value["sources"][label])
+            reconcile(db, *selection.values())
+            pending = snapshots[1][0]["sources"]["sign"]
+            receive(db, "sign-new", pending)
+            original = db.read_bytes()
+            raw.write_bytes(proposal)
+
+            def run(payload):
+                query.write_text(payload)
+                result = subprocess.run([sys.executable, "-m", "scripts.condition_inbox_view", "--db", str(db),
+                                         "--request", str(query), "--proposal", str(raw)], capture_output=True, text=True, timeout=15)
+                self.assertEqual(db.read_bytes(), original)
+                self.assertEqual(raw.read_bytes(), proposal)
+                self.assertEqual(query.read_text(), payload)
+                return result
+
+            current = run(json.dumps(request))
+            self.assertEqual(current.returncode, 2, current.stderr)
+            view = json.loads(current.stdout)
+            self.assertEqual((view["status"], view["pending"], view["segments"]), ("pending-intake", ["sign-new"], []))
+            self.assertNotIn(pending, current.stdout)
+            pinned = run(json.dumps({**request, "at_position": 1}))
+            self.assertEqual(pinned.returncode, 0, pinned.stderr)
+            view = json.loads(pinned.stdout)
+            self.assertIsNone(view["pending"])
+            self.assertEqual(view["source_ids"], selection)
+            self.assertEqual(view["segments"], reader.timeline("badges", value, proposal, **QUERY)["segments"])
+            for payload, message in ((json.dumps({**request, "at_position": True}), "nonnegative reconciliation position"),
+                                     (json.dumps({**request, "last": -1}), "invalid inclusive timeline range"),
+                                     ('{"case":"badges","case":"badges"}', "duplicate JSON")):
+                error = run(payload)
+                self.assertEqual(error.returncode, 2)
+                self.assertEqual(error.stdout, "")
+                self.assertIn(message, error.stderr)
 
     def assert_literal_citations(self, view, sources):
         for row in view["rows"]:

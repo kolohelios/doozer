@@ -1975,6 +1975,49 @@ against the originals still involves two distinct documents. This is an authored
 task walk-through with known scope and time inputs, not a measured reader study,
 a general retrieval improvement, or a test of automatic grouping.
 
+#### Automatic grouping under a narrow input contract
+
+Can a read-only view derive groups without a card authored for each case, and
+refuse to choose when a simpler view would hide a material distinction? The
+[conditional reader](../scripts/conditional_reader.py) tests this on fresh
+synthetic drop-off rules. It takes an explicit scope and whole minutes before
+closing. It recognizes only single instructions in a controlled language,
+such as “When at most 20 minutes remain before closing, use the return-slot.”
+Both the active claim and each of its literal quotations must map to the same
+route and time window. Every quote must be the entire text of a processed,
+standalone document in that scope. The view groups identical routes and
+windows, retaining every original claim and citation with its byte range.
+
+| Challenge | Observed behavior |
+| --- | --- |
+| Different wording and sources, same effective window | `more than 20` and `at least 21` group with both literal citations; minute 20 still uses its own rule. |
+| Same route in overlapping but different windows | Both windows stay visible rather than being flattened. |
+| Two matching records versus a different instruction at exactly 20 | Both routes remain visible and the read is contested. At 19 the ordinary rule applies. |
+| Missing time coverage or a different exact scope | No procedure is established for that question in the snapshot. |
+| Unparsed class exception, revoked wording quoted out of context, or claim and quote with different cutoffs | Show the unresolved claim and evidence without endorsing a route. |
+| Superseded claim cited by its replacement | The old claim is not shown as current; the reader cannot interpret its role in the new claim's evidence and abstains. |
+| Pending intake or too many scoped claims | Expose the pending IDs without using their text, or refuse the over-limit view rather than truncating it. |
+
+The same reader also abstains on the original natural-language booking seed.
+This separates grouping once the conditions are understood from interpreting
+conditions in the first place. The current reader does neither general prose
+interpretation nor precedence inference. It conservatively withholds when any
+active claim in the exact scope is unrecognized or any intake is pending,
+even when the material might turn out to be unrelated. A grouped row is not
+an independent source or a vote for its route. An ambiguous or partial view
+cannot be used as a selected decision.
+
+```sh
+nix develop --command python -m unittest discover -s tests -p test_conditional_reader.py -v
+nix develop --command python -m scripts.conditional_reader \
+  --db runs/booking-a-seed.sqlite --scope 'unpaid room booking changes' --minutes 30
+```
+
+The tests exercise positive and adversarial cases and compare the durable
+inbox before and after a read, including its file bytes. The probe made no
+model calls. It tests whether grouping and abstention work mechanically given
+expressible rules, not whether arbitrary prose can be interpreted reliably.
+
 ### Local SQLite backup
 
 ```sh

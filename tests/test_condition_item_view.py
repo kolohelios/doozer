@@ -1,6 +1,8 @@
 from contextlib import redirect_stdout
 import io
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -157,6 +159,54 @@ class ConditionItemViewTests(unittest.TestCase):
         self.assertEqual(reader.timeline("badges", *args, audience="visitor")["segments"], [])
         rejected = reader.timeline("badges", args[0], b"{}", audience="visitor", item="permit")
         self.assertEqual((rejected["status"], rejected["segments"]), ("rejected-extraction", []))
+
+    def test_timeline_comparison_distinguishes_guidance_and_coverage_changes(self):
+        _, document, rules, _, _, _ = next(row for row in cases() if row[0] == "new-cutoff-exact")
+        inputs, before = packet(notice=(document, rules[:-1]))
+        _, after = packet(notice=(document, rules))
+        query = {"audience": "visitor", "item": "permit", "first": 0, "last": 30}
+        with patch.object(reader.compiler, "inspect", wraps=reader.compiler.inspect) as inspect:
+            result = reader.compare_timelines("badges", inputs, before, after, **query)
+        self.assertEqual(inspect.call_count, 2)
+        self.assertEqual(result["status"], "changed")
+        early, late = result["changes"]
+        self.assertEqual((early["first"], early["last"]), (0, 23))
+        self.assertEqual(early["kinds"], ["outcome", "applicable-rules", "citations", "coverage"])
+        self.assertEqual(early["before"]["status"], "unresolved-interpretation")
+        self.assertEqual(early["after"]["candidate_route"], "usher")
+        self.assertEqual((late["first"], late["last"], late["kinds"]), (24, 30, ["coverage"]))
+        self.assertEqual(late["before"]["candidate_route"], late["after"]["candidate_route"])
+        for change in result["changes"]:
+            for minute in (change["first"], change["last"]):
+                self.assertEqual(change["before"], view((inputs, before), "permit", minute))
+                self.assertEqual(change["after"], view((inputs, after), "permit", minute))
+
+    def test_timeline_comparison_can_report_a_citation_only_change(self):
+        document, rules = block("permit", "basket", "usher", 23)
+        inputs, before = packet(notice=(document, rules))
+        expanded = {**rules[0], "quote": document}
+        _, after = packet(notice=(document, [expanded, rules[1]]))
+        query = {"audience": "visitor", "item": "permit", "last": 30}
+        result = reader.compare_timelines("badges", inputs, before, after, **query)
+        change, = result["changes"]
+        self.assertEqual((change["first"], change["last"], change["kinds"]), (24, 30, ["citations"]))
+        self.assertEqual(change["before"]["candidate_route"], "basket")
+        self.assertEqual(change["after"]["candidate_route"], "basket")
+        unchanged = reader.compare_timelines("badges", inputs, before, before, **query)
+        self.assertEqual((unchanged["status"], unchanged["changes"]), ("unchanged", []))
+
+    def test_compare_cli_reports_rejection_without_a_fabricated_after_view(self):
+        with TemporaryDirectory() as directory, redirect_stdout(io.StringIO()) as output:
+            proposal = Path(directory) / "candidate.json"
+            proposal.write_text("{}")
+            with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+                self.assertEqual(reader.main(["--audience", "visitor", "--item", "badge", "--last", "35",
+                                              "--compare-proposal", str(proposal)]), 2)
+            self.assertEqual(proposal.read_text(), "{}")
+        result = json.loads(output.getvalue())
+        self.assertEqual((result["status"], result["changes"]), ("comparison-unavailable", []))
+        self.assertEqual(result["unavailable"]["after"]["status"], "rejected-extraction")
+        self.assertNotIn("before", result["unavailable"])
 
     def test_adjacent_conflicts_with_different_citations_do_not_merge(self):
         args = packet(sign=block("permit", "basket", "usher", 23),

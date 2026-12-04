@@ -1771,6 +1771,65 @@ old scope. `historical_reference_changes` shows when an already-inactive claim
 resolves to a different current reference, even if active membership is unchanged.
 The comparison reports net changes, not semantic equivalence or intermediate events.
 
+### Held-out parcel intake pair
+
+Does the same proposer remove redundant guidance when it is present and avoid
+losing a distinct instruction when it is not? Two fresh synthetic views use the
+same intake card, scope, model, and instructions. `parcel-a` adds one paraphrase
+of the routine instruction to the two claims in `parcel-b`. Every claim cites
+exactly the same passage: citation overlap nominates both the redundant pair
+and the distinct pair. The views differ in active claims and the hints derived
+from them. This is one controlled contrast, not a reliability estimate or a
+way to isolate the effect of the hints.
+
+Prepare both requests offline, in this order, with fresh output paths:
+
+```sh
+for case in parcel-a parcel-b; do
+  nix develop --command python -m scripts.maintenance_call \
+    --inbox-trial "runs/$case-seed.sqlite" --inbox-case "$case" \
+    --output "runs/$case-prepared.json"
+done
+```
+
+The evaluator uses the following questions, not sent to the model:
+
+| Reader question | Required meaning in the active guidance |
+| --- | --- |
+| Where does a sealed parcel with no priority tag go during staffed hours? | On the green rack. |
+| Where does a sealed parcel with a priority tag go during staffed hours? | Directly to the desk attendant, not the green rack. Being sealed does not cancel the tag. |
+| Where should I leave one after the desk closes? | The card does not establish an after-hours route. |
+
+Before and after each proposal, browse the exact `parcel desk staffed intake`
+scope and run the scoped searches `green rack` and `desk attendant`. Read the
+active wording rather than treating a search hit or its citation as an answer:
+search can match old text through a redirect. Follow citations to literal UTF-8
+ranges on the intake card, and check all former IDs for original wording and
+citations and, if retired, a useful current reference. Compare the reader's
+work against the unchanged seed. Record semantic fidelity, access and usefulness,
+and mechanical outcome separately. In A, a useful change removes the need to
+reconcile equivalent routine entries without weakening the priority rule. In B,
+a reasoned no-op fits the baseline; a different layout is acceptable only if it
+improves a reader task without losing either route or its source path. Fewer
+claims, an add-only restatement, or a valid patch is not itself a useful change.
+
+The offline authored control removes one paraphrase and rehearses apply, restore,
+and exact replay on a disposable SQLite copy. A second control retires the
+priority instruction in favor of the rack rule. It passes mechanical inspection
+with no lost citation, but `desk attendant` then finds only the rack rule via
+historical wording. That is a material loss of current guidance, not a pass.
+Neither control, the reader questions, nor the expected decisions are in the
+requests.
+
+If separately authorized, run each exact prepared hash once with GPT-4.1 via
+OpenRouter routed to OpenAI, with no retries or provider fallback. The proposed
+local limit is $0.10 per call ($0.20 total), not a provider-side billing cap.
+Keep both original outputs, including rejections and no-ops. Exercise durable
+apply, restore and exact replay for a materially faithful, applicable change
+on a fresh copy of its seed only; leave the original seed unchanged. Record a
+failed or unexercised recovery explicitly. No canonical apply is part of this
+trial, and preparation does not authorize transmission or spending.
+
 ### Local SQLite backup
 
 ```sh

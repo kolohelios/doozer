@@ -2401,6 +2401,17 @@ rather than treating the unchanged quotes as agreement, and the receipt for
 convergence does not match. This tests reader behavior on explicit snapshots,
 not automatic extraction or an inference that the later source has authority.
 
+The same sequence also runs through a disposable SQLite inbox. The read-only
+[adapter](../scripts/condition_inbox_view.py) maps proposal labels to exact
+caller-selected source IDs and exposes their recorded anchors and text hashes.
+It does not choose the newest version or infer that it supersedes another.
+The current view withholds while intake is pending, even if the query still
+selects the old documents. Pending text never enters the compiler. After
+processing, the selected sources reproduce the explicit-snapshot timelines.
+An older reconciliation prefix reproduces its own timeline without exposing
+later versions or claiming to reconstruct historical intake. Reads do not
+change the database. Only standalone, whole-text documents are supported.
+
 ```sh
 nix develop --command python -m unittest discover -s tests -p test_condition_revision_sequence.py -v
 ```

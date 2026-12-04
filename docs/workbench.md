@@ -2289,8 +2289,12 @@ label alongside audience and time. It uses the heading the linker already
 verified, without adding item aliases or widening the grammar. With no item
 selected, it lists the item labels found and returns no route. With an item
 selected, it only groups rules for that item. An unresolved source still
-blocks a route, as does recognized guidance for that audience whose item is
-unknown: neither can safely be assumed irrelevant.
+blocks a route unless the linker recognizes the entire source and every item
+heading names a different item. That decision uses the source text, not the
+proposal or source ID. The reader reports such sources separately with literal
+heading spans; they remain unresolved when queried for their own item.
+Recognized guidance whose item is unknown, mixed sources that include the
+requested item, and sources with unrecognized text still block a route.
 
 The unchanged permit and token case now gives `basket` for permits and `tray`
 for tokens at 24 minutes. At 23 minutes, the permit view keeps both the usher
@@ -2299,6 +2303,12 @@ permit sources still shows a conflict and their respective citations. The
 reader carries the literal heading span so the selected scope can be checked.
 The prior transfer probe and its false-conflict result remain unchanged. This
 is an offline view, not free-text scope inference or a canonical change.
+
+In the scope check, a token-only document with an omitted rule no longer
+blocks the permit answer. The same document still blocks the token answer.
+Appending a permit block or an unrecognized sentence about permits restores
+the hold, even though the proposed extraction still lists only token rules.
+The linker grammar and frozen baseline are unchanged.
 
 ```sh
 nix develop --command python -m unittest discover -s tests -p test_condition_item_view.py -v

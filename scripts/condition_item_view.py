@@ -8,6 +8,24 @@ from scripts import condition_compile as compiler, condition_context, condition_
 HEADING = re.compile(rf"the return instructions below are for {condition_context.LABEL} ({condition_context.LABEL})s\.")
 
 
+def _item(heading):
+    match = HEADING.fullmatch(heading.lower())
+    return match[1] if match else None
+
+
+def _disjoint_headings(text, audiences, routes, item):
+    """Use only scope established across a complete recognized source, not its proposal."""
+    anchors = condition_context.scoped_sentences(text, audiences, routes)
+    headings = []
+    for start, end in sorted({anchor["links"]["audience-heading"] for anchor in anchors}):
+        quote = text[start:end]  # The scoped grammar accepts only ASCII.
+        label = _item(quote)
+        if label is None or label == item:
+            return []
+        headings.append({"item": label, "quote": quote, "startByte": start, "endByte": end})
+    return headings
+
+
 def read(case, value, raw, *, audience, minutes, item=None):
     """Bind an explicit item query to headings the frozen linker verified."""
     if audience not in value["audiences"]:
@@ -18,7 +36,7 @@ def read(case, value, raw, *, audience, minutes, item=None):
         raise ValueError("query requires an exact singular item label")
     checked = compiler.inspect(case, value, raw, linked=True)
     if checked["status"] == "rejected-extraction":
-        return {**checked, "item": item, "rows": [], "candidate_route": None}
+        return {**checked, "item": item, "rows": [], "candidate_route": None, "disjoint_unresolved_sources": {}}
 
     items = {}
     unscoped = set()
@@ -26,17 +44,25 @@ def read(case, value, raw, *, audience, minutes, item=None):
         if row["audience"] != audience:
             continue
         heading = row.get("context_spans", {}).get("audience-heading", {}).get("quote", "")
-        match = HEADING.fullmatch(heading.lower())
-        if match is None:
+        label = _item(heading)
+        if label is None:
             unscoped.add(row["source"])
         else:
-            items.setdefault(match[1], []).append(row)
+            items.setdefault(label, []).append(row)
     dispositions = checked["source_dispositions"]
+    disjoint = {}
     if item is None:
         view = {"status": "item-required", "rows": [], "candidate_route": None,
                 "unresolved_sources": sorted({key for key, value in dispositions.items() if value == "unresolved"} | unscoped)}
     else:
         # Unscoped instructions might apply to the selected item. Do not silently discard them.
         dispositions = {**dispositions, **dict.fromkeys(unscoped, "unresolved")}
-        view = trial.project(items.get(item, []), dispositions, audience=audience, minutes=minutes)
-    return {**view, "item": item, "available_items": sorted(items), "unscoped_sources": sorted(unscoped)}
+        for source, status in dispositions.items():
+            if status == "unresolved" and source not in unscoped:
+                headings = _disjoint_headings(value["sources"][source], value["audiences"], value["routes"], item)
+                if headings:
+                    disjoint[source] = headings
+        relevant = {source: status for source, status in dispositions.items() if source not in disjoint}
+        view = trial.project(items.get(item, []), relevant, audience=audience, minutes=minutes)
+    return {**view, "item": item, "available_items": sorted(items), "unscoped_sources": sorted(unscoped),
+            "disjoint_unresolved_sources": disjoint}

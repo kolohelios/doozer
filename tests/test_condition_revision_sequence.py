@@ -113,6 +113,9 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
                                  ("source-selection-unavailable", ["guide-new"], {"guide": "not-processed"}, []))
                 self.assertEqual(pending["positions"], {"reconciliation": 4, "intake": 4})
                 self.assertEqual(render(1)["status"], "pending-intake")
+                stale = render(2, expected_positions=agreed["positions"])
+                self.assertEqual(stale, {"status": "position-mismatch", "positions": {"reconciliation": 4, "intake": 4},
+                                         "expected_positions": agreed["positions"], "segments": []})
             self.assertEqual(render(1, at_position=4)["segments"], conflict["segments"])
             self.assertEqual(render(2, at_position=3)["segments"], agreed["segments"])
             self.assertEqual(render(2, at_position=4)["unavailable_sources"], {"guide": "not-processed"})
@@ -128,6 +131,9 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertEqual(current["segments"], agreed["segments"])
             self.assertEqual(current["source_sha256"], agreed["source_sha256"])
             self.assertEqual(current["positions"], {"reconciliation": 5, "intake": 4})
+            self.assertEqual(render(2, expected_positions=current["positions"]), current)
+            self.assertEqual(render(2, at_position=3, expected_positions={"reconciliation": 3, "intake": None})["segments"],
+                             agreed["segments"])
             self.assertEqual(inbox.activity(path)["positions"], (5, 4))
             self.assertEqual(inbox.check_inbox(path, audit_journal=True)["journal_audit"], "rebuilt-in-memory")
 
@@ -162,7 +168,17 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertEqual((view["status"], view["pending"], view["segments"]), ("pending-intake", ["sign-new"], []))
             self.assertEqual(view["positions"], {"reconciliation": 1, "intake": 3})
             self.assertNotIn(pending, current.stdout)
-            pinned = run(json.dumps({**request, "at_position": 1}))
+            expected = {"reconciliation": 1, "intake": 2}
+            stale = run(json.dumps({**request, "expected_positions": expected}))
+            self.assertEqual(stale.returncode, 2, stale.stderr)
+            self.assertEqual(json.loads(stale.stdout), {"status": "position-mismatch", "expected_positions": expected,
+                                                       "positions": {"reconciliation": 1, "intake": 3}, "segments": []})
+            self.assertNotIn(pending, stale.stdout)
+            matching = run(json.dumps({**request, "expected_positions": {"reconciliation": 1, "intake": 3}}))
+            self.assertEqual(matching.returncode, 2, matching.stderr)
+            self.assertEqual(json.loads(matching.stdout)["status"], "pending-intake")
+            pinned = run(json.dumps({**request, "at_position": 1,
+                                     "expected_positions": {"reconciliation": 1, "intake": None}}))
             self.assertEqual(pinned.returncode, 0, pinned.stderr)
             view = json.loads(pinned.stdout)
             self.assertIsNone(view["pending"])
@@ -171,6 +187,10 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertEqual(view["segments"], reader.timeline("badges", value, proposal, **QUERY)["segments"])
             for payload, message in ((json.dumps({**request, "at_position": True}), "nonnegative reconciliation position"),
                                      (json.dumps({**request, "last": -1}), "invalid inclusive timeline range"),
+                                     (json.dumps({**request, "expected_positions": {"reconciliation": True, "intake": 3}}),
+                                      "expected_positions requires"),
+                                     (json.dumps({**request, "at_position": 1, "expected_positions": expected}), "null intake"),
+                                     (json.dumps({**request, "expected_positions": None}), "must be a JSON object"),
                                      ('{"case":"badges","case":"badges"}', "duplicate JSON")):
                 error = run(payload)
                 self.assertEqual(error.returncode, 2)

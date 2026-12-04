@@ -12,14 +12,34 @@ from scripts import maintenance_proposer as proposer
 from scripts import source_inbox as inbox
 
 
-def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, **query):
+def _validate_positions(at_position, expected):
+    def position(value):
+        return type(value) is int and value >= 0
+
+    if at_position is not None and not position(at_position):
+        raise ValueError("at_position must be a nonnegative reconciliation position")
+    if expected is None:
+        return
+    if (not isinstance(expected, dict) or set(expected) != {"reconciliation", "intake"}
+            or not position(expected["reconciliation"]) or
+            (at_position is None and not position(expected["intake"]))):
+        raise ValueError("expected_positions requires nonnegative reconciliation and intake positions for a current read")
+    if at_position is not None and (expected["reconciliation"] != at_position or expected["intake"] is not None):
+        raise ValueError("historical expected_positions requires the pinned reconciliation position and null intake")
+
+
+def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, expected_positions=None, **query):
     """Use one read snapshot; selection is not a supersession decision."""
     if (not isinstance(selected, dict) or not selected
             or any(not isinstance(label, str) or not re.fullmatch(condition_context.LABEL, label)
                    or not isinstance(key, str) or not key for label, key in selected.items())
             or len(set(selected.values())) != len(selected)):
         raise ValueError("select distinct durable source IDs under exact source labels")
+    _validate_positions(at_position, expected_positions)
     state, positions = inbox._reader_state(path, at_position)
+    if expected_positions is not None and expected_positions != positions:
+        return {"status": "position-mismatch", "positions": positions,
+                "expected_positions": dict(expected_positions), "segments": []}
     processed = set(state["processed"])
     pending = sorted(state["received"].keys() - processed) if positions["intake"] is not None else None
     base = {"positions": positions, "reconciliation_position": positions["reconciliation"],
@@ -50,7 +70,7 @@ def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, 
 def _read_request(path):
     request = proposer.parse_proposal(reader._read_comparison_input(path), max_depth=3)
     required = {"case", "selected", "audiences", "routes", "audience", "item"}
-    optional = {"first", "last", "at_position"}
+    optional = {"first", "last", "at_position", "expected_positions"}
     if not isinstance(request, dict) or not required <= request.keys() <= required | optional:
         raise ValueError("invalid timeline request fields")
     if request["case"] not in trial.EVIDENCE_CASES:
@@ -69,8 +89,11 @@ def _read_request(path):
     first, last = request.get("first", 0), request.get("last", trial.MAX_MINUTES)
     if not reader._valid_minute(first) or not reader._valid_minute(last) or first > last:
         raise ValueError("invalid inclusive timeline range")
-    if "at_position" in request and (type(request["at_position"]) is not int or request["at_position"] < 0):
+    if "at_position" in request and request["at_position"] is None:
         raise ValueError("at_position must be a nonnegative reconciliation position")
+    if "expected_positions" in request and request["expected_positions"] is None:
+        raise ValueError("expected_positions must be a JSON object")
+    _validate_positions(request.get("at_position"), request.get("expected_positions"))
     return request
 
 

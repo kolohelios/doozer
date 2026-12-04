@@ -111,7 +111,7 @@ def project(rows, dispositions, *, audience, minutes):
         rule = conditional_reader.Rule(row["first"], row["last"], row["route"])
         if row["audience"] == audience and rule.matches(minutes):
             groups.setdefault((rule, row["effect"]), []).append(
-                {key: row[key] for key in ("source", "anchor", "quote", "startByte", "endByte", "support") if key in row})
+                {key: row[key] for key in ("source", "anchor", "quote", "startByte", "endByte", "support", "comparison_spans") if key in row})
     candidates = [{"route": rule.route, "first": rule.first, "last": rule.last, "effect": effect, "citations": cites}
                   for (rule, effect), cites in groups.items()]
     uses = {row["route"] for row in candidates if row["effect"] == "use"}

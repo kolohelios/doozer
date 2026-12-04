@@ -2166,6 +2166,36 @@ without the full marker “For guests.” That diagnostic does not reflect a los
 scope. No arm demonstrated complete preservation. The native reports remain
 local at `runs/condition-<arm>-live.json`.
 
+A follow-up removes endpoint arithmetic from the model's job. On those same
+packets, the model proposes a comparison, a threshold in whole minutes
+remaining, and the literal phrase inside the rule quote. Local code checks the
+phrase against a narrow recognizer, then intersects the comparisons. For
+example, “hasn't closed yet” maps to strictly more than zero minutes, so
+minute zero is excluded. A comparison with no upper cutoff compiles to an
+open end. No endpoint is accepted from the model.
+
+Authored controls preserve the late badge window, the tray conflict, and
+the source paths under the existing reader rubric. Recognized phrases paired
+with the wrong comparison, unrelated literal phrases, and phrases outside
+the rule quote lead to withholding, not endpoint repair. The recognizer is
+intentionally limited and includes phrases from these packets. It does not
+resolve scope, negation, omitted conjuncts, or whether a comparison belongs to
+the instruction rather than to surrounding context. The follow-up reuses
+known cases to diagnose failure modes, not to measure generalization. The
+prompt, output contract, and local interpretation change together, so a result
+would not isolate their individual effects. Prior outputs remain unchanged.
+
+```sh
+for arm in badges-compile trays-compile; do
+  nix develop --command python -m scripts.maintenance_call \
+    --condition-compile "$arm" --output "runs/condition-$arm-prepared.json"
+done
+```
+
+Preparation only. Live submission requires separate approval of the exact
+hashes: one GPT-4.1 call per packet via OpenRouter routed to OpenAI, no retries
+or fallback, and $0.20 in total as a local limit. No guidance is committed.
+
 ### Local SQLite backup
 
 ```sh

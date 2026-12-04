@@ -1,0 +1,13 @@
+{
+  "lockers": [
+    ["sign", "unpaid", "use", "kiosk", 16, null],
+    ["handbook", "unpaid", "use", "kiosk", 16, null],
+    ["handbook", "unpaid", "use", "attendant", 0, 15],
+    ["handbook", "unpaid", "do-not-use", "kiosk", 0, 15]
+  ],
+  "kits": [
+    ["collection-guide", "walk-in", "use", "intake-desk", 1, null],
+    ["collection-guide", "class", "use", "loading-door", 0, 10],
+    ["class-note", "class", "use", "reception", 10, 10]
+  ]
+}

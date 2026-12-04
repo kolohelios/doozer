@@ -2075,6 +2075,32 @@ that they also direct walk-ins at minute zero, although the guide says
 “before closing.” These are diagnostic observations, not repaired successes.
 The native reports were neither changed nor resubmitted.
 
+The follow-up keeps the same two synthetic packets, prompt messages, model,
+and routing, but requests strict JSON Schema output rather than generic JSON.
+The schema requires a `sources` wrapper and an explicit entry for every source.
+Provider support is part of what the live test will exercise; local CUE and
+literal-span checks still run on the untouched response. A provider rejection
+or invalid result ends that attempt without retry or repair.
+
+The original task checks still run. A separate evaluator compares the full
+windows per source, audience, and effect, allowing adjacent interval splits
+but distinguishing an invented finite end from `null`. A direct walk-in
+query at minute zero checks that “before closing” does not include closing.
+These new checks stay outside the request, and the first trial is not rescored.
+The follow-up reuses inputs to isolate the format change; it is not a held-out
+test or a measure of extraction reliability.
+
+```sh
+for case in lockers kits; do
+  nix develop --command python -m scripts.maintenance_call \
+    --condition-trial "$case" --condition-structured \
+    --output "runs/condition-$case-structured-prepared.json"
+done
+```
+
+This only prepares the follow-up. Any submission needs separate approval of
+each new protocol hash under the same one-call, $0.10-per-packet local limits.
+
 ### Local SQLite backup
 
 ```sh

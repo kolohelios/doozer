@@ -2115,6 +2115,40 @@ general extraction reliability. No inbox or canonical state was changed. The
 native reports remain local at `runs/condition-lockers-structured-live.json`
 and `runs/condition-kits-structured-live.json`.
 
+The next [paired comparison](../experiments/workbench/condition-evidence-prose.json)
+uses two fresh synthetic packets. Badge returns test two source paths for one
+route, a prohibition, scope inherited from earlier text, and closing itself.
+Tray returns test an exclusive closing boundary, a conflict at exactly twelve
+minutes, and a proposed change that is not an instruction. Each packet goes to
+GPT-4.1 with strict JSON Schema twice: the quote arm asks for one contiguous
+quote per rule, and the fields arm also asks for literal, same-source support
+for the audience, the lower bound, and any finite upper bound. The prompt and
+schema change together to request that extra evidence. No other payload settings
+or source text change. Each call sees only its own packet.
+
+The [frozen evaluator](../experiments/workbench/condition-evidence-tasks.json)
+checks whole windows, reader questions, and quote fragments for the individual
+fields. The quote arm can provide all of those fragments in one citation. The
+fields arm can use separate spans, but each has to support the field it names.
+A finite upper bound requires a quote; `null` requires no upper-bound quote.
+The local gate locates literal spans; it does not decide whether they justify
+the rule. An authored control passes the gate with a real but irrelevant quote
+and an invented cap. This comparison reports those misses separately from
+structural rejection and does not treat extra citations as evidence of improvement.
+
+```sh
+for arm in badges-quote badges-fields trays-fields trays-quote; do
+  nix develop --command python -m scripts.maintenance_call \
+    --condition-evidence "$arm" --output "runs/condition-$arm-prepared.json"
+done
+```
+
+Preparation only. If separately approved, run once per exact hash in that
+order, no retries or provider fallback, with a $0.10-per-call local limit
+($0.40 total). Preserve native results and stop on unknown billing. This is
+two paired examples, not a reliability estimate or a test of automatic
+acceptance. No guidance is committed.
+
 ### Local SQLite backup
 
 ```sh

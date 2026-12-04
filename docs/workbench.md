@@ -2339,10 +2339,14 @@ nix develop --command python -m scripts.condition_item_view \
   --audience visitor --item badge --first 0 --last 35
 ```
 
-The saved badge replay splits at minute 31. It shows the leaflet's host
-handoff and slot prohibition for minutes 0–30, then the leaflet's slot rule
-for minutes 31–35. Both windows withhold a selected route: the placard has no
-verified item heading in this view. In the permit test, by contrast, the
+The saved badge replay splits at minute 31. It shows the host handoff and
+slot prohibition for minutes 0–30, then groups the leaflet and placard slot
+rules for minutes 31–35. Earlier, both windows withheld because the placard
+has no item heading. The reader now uses the exact `badge` mention in the
+same verified sentence as the placard's comparison and preserves its byte
+range. This covers only the existing badge sentence form. A generic rule
+cannot inherit an item from another sentence, even in the same quote, and
+negated or withdrawn text still blocks guidance. In the permit test, the
 omitted late prohibition blocks minutes 0–23 but not 24 onward. This command
 reads the existing trial artifacts only; it does not call a model or write
 an inbox.

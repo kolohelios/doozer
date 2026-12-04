@@ -102,7 +102,8 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
                 raise ValueError("snapshot rewrites immutable claim history")
             wb.check_evidence(claim, available, canonical=True)
         snapshot = entity("knowledge-snapshot", {"position": position, "view": view}, **{
-            "doozer:datasetId": dataset_id, "doozer:journalPosition": position, "doozer:localRevision": view["revision"],
+            "doozer:datasetId": dataset_id, "doozer:journalPosition": position, "doozer:reconciliationPosition": position,
+            "doozer:localRevision": view["revision"],
             "prov:hadMember": [ref(claims[key]) for key in sorted(view["claims"])],
             "doozer:processedSources": [ref(sources[key]) for key in sorted(view["processed"])],
             "doozer:aliasesJSON": encoded(view["redirects"])})
@@ -126,7 +127,8 @@ def project(state, *, dataset_id, projection_title="Retry safety", reconciliatio
             submitted = entity("patch-input" if kind == "patch" else "restore-request", payload, **{"prov:value": encoded(payload)})
             activity = identity("local-commit", {"position": position - 1, "record": record})
             nodes[activity] = {"@id": activity, "@type": "prov:Activity", "doozer:eventKind": kind,
-                               "doozer:journalPosition": position - 1, "prov:used": [ref(snapshots[-1]), ref(submitted)]}
+                               "doozer:journalPosition": position - 1, "doozer:reconciliationPosition": position,
+                               "prov:used": [ref(snapshots[-1]), ref(submitted)]}
             for field, keys in (("doozer:activeClaimsAdded", view["claims"].keys() - previous_members),
                                 ("doozer:activeClaimsRemoved", previous_members - view["claims"].keys())):
                 if keys:

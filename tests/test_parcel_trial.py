@@ -92,6 +92,47 @@ class ParcelTrialTests(unittest.TestCase):
             self.assertEqual(inbox.activity(review)["positions"], (4, 1))
             self.assertEqual(inbox.snapshot(seed), before)
 
+    def test_recorded_pair_reproduces_reader_views_without_network(self):
+        archive = wb.ROOT / "experiments/workbench/results/parcel-maintenance-pair.json"
+        result = json.loads(archive.read_text())
+        self.assertEqual((result["attempts"], result["known_cost_usd"], result["unknown_billing"]), (2, 0.007250, 0))
+        self.assertFalse(result["canonical_acceptance"])
+        self.assertEqual(result["scope"], SCOPE)
+        coherent = inbox_trial.reference_snapshot("parcel-b")["state"]
+        for case, record in result["cases"].items():
+            with self.subTest(case=case):
+                snapshot = inbox_trial.reference_snapshot(case)
+                seed = snapshot["state"]
+                inspected = inbox_trial.inspect(inbox_trial.checkpoint(snapshot), record["response_content"].encode())
+                self.assertEqual(inspected["status"], record["proposal_status"])
+                request = inspected["inspection"]["request"]
+                after = wb.maintain(seed, request["patch"], request["analysis"], request["route"])
+                self.assertEqual(after["claims"], coherent["claims"])
+                self.assertEqual(after["received"], seed["received"])
+                states = [seed]
+                if case == "parcel-a":
+                    restored = wb.restore(after, {"baseRevision": after["revision"], "targetPosition": 1, "reason": "Verify replay."})
+                    replayed = wb.replay(restored, 1, base_revision=restored["revision"])
+                    self.assertEqual(wb.material(restored), wb.material(seed))
+                    self.assertEqual(wb.material(replayed), wb.material(after))
+                    states.extend((after, restored, replayed))
+                else:
+                    self.assertEqual(after, seed)
+                for state, view in zip(states, record["reader_views"], strict=True):
+                    self.assertEqual(len(state["journal"]), view["position"])
+                    self.assertEqual(sorted(wb.scoped_claims(state, SCOPE)), view["active_ids"])
+                    for query, hits in view["search_hits"].items():
+                        self.assertEqual([hit["claim"]["id"] for hit in wb.discover(state, query, scope=SCOPE)["hits"]], hits)
+                for claim_id, expected in record["verified_claims"].items():
+                    trail = wb.claim_evidence(after, claim_id, locate_quotes=True)
+                    self.assertEqual(trail["status"], expected["status"])
+                    if expected["reference_path"]:
+                        self.assertEqual(wb.reference_path(after, claim_id), expected["reference_path"])
+                    citation, = trail["citations"]
+                    span, = citation["quote_locations"]["matches"]
+                    self.assertEqual({key: citation[key] for key in ("source", "anchor", "quote")} | span,
+                                     result["exact_shared_citation"])
+
     def test_same_quote_wrong_retirement_passes_inspection_but_hides_priority_guidance(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "contrast.sqlite"

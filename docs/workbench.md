@@ -2351,6 +2351,16 @@ omitted late prohibition blocks minutes 0–23 but not 24 onward. This command
 reads the existing trial artifacts only; it does not call a model or write
 an inbox.
 
+Add `--compare-proposal PATH` to compare a local comparison-extraction JSON
+file against the saved proposal on the **same source text**. The result lists
+only the inclusive windows that changed, with both views and separate labels
+for outcome, applicable rules, citations, or coverage. In the permit control,
+restoring an omitted prohibition changes the answer through minute 23; at
+minute 24 and later only the omission notice changes. A longer literal quote
+can change citations without changing the route. A rejected proposal makes
+the comparison unavailable rather than producing an empty after-view. This is
+an offline projection comparison, not approval to commit a proposal.
+
 ### Local SQLite backup
 
 ```sh

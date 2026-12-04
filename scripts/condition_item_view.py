@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from pathlib import Path
 import re
 
 from scripts import condition_compile as compiler, condition_context, condition_trial as trial
@@ -180,6 +181,49 @@ def timeline(case, value, raw, *, audience, item=None, first=0, last=trial.MAX_M
     return {"status": "timeline", "audience": audience, "item": item, "segments": segments}
 
 
+def _change_kinds(before, after):
+    def rules(view):
+        return {(row["effect"], row["route"]) for row in view["rows"]}
+
+    def evidence(view):
+        return {(row["effect"], row["route"], json.dumps(cite, sort_keys=True))
+                for row in view["rows"] for cite in row["citations"]}
+
+    kinds = []
+    if (before["status"], before["candidate_route"]) != (after["status"], after["candidate_route"]):
+        kinds.append("outcome")
+    if rules(before) != rules(after):
+        kinds.append("applicable-rules")
+    if evidence(before) != evidence(after):
+        kinds.append("citations")
+    if any(before[key] != after[key] for key in ("unresolved_sources", "unscoped_sources", "available_items",
+                                                  "disjoint_unresolved_sources", "nonapplicable_omitted_rules")):
+        kinds.append("coverage")
+    return kinds or ["presentation"]
+
+
+def compare_timelines(case, value, before, after, *, audience, item=None, first=0, last=trial.MAX_MINUTES):
+    """Compare two proposals against the same retained source text."""
+    before, after = (timeline(case, value, raw, audience=audience, item=item, first=first, last=last)
+                     for raw in (before, after))
+    result = {"audience": audience, "item": item, "first": first, "last": last, "changes": []}
+    if before["status"] != "timeline" or after["status"] != "timeline":
+        return {**result, "status": "comparison-unavailable",
+                "unavailable": {side: {key: view[key] for key in ("status", "failure", "available_items") if key in view}
+                                for side, view in (("before", before), ("after", after)) if view["status"] != "timeline"}}
+    left, right = before["segments"], after["segments"]
+    i = j = 0
+    while i < len(left) and j < len(right):
+        a, b = left[i], right[j]
+        lo, hi = max(a["first"], b["first"]), min(a["last"], b["last"])
+        if a["view"] != b["view"]:
+            result["changes"].append({"first": lo, "last": hi, "kinds": _change_kinds(a["view"], b["view"]),
+                                      "before": a["view"], "after": b["view"]})
+        i += a["last"] == hi
+        j += b["last"] == hi
+    return {**result, "status": "changed" if result["changes"] else "unchanged"}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Replay an item timeline from the saved comparison trial.")
     parser.add_argument("--case", default="badges", choices=trial.EVIDENCE_CASES)
@@ -187,16 +231,26 @@ def main(argv=None):
     parser.add_argument("--item", required=True)
     parser.add_argument("--first", type=int, default=0)
     parser.add_argument("--last", type=int, default=trial.MAX_MINUTES)
+    parser.add_argument("--compare-proposal", type=Path, help="Compare the saved trial with a local proposal on the same sources")
     args = parser.parse_args(argv)
     archive = trial.DIR / "results/condition-compilation-pair.json"
     raw = json.loads(archive.read_text())["cases"][args.case]["response_content"].encode()
     try:
-        result = timeline(args.case, trial.checkpoint(args.case), raw, audience=args.audience, item=args.item,
-                          first=args.first, last=args.last)
-    except ValueError as error:
+        value = trial.checkpoint(args.case)
+        query = {"audience": args.audience, "item": args.item, "first": args.first, "last": args.last}
+        if args.compare_proposal is None:
+            result = timeline(args.case, value, raw, **query)
+        else:
+            maximum = 1024 * 1024
+            with args.compare_proposal.open("rb") as stream:
+                candidate = stream.read(maximum + 1)
+            if len(candidate) > maximum:
+                raise ValueError("comparison proposal exceeds 1 MiB")
+            result = compare_timelines(args.case, value, raw, candidate, **query)
+    except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, allow_nan=False))
-    return 0
+    return 2 if result["status"] == "comparison-unavailable" else 0
 
 
 if __name__ == "__main__":

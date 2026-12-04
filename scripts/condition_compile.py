@@ -86,7 +86,8 @@ def response_format(value):
     return fmt
 
 
-def inspect(case, value, raw, *, contextual=False):
+def inspect(case, value, raw, *, contextual=False, linked=False):
+    contextual = contextual or linked
     try:
         proposal = proposer.parse_proposal(raw, max_depth=12)
         validated = subprocess.run(["cue", "vet", "-c", str(CONTRACT), "json:", "-", "-d", "#ComparisonExtraction"],
@@ -101,6 +102,7 @@ def inspect(case, value, raw, *, contextual=False):
             dispositions[source] = entry["disposition"]
             text = value["sources"][source]
             anchors = condition_context.sentences(text, value["audiences"], value["routes"]) if contextual else []
+            scoped = condition_context.scoped_sentences(text, value["audiences"], value["routes"]) if linked and not anchors else []
             covered = set()
             for rule in entry["rules"]:
                 if rule["audience"] not in value["audiences"] or rule["route"] not in value["routes"]:
@@ -116,9 +118,11 @@ def inspect(case, value, raw, *, contextual=False):
                             or ("half-hour mark" in item["phrase"].casefold() and "before closing" not in rule["quote"].casefold())):
                         reasons.append("comparison-not-supported-by-recognized-span")
                     comparisons.append(op)
-                matched = None
+                matched, links = None, {}
                 if contextual:
                     matched = condition_context.supports(anchors, rule, quote, spans, comparisons)
+                    if scoped and (anchor := condition_context.supports_linked(scoped, rule, quote, spans, comparisons)):
+                        matched, links = anchor["range"], anchor["links"]
                     if matched is None:
                         reasons.append("comparison-not-supported-by-complete-sentence")
                 try:
@@ -131,11 +135,15 @@ def inspect(case, value, raw, *, contextual=False):
                     continue
                 if matched is not None:
                     covered.add(matched)
-                rows.append({**{k: rule[k] for k in ("audience", "effect", "route")}, **quote,
-                             "source": source, "anchor": f"fixture://condition-extraction/{source}",
-                             "first": first, "last": last, "comparison_spans": spans})
+                row = {**{k: rule[k] for k in ("audience", "effect", "route")}, **quote,
+                       "source": source, "anchor": f"fixture://condition-extraction/{source}",
+                       "first": first, "last": last, "comparison_spans": spans}
+                if links:
+                    row["context_spans"] = {kind: {"quote": text[start:end], "startByte": start, "endByte": end}
+                                            for kind, (start, end) in links.items()}
+                rows.append(row)
             if contextual and dispositions[source] != "unresolved":
-                missing = [list(anchor["range"]) for anchor in anchors if anchor["range"] not in covered]
+                missing = [list(anchor["range"]) for anchor in anchors + scoped if anchor["range"] not in covered]
                 if missing:
                     issues.append({"source": source, "sentence_ranges": missing, "reasons": ["recognized-sentence-not-extracted"]})
                     dispositions[source] = "unresolved"
@@ -150,11 +158,11 @@ def inspect(case, value, raw, *, contextual=False):
 
 
 def replay():
-    """Compare the original and contextual readers on the exact saved responses."""
+    """Compare the original and offline readers on the exact saved responses."""
     archive = trial.DIR / "results/condition-compilation-pair.json"
     cases = json.loads(archive.read_text())["cases"]
-    return {case: {name: inspect(case, trial.checkpoint(case), record["response_content"].encode(), contextual=mode)
-                   for name, mode in (("original", False), ("contextual", True))}
+    return {case: {name: inspect(case, trial.checkpoint(case), record["response_content"].encode(), **options)
+                   for name, options in (("original", {}), ("contextual", {"contextual": True}), ("linked", {"linked": True}))}
             for case, record in cases.items()}
 
 

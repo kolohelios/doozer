@@ -111,7 +111,8 @@ def project(rows, dispositions, *, audience, minutes):
         rule = conditional_reader.Rule(row["first"], row["last"], row["route"])
         if row["audience"] == audience and rule.matches(minutes):
             groups.setdefault((rule, row["effect"]), []).append(
-                {key: row[key] for key in ("source", "anchor", "quote", "startByte", "endByte", "support", "comparison_spans") if key in row})
+                {key: row[key] for key in ("source", "anchor", "quote", "startByte", "endByte", "support", "comparison_spans", "context_spans")
+                 if key in row})
     candidates = [{"route": rule.route, "first": rule.first, "last": rule.last, "effect": effect, "citations": cites}
                   for (rule, effect), cites in groups.items()]
     uses = {row["route"] for row in candidates if row["effect"] == "use"}
@@ -183,6 +184,11 @@ def evidence_review(case, rows, dispositions, *, fields):
         references = [ref for ref in expected if all(row[k] == ref[k] for k in keys[:4])]
         context = {"quote": row["quote"]}
         context.update({key: span["quote"] if span else "" for key, span in row.get("support", {}).items()})
+        linked = row.get("context_spans", {})
+        if linked:
+            context["audience"] = linked["audience-heading"]["quote"]
+            antecedent = linked.get("window-antecedent", {}).get("quote", "")
+            context.update({key: row["quote"] + " " + antecedent for key in ("first", "last")})
         missing = [key for ref in references for key, marker in ref["markers"].items()
                    if marker not in context.get(key, row["quote"] if not fields else "")]
         checks.append({**{key: row[key] for key in keys}, "known_rule": bool(references), "missing_evidence_fields": missing})

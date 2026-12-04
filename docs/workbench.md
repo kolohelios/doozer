@@ -2238,6 +2238,24 @@ scope. No badge route is selected. This is a retrospective check of a grammar
 adapted to these responses, not a held-out semantic result. The contextual
 reader is opt-in for offline replay only; it makes no calls or inbox changes.
 
+The same command now also shows a `linked` replay. It recognizes a narrow
+block: an audience heading, adjoining early and late routes tied to the same
+closing clock, and an optional prohibition that refers to the immediately
+preceding late window. It exposes the heading, clock, and antecedent as
+separate literal spans rather than rewriting the original quote. It does not
+resolve arbitrary references. A changed heading, intervening exception, or
+inconsistent clock prevents the link; omitting a recognized prohibition
+withholds the answer rather than dropping the caveat.
+
+With these links, the unchanged badge response matches all four frozen reader
+questions. The slot is available at 31 minutes, the host and slot prohibition
+apply at 30 and at closing, and there is no rule for staff. The two early slot
+citations remain distinct. The tray result is unchanged. Fresh synthetic token
+controls exercise two different scopes and cutoffs, ambiguous references,
+and a prohibition moved across a heading. The badge result is retrospective,
+not evidence that ordinary prose can be linked reliably. No paid calls,
+archive edits, or inbox changes were made.
+
 ### Local SQLite backup
 
 ```sh

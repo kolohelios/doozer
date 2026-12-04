@@ -1,9 +1,12 @@
 """Exercise a staggered cutoff update with fixed, authored proposals."""
 
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from scripts import condition_item_view as reader
+from scripts import condition_inbox_view as durable, condition_item_view as reader, source_inbox as inbox
 from test_condition_item_view import packet
 from test_condition_transfer import block
 
@@ -17,13 +20,96 @@ def sequence():
     return (packet(sign=old, guide=old), packet(sign=revised, guide=old), packet(sign=revised, guide=revised))
 
 
+def receive(path, key, text):
+    label = key.rsplit("-", 1)[0]
+    return inbox.receive(path, key, {"kind": "document", "text": text,
+                                     "anchor": f"fixture://permit/{label}", "scope": "permit returns"})
+
+
+def reconcile(path, *keys):
+    saved = inbox.snapshot(path)
+    state = saved["state"]
+    claims = [{"id": f"claim-{key}", "text": state["received"][key]["text"], "scope": "permit returns",
+               "attribution": "expressed", "evidence": [{"source": key, "quote": state["received"][key]["text"]}]}
+              for key in keys]
+    patch = {"baseRevision": state["revision"], "rationale": "Record the supplied source versions.",
+             "operations": [{"op": "add", "assertion": claim} for claim in claims],
+             "accounting": {key: {"mode": "represented", "claims": [claim["id"]], "reason": "Cited."}
+                            for key, claim in zip(keys, claims, strict=True)}}
+    return inbox.commit(path, f"commit-{keys[0]}", base_position=saved["reconciliation_position"], patch=patch,
+                        batch=list(keys), analysis={"assertions": claims}, route={"action": "analyze"})
+
+
 class ConditionRevisionSequenceTests(unittest.TestCase):
+    def test_durable_revisions_distinguish_receipt_from_processing_and_keep_prefixes(self):
+        snapshots = sequence()
+        selections = ({"sign": "sign-old", "guide": "guide-old"}, {"sign": "sign-new", "guide": "guide-old"},
+                      {"sign": "sign-new", "guide": "guide-new"})
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "inbox.sqlite"
+
+            def render(step, **options):
+                before = path.read_bytes()
+                labels = {key: snapshots[step][0][key] for key in ("audiences", "routes")}
+                result = durable.timeline(path, "badges", selections[step], snapshots[step][1], **labels, **QUERY, **options)
+                self.assertEqual(path.read_bytes(), before)
+                return result
+
+            first = snapshots[0][0]["sources"]
+            for label, key in selections[0].items():
+                receive(path, key, first[label])
+            reconcile(path, *selections[0].values())
+            old = render(0)
+            self.assertEqual((old["status"], old["pending"]), ("timeline", []))
+            self.assertEqual(old["segments"], reader.timeline("badges", *snapshots[0], **QUERY)["segments"])
+            for step, label in ((1, "sign"), (2, "guide")):
+                key = selections[step][label]
+                text = snapshots[step][0]["sources"][label]
+                receipt = receive(path, key, text)
+                self.assertEqual(receive(path, key, text), receipt)
+                with patch.object(durable.reader, "timeline", side_effect=AssertionError("pending data reached compiler")):
+                    pending = render(step)
+                    self.assertEqual(pending["status"], "source-selection-unavailable")
+                    self.assertEqual(pending["unavailable_sources"], {label: "not-processed"})
+                    self.assertEqual(pending["pending"], [key])
+                    past = render(step - 1)
+                    self.assertEqual((past["status"], past["segments"]), ("pending-intake", []))
+                    unavailable = render(step, at_position=step)
+                    self.assertEqual(unavailable["unavailable_sources"], {label: "not-in-prefix"})
+                self.assertNotIn(text, json.dumps(pending))
+                reconcile(path, key)
+                current = render(step)
+                self.assertEqual(current["reconciliation_position"], step + 1)
+                self.assertEqual(current["source_ids"], selections[step])
+                self.assertEqual(current["source_anchors"], {"sign": "fixture://permit/sign", "guide": "fixture://permit/guide"})
+                self.assertEqual(current["status"], "timeline", current.get("failure"))
+                self.assertEqual(current["segments"], reader.timeline("badges", *snapshots[step], **QUERY)["segments"])
+                for segment in current["segments"]:
+                    self.assert_literal_citations(segment["view"], snapshots[step][0]["sources"])
+            for step in range(3):
+                historical = render(step, at_position=step + 1)
+                self.assertIsNone(historical["pending"])
+                self.assertEqual(historical["segments"], reader.timeline("badges", *snapshots[step], **QUERY)["segments"])
+            self.assertEqual(render(0, at_position=1)["source_sha256"], old["source_sha256"])
+
     def assert_literal_citations(self, view, sources):
         for row in view["rows"]:
             for cite in row["citations"]:
                 raw = sources[cite["source"]].encode()
                 for span in (cite, *cite["comparison_spans"], *cite["context_spans"].values()):
                     self.assertEqual(raw[span["startByte"]:span["endByte"]], span["quote"].encode())
+
+    def test_durable_reader_rejects_non_document_context_before_compilation(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "inbox.sqlite"
+            inbox.receive(path, "conversation", {"kind": "conversation", "text": "This is not a standalone document.",
+                                                 "scope": "permit returns", "anchor": "fixture://permit/discussion"})
+            reconcile(path, "conversation")
+            with patch.object(durable.reader, "timeline", side_effect=AssertionError("unsupported source reached compiler")):
+                result = durable.timeline(path, "badges", {"notice": "conversation"}, b"{}",
+                                          audiences=["visitor"], routes=["basket"], **QUERY)
+            self.assertEqual((result["status"], result["unavailable_sources"], result["segments"]),
+                             ("source-selection-unavailable", {"notice": "unsupported-source-context"}, []))
 
     def test_staggered_update_localizes_disagreement_and_convergence(self):
         snapshots = sequence()

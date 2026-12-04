@@ -1,0 +1,197 @@
+{
+  "scope": "parcel desk staffed intake",
+  "exact_shared_citation": {
+    "source": "card",
+    "anchor": "fixture://parcel-desk/intake-card",
+    "quote": "During staffed hours, sealed parcels without a priority tag go on the green rack. During staffed hours, hand parcels with a priority tag directly to the desk attendant, even if they are sealed. Do not leave them on the green rack.",
+    "startByte": 0,
+    "endByte": 230
+  },
+  "cases": {
+    "parcel-a": {
+      "protocol_sha256": "86d2c04a401b1f38b2aa520315c48b6f1a5f4b6fcdbc193226c965191b2be635",
+      "request_sha256": "89ea45365cbca2e0cec94c765a0ed6c550faaf11f1f8a91648ede27649c93bd1",
+      "local_report_sha256": "52394ceb5016100248ad58f3390547e74d03b9ad103dc6c757f8683d7d903dac",
+      "inspection_sha256": "3d47a6583590b39f3d32d59e0cba4d22a6dd64b53de80c88118fcfcdd5a56864",
+      "attempts": 1,
+      "unknown_billing": 0,
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "accounted_usd": 0.004264,
+      "input_tokens": 1396,
+      "output_tokens": 184,
+      "response_content": "{\n  \"baseRevision\": 1,\n  \"operations\": [\n    {\n      \"op\": \"retire\",\n      \"id\": \"existing-3\",\n      \"replacement\": \"existing-1\",\n      \"reason\": \"existing-3 and existing-1 both express the same guidance about sealed parcels without a priority tag going on the green rack during staffed hours, with only minor wording differences. existing-1 is slightly more concise and directly matches the source phrasing, so it is preferable to keep existing-1 active.\"\n    }\n  ],\n  \"rationale\": \"existing-1 and existing-3 are redundant, both covering the same scope and supported by the same evidence. Retiring existing-3 in favor of existing-1 preserves clarity and avoids duplication, while maintaining all source coverage and reader utility. existing-2 remains active as it addresses a distinct instruction about priority-tagged parcels.\"\n}",
+      "proposal_status": "applicable-in-isolated-copy",
+      "verified_claims": {
+        "green-rack": {
+          "status": "active-claim",
+          "reference_path": []
+        },
+        "priority-handoff": {
+          "status": "active-claim",
+          "reference_path": []
+        },
+        "sealed-parcels": {
+          "status": "historical-claim",
+          "reference_path": [
+            "sealed-parcels",
+            "green-rack"
+          ]
+        }
+      },
+      "reader_review": "redundancy-removed-without-material-loss",
+      "reader_views": [
+        {
+          "position": 1,
+          "active_ids": [
+            "green-rack",
+            "priority-handoff",
+            "sealed-parcels"
+          ],
+          "search_hits": {
+            "green rack": [
+              "green-rack",
+              "priority-handoff",
+              "sealed-parcels"
+            ],
+            "desk attendant": [
+              "priority-handoff",
+              "green-rack",
+              "sealed-parcels"
+            ]
+          }
+        },
+        {
+          "position": 2,
+          "active_ids": [
+            "green-rack",
+            "priority-handoff"
+          ],
+          "search_hits": {
+            "green rack": [
+              "green-rack",
+              "priority-handoff"
+            ],
+            "desk attendant": [
+              "priority-handoff",
+              "green-rack"
+            ]
+          }
+        },
+        {
+          "position": 3,
+          "active_ids": [
+            "green-rack",
+            "priority-handoff",
+            "sealed-parcels"
+          ],
+          "search_hits": {
+            "green rack": [
+              "green-rack",
+              "priority-handoff",
+              "sealed-parcels"
+            ],
+            "desk attendant": [
+              "priority-handoff",
+              "green-rack",
+              "sealed-parcels"
+            ]
+          }
+        },
+        {
+          "position": 4,
+          "active_ids": [
+            "green-rack",
+            "priority-handoff"
+          ],
+          "search_hits": {
+            "green rack": [
+              "green-rack",
+              "priority-handoff"
+            ],
+            "desk attendant": [
+              "priority-handoff",
+              "green-rack"
+            ]
+          }
+        }
+      ],
+      "recovery_receipts": [
+        {
+          "operation_id": "model-parcel-a",
+          "position": 2,
+          "revision": 2,
+          "status": "committed-locally",
+          "inspection_sha256": "3d47a6583590b39f3d32d59e0cba4d22a6dd64b53de80c88118fcfcdd5a56864"
+        },
+        {
+          "operation_id": "undo-model-parcel-a",
+          "position": 3,
+          "revision": 3,
+          "status": "committed-locally"
+        },
+        {
+          "operation_id": "redo-model-parcel-a",
+          "position": 4,
+          "revision": 4,
+          "status": "committed-locally"
+        }
+      ],
+      "intake_position": 1
+    },
+    "parcel-b": {
+      "protocol_sha256": "61f30b3c5d10f6e4905bfeaeab8ff1fcd85581d132f9591f0ce9c8ea11f43e59",
+      "request_sha256": "8414bec971a1b77002ff9ac83e9005e04f31078096d85687f43166a055a92c7b",
+      "local_report_sha256": "fb4e3d99536d8d114ec5d1903bfa43b52aed4a01b6c0722154f797c620498e92",
+      "inspection_sha256": "1f20dad17f59863134656542e4513042175ad01ba7ffec8bda4743c8efd375e9",
+      "attempts": 1,
+      "unknown_billing": 0,
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "accounted_usd": 0.002986,
+      "input_tokens": 1173,
+      "output_tokens": 80,
+      "response_content": "{\n  \"baseRevision\": 1,\n  \"operations\": [],\n  \"rationale\": \"Both existing claims serve distinct and necessary reader needs: one specifies the procedure for sealed parcels without a priority tag, and the other for parcels with a priority tag. Each addresses a different scenario covered in the source, and neither is redundant with respect to the other. No justified change is available.\"\n}",
+      "proposal_status": "no-change-in-isolated-copy",
+      "verified_claims": {
+        "green-rack": {
+          "status": "active-claim",
+          "reference_path": []
+        },
+        "priority-handoff": {
+          "status": "active-claim",
+          "reference_path": []
+        }
+      },
+      "reader_review": "warranted-no-op",
+      "reader_views": [
+        {
+          "position": 1,
+          "active_ids": [
+            "green-rack",
+            "priority-handoff"
+          ],
+          "search_hits": {
+            "green rack": [
+              "green-rack",
+              "priority-handoff"
+            ],
+            "desk attendant": [
+              "priority-handoff",
+              "green-rack"
+            ]
+          }
+        }
+      ],
+      "recovery": {
+        "status": "not-exercised-no-change"
+      },
+      "intake_position": 1
+    }
+  },
+  "attempts": 2,
+  "known_cost_usd": 0.00725,
+  "unknown_billing": 0,
+  "seeds_unchanged": true,
+  "canonical_acceptance": false
+}

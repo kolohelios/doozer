@@ -1830,6 +1830,26 @@ on a fresh copy of its seed only; leave the original seed unchanged. Record a
 failed or unexercised recovery explicitly. No canonical apply is part of this
 trial, and preparation does not authorize transmission or spending.
 
+The [recorded pair](../experiments/workbench/results/parcel-maintenance-pair.json)
+completed both authorized calls for **$0.007250** total, with no retries or
+unknown billing. In A, the model retired only the routine paraphrase. Both
+scoped searches shed that hit, with the priority instruction still first for
+`desk attendant`. The two surviving claims were unchanged: the rack rule
+still applies only to sealed, untagged parcels during staffed hours; tagged
+parcels go directly to the attendant even when sealed. Neither view establishes
+an after-hours route. Literal citations remained verifiable from both active
+claims and the retired ID, which still opens its original wording and links
+to the surviving rack rule. The inspected patch applied at position 2 in a
+copy of A. Restore at 3 recovered the seed view, and exact replay at 4 brought
+back the simpler view without new intake. In B, the model gave a warranted
+no-op because the two instructions serve different situations despite quoting
+the same passage. No recovery was needed. Both seeds stayed unchanged.
+
+This is one successful paired contrast under the frozen reader questions, not
+an independent reader study, a reliability estimate, or evidence of transfer
+to cases with disjoint sources. The native reports remain local at
+`runs/parcel-a-live.json` and `runs/parcel-b-live.json`.
+
 ### Local SQLite backup
 
 ```sh

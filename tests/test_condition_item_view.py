@@ -1,0 +1,61 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from scripts import condition_item_view as reader
+from test_condition_transfer import block, cases
+
+
+def packet(**documents):
+    inputs = {"audiences": ["visitor"], "routes": ["basket", "usher", "tray", "steward"],
+              "sources": {key: text for key, (text, _) in documents.items()}}
+    proposed = {"sources": {key: {"disposition": "rules", "rules": rules} for key, (_, rules) in documents.items()}}
+    return inputs, json.dumps(proposed).encode()
+
+
+def view(packet_args, item, minutes=24):
+    return reader.read("badges", *packet_args, audience="visitor", item=item, minutes=minutes)
+
+
+class ConditionItemViewTests(unittest.TestCase):
+    def test_frozen_false_conflict_resolves_only_with_an_explicit_item(self):
+        _, document, rules, minutes, expected, _ = next(case for case in cases() if case[0] == "permit-query-with-token-block")
+        args = packet(notice=(document, rules))
+        with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            self.assertEqual(view(args, None)["status"], "item-required")
+            self.assertEqual(view(args, None)["available_items"], ["permit", "token"])
+            self.assertIsNone(view(args, None)["candidate_route"])
+            permit = view(args, "permit", minutes)
+            self.assertEqual((permit["status"], permit["candidate_route"]), expected)
+            self.assertEqual(view(args, "token", minutes)["candidate_route"], "tray")
+            self.assertEqual(view(args, "receipt", minutes)["status"], "not-established-in-extraction")
+        cite, = permit["rows"][0]["citations"]
+        heading = cite["context_spans"]["audience-heading"]
+        self.assertIn("visitor permits", heading["quote"])
+        self.assertEqual(document.encode()[heading["startByte"]:heading["endByte"]], heading["quote"].encode())
+        late = view(args, "permit", 23)
+        self.assertEqual(late["candidate_route"], "usher")
+        self.assertEqual({(r["effect"], r["route"]) for r in late["rows"]}, {("use", "usher"), ("do-not-use", "basket")})
+
+    def test_conflicting_routes_for_the_same_item_stay_visible(self):
+        args = packet(sign=block("permit", "basket", "usher", 23), guide=block("permit", "tray", "steward", 23),
+                      other=block("token", "tray", "steward", 17))
+        result = view(args, "permit")
+        self.assertEqual((result["status"], result["candidate_route"]), ("contested", None))
+        self.assertEqual({r["route"]: {c["source"] for c in r["citations"]} for r in result["rows"]},
+                         {"basket": {"sign"}, "tray": {"guide"}})
+
+    def test_unscoped_or_unresolved_source_withholds_instead_of_silently_disappearing(self):
+        permit = block("permit", "basket", "usher", 23)
+        text = "Visitors should use the tray more than 8 minutes before closing."
+        rule = {"audience": "visitor", "route": "tray", "effect": "use", "quote": text,
+                "comparisons": [{"operator": "gt", "minutes": 8, "phrase": "more than 8 minutes before closing"}]}
+        args = packet(sign=permit, guide=(text, [rule]))
+        result = view(args, "permit")
+        self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
+        self.assertEqual(result["unscoped_sources"], ["guide"])
+        self.assertEqual(result["unresolved_sources"], ["guide"])
+        args = packet(sign=permit, token=(text + " This is withdrawn.", [rule]))
+        result = view(args, "permit")
+        self.assertEqual(result["status"], "unresolved-interpretation")
+        self.assertEqual(result["unresolved_sources"], ["token"])

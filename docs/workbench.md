@@ -2282,6 +2282,28 @@ saved results, call a model, or write an inbox.
 nix develop --command python -m unittest discover -s tests -p test_condition_transfer.py -v
 ```
 
+#### Item-scoped reader query
+
+The [item view](../scripts/condition_item_view.py) takes an exact singular item
+label alongside audience and time. It uses the heading the linker already
+verified, without adding item aliases or widening the grammar. With no item
+selected, it lists the item labels found and returns no route. With an item
+selected, it only groups rules for that item. An unresolved source still
+blocks a route, as does recognized guidance for that audience whose item is
+unknown: neither can safely be assumed irrelevant.
+
+The unchanged permit and token case now gives `basket` for permits and `tray`
+for tokens at 24 minutes. At 23 minutes, the permit view keeps both the usher
+handoff and the basket prohibition. A separate control with two disagreeing
+permit sources still shows a conflict and their respective citations. The
+reader carries the literal heading span so the selected scope can be checked.
+The prior transfer probe and its false-conflict result remain unchanged. This
+is an offline view, not free-text scope inference or a canonical change.
+
+```sh
+nix develop --command python -m unittest discover -s tests -p test_condition_item_view.py -v
+```
+
 ### Local SQLite backup
 
 ```sh

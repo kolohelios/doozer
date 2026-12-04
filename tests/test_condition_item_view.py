@@ -6,15 +6,20 @@ from scripts import condition_item_view as reader
 from test_condition_transfer import block, cases
 
 
-def packet(**documents):
-    inputs = {"audiences": ["visitor"], "routes": ["basket", "usher", "tray", "steward"],
+def packet(*, audiences=("visitor",), **documents):
+    inputs = {"audiences": list(audiences), "routes": ["basket", "usher", "tray", "steward"],
               "sources": {key: text for key, (text, _) in documents.items()}}
     proposed = {"sources": {key: {"disposition": "rules", "rules": rules} for key, (_, rules) in documents.items()}}
     return inputs, json.dumps(proposed).encode()
 
 
-def view(packet_args, item, minutes=24):
-    return reader.read("badges", *packet_args, audience="visitor", item=item, minutes=minutes)
+def view(packet_args, item, minutes=24, *, audience="visitor"):
+    return reader.read("badges", *packet_args, audience=audience, item=item, minutes=minutes)
+
+
+def staff_permit():
+    text, rules = block("permit", "tray", "steward", 19)
+    return text.replace("visitor", "staff"), [{**rule, "audience": "staff"} for rule in rules]
 
 
 class ConditionItemViewTests(unittest.TestCase):
@@ -61,6 +66,26 @@ class ConditionItemViewTests(unittest.TestCase):
         self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
         self.assertEqual(result["unresolved_sources"], ["permit-guide"])
         self.assertEqual(result["disjoint_unresolved_sources"], {})
+
+    def test_unresolved_sources_are_disjoint_only_when_no_heading_matches_both_labels(self):
+        permit = block("permit", "basket", "usher", 23)
+        staff, staff_rules = staff_permit()
+        tokens, token_rules = block("token", "tray", "steward", 17)
+        mixed = f"{staff} {tokens}"
+        args = packet(audiences=("visitor", "staff"), sign=permit, mixed=(mixed, [staff_rules[1], token_rules[1]]))
+        result = view(args, "permit")
+        self.assertEqual((result["status"], result["candidate_route"]), ("candidate-guidance", "basket"))
+        self.assertEqual(result["unresolved_sources"], [])
+        headings = result["disjoint_unresolved_sources"]["mixed"]
+        self.assertEqual([(h["audience"], h["item"]) for h in headings], [("staff", "permit"), ("visitor", "token")])
+        for heading in headings:
+            self.assertEqual(mixed.encode()[heading["startByte"]:heading["endByte"]], heading["quote"].encode())
+        for audience, item in (("staff", "permit"), ("visitor", "token")):
+            with self.subTest(audience=audience, item=item):
+                result = view(args, item, audience=audience)
+                self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
+                self.assertEqual(result["unresolved_sources"], ["mixed"])
+                self.assertEqual(result["disjoint_unresolved_sources"], {})
 
     def test_relevant_or_unrecognized_tail_prevents_exclusion(self):
         permit, permit_rules = block("permit", "basket", "usher", 23)

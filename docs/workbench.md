@@ -2372,6 +2372,15 @@ moving the cutoff from 23 to 26 changes the selected route only at minutes
 proposal whose quotes no longer match makes the comparison unavailable. The
 comparison does not infer which source version is authoritative.
 
+To require exact inputs on replay, run the comparison command with
+`--emit-proposal-binding` and save its JSON output. Then replace that flag
+with `--proposal-binding PATH`. The binding records the proposal bytes,
+source IDs and text hashes, case, and label lists. A mismatch stops the
+comparison before either timeline is rendered, even if all the quotations
+still match. An unbound comparison remains available for deliberate
+reinspection against revised text. A binding records checked inputs, not
+source authority, semantic approval, or proof of where a proposal originated.
+
 ### Local SQLite backup
 
 ```sh

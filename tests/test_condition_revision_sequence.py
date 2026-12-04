@@ -92,6 +92,37 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
                 self.assertEqual(historical["segments"], reader.timeline("badges", *snapshots[step], **QUERY)["segments"])
             self.assertEqual(render(0, at_position=1)["source_sha256"], old["source_sha256"])
 
+            # Restore the conflict without deleting the guide's later receipt.
+            conflict = render(1, at_position=2)
+            agreed = render(2)
+            saved = inbox.snapshot(path)
+            request = {"baseRevision": saved["state"]["revision"], "targetPosition": 2,
+                       "reason": "Restore the contested cutoff for recovery testing."}
+            restored = inbox.restore(path, "restore-conflict", base_position=3, request=request,
+                                     expected_state_sha256=inbox.state_digest(saved["state"]))
+            self.assertEqual(restored["position"], 4)
+            with patch.object(durable.reader, "timeline", side_effect=AssertionError("reopened revision reached compiler")):
+                pending = render(2)
+                self.assertEqual((pending["status"], pending["pending"], pending["unavailable_sources"], pending["segments"]),
+                                 ("source-selection-unavailable", ["guide-new"], {"guide": "not-processed"}, []))
+                self.assertEqual(render(1)["status"], "pending-intake")
+            self.assertEqual(render(1, at_position=4)["segments"], conflict["segments"])
+            self.assertEqual(render(2, at_position=3)["segments"], agreed["segments"])
+            self.assertEqual(render(2, at_position=4)["unavailable_sources"], {"guide": "not-processed"})
+
+            recovery_base = inbox.snapshot(path)["state"]
+            replay_request = {"base_position": 4, "journal_position": 2, "base_revision": restored["revision"],
+                              "expected_state_sha256": inbox.state_digest(recovery_base)}
+            replayed = inbox.replay(path, "replay-agreement", **replay_request)
+            self.assertEqual(replayed["position"], 5)
+            self.assertEqual(inbox.replay(path, "replay-agreement", **replay_request), replayed)
+            current = render(2)
+            self.assertEqual(current["pending"], [])
+            self.assertEqual(current["segments"], agreed["segments"])
+            self.assertEqual(current["source_sha256"], agreed["source_sha256"])
+            self.assertEqual(inbox.activity(path)["positions"], (5, 4))
+            self.assertEqual(inbox.check_inbox(path, audit_journal=True)["journal_audit"], "rebuilt-in-memory")
+
     def assert_literal_citations(self, view, sources):
         for row in view["rows"]:
             for cite in row["citations"]:

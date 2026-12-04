@@ -2310,8 +2310,16 @@ Appending a permit block or an unrecognized sentence about permits restores
 the hold, even though the proposed extraction still lists only token rules.
 A mixed document with staff permits and visitor tokens does not block a
 visitor permit answer: neither heading matches both labels. The same document
-still blocks a staff permit or visitor token answer. The linker grammar and
-frozen baseline are unchanged.
+still blocks a staff permit or visitor token answer.
+
+A fully recognized source with only omitted rules can also stop blocking a
+specific time query. The reader checks each omitted rule against the requested
+audience, item, and minute, and returns the original rule and context spans
+when setting it aside. An omitted basket prohibition for minutes 0 through 23
+does not block the 24-minute permit answer, but still blocks at 23 and at
+closing. The reader does not reconstruct the omitted guidance. One applicable
+omission or any other extraction problem keeps the hold for a source that may
+apply. The linker grammar and frozen baseline are unchanged.
 
 ```sh
 nix develop --command python -m unittest discover -s tests -p test_condition_item_view.py -v

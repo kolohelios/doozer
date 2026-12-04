@@ -8,6 +8,7 @@ from scripts import condition_compile as compiler, condition_context, condition_
 
 
 HEADING = re.compile(rf"the return instructions below are for {condition_context.LABEL} ({condition_context.LABEL})s\.")
+INLINE_BADGE = re.compile(rf"{condition_context.LABEL} can use the (?P<item>badge) {condition_context.LABEL} if {condition_context.AWAY}\.")
 
 
 def _item(heading):
@@ -18,6 +19,23 @@ def _item(heading):
 def _literal(text, location):
     start, end = location  # The scoped grammar accepts only ASCII.
     return {"quote": text[start:end], "startByte": start, "endByte": end}
+
+
+def _inline_item(text, anchors, row):
+    """Bind the explicit item in the same verified sentence as the comparison."""
+    if row["effect"] != "use" or len(row["comparison_spans"]) != 1:
+        return None
+    span, = row["comparison_spans"]
+    for anchor in anchors:
+        start, end = anchor["range"]
+        lo, hi = anchor["time_range"]
+        if not (row["startByte"] <= start < end <= row["endByte"] and lo <= span["startByte"] < span["endByte"] <= hi
+                and (anchor["audience"], anchor["route"]) == (row["audience"], row["route"])):
+            continue
+        if match := INLINE_BADGE.fullmatch(text[start:end].lower()):
+            left, right = match.span("item")
+            return match["item"], _literal(text, (start + left, start + right))
+    return None
 
 
 def _heading(text, anchor):
@@ -75,7 +93,7 @@ def _prepare(case, value, raw, *, audience, item):
         return {"fixed": {**checked, "item": item, "rows": [], "candidate_route": None,
                           "disjoint_unresolved_sources": {}, "nonapplicable_omitted_rules": {}}}
 
-    items = {}
+    items, sentences = {}, {}
     unscoped = set()
     for row in checked["rows"]:
         if row["audience"] != audience:
@@ -83,9 +101,17 @@ def _prepare(case, value, raw, *, audience, item):
         heading = row.get("context_spans", {}).get("audience-heading", {}).get("quote", "")
         label = _item(heading)
         if label is None:
-            unscoped.add(row["source"])
-        else:
-            items.setdefault(label, []).append(row)
+            source = row["source"]
+            text = value["sources"][source]
+            if source not in sentences:
+                sentences[source] = condition_context.sentences(text, value["audiences"], value["routes"])
+            inline = _inline_item(text, sentences[source], row)
+            if inline is None:
+                unscoped.add(source)
+                continue
+            label, span = inline
+            row = {**row, "context_spans": {**row.get("context_spans", {}), "item-mention": span}}
+        items.setdefault(label, []).append(row)
     # Unscoped instructions might apply to the selected item. Do not silently discard them.
     dispositions = {**checked["source_dispositions"], **dict.fromkeys(unscoped, "unresolved")}
     disjoint, omitted = {}, {}

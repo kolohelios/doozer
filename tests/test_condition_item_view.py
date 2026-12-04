@@ -172,18 +172,42 @@ class ConditionItemViewTests(unittest.TestCase):
             self.assertEqual(result, view(args, "permit", segment["first"]))
         self.assertNotEqual(segments[0]["view"]["rows"], segments[1]["view"]["rows"])
 
+    def test_inline_item_is_bound_to_the_same_verified_sentence(self):
+        badge = "Visitors can use the badge tray if closing is still at least 19 whole minutes away."
+        generic = "Visitors should use the tray at least 18 minutes before closing."
+        rules = [
+            {"audience": "visitor", "route": "tray", "effect": "use", "quote": badge,
+             "comparisons": [{"operator": "ge", "minutes": 19, "phrase": "at least 19 whole minutes away"}]},
+            {"audience": "visitor", "route": "tray", "effect": "use", "quote": f"{badge} {generic}",
+             "comparisons": [{"operator": "ge", "minutes": 18, "phrase": "at least 18 minutes before closing"}]},
+        ]
+        result = view(packet(notice=(f"{badge} {generic}", rules)), "badge", 20)
+        self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
+        self.assertEqual(result["unscoped_sources"], ["notice"])
+        row, = result["rows"]
+        self.assertEqual(row["first"], 19)
+        self.assertEqual(view(packet(notice=(badge, rules[:1])), "permit")["status"], "not-established-in-extraction")
+        for text in (badge.replace("can use", "cannot use"), f"{badge} This is withdrawn."):
+            with self.subTest(text=text):
+                candidate = {**rules[0], "quote": text}
+                result = view(packet(notice=(text, [candidate])), "badge")
+                self.assertEqual((result["status"], result["rows"]), ("unresolved-interpretation", []))
+
     def test_saved_badge_timeline_cli_is_offline(self):
         with redirect_stdout(io.StringIO()) as output, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
             self.assertEqual(reader.main(["--audience", "visitor", "--item", "badge", "--last", "35"]), 0)
         segments = json.loads(output.getvalue())["segments"]
         self.assertEqual([(s["first"], s["last"]) for s in segments], [(0, 30), (31, 35)])
-        for segment in segments:
-            result = segment["view"]
-            self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
-            self.assertEqual(result["unscoped_sources"], ["placard"])
+        self.assertEqual([s["view"]["candidate_route"] for s in segments], ["host", "slot"])
+        self.assertTrue(all(s["view"]["status"] == "candidate-guidance" and not s["view"]["unscoped_sources"] for s in segments))
         self.assertEqual({(r["effect"], r["route"]) for r in segments[0]["view"]["rows"]},
                          {("use", "host"), ("do-not-use", "slot")})
-        self.assertEqual({r["route"] for r in segments[1]["view"]["rows"]}, {"slot"})
+        slot, = segments[1]["view"]["rows"]
+        self.assertEqual({cite["source"] for cite in slot["citations"]}, {"leaflet", "placard"})
+        inline = next(cite for cite in slot["citations"] if cite["source"] == "placard")["context_spans"]["item-mention"]
+        source = reader.trial.checkpoint("badges")["sources"]["placard"].encode()
+        self.assertEqual(source[inline["startByte"]:inline["endByte"]], b"badge")
+        self.assertEqual(inline["quote"], "badge")
 
     def test_unscoped_or_unresolved_source_withholds_instead_of_silently_disappearing(self):
         permit = block("permit", "basket", "usher", 23)

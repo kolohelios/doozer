@@ -13,18 +13,55 @@ def _item(heading):
     return match[1] if match else None
 
 
-def _disjoint_headings(text, audiences, routes, *, audience, item):
+def _literal(text, location):
+    start, end = location  # The scoped grammar accepts only ASCII.
+    return {"quote": text[start:end], "startByte": start, "endByte": end}
+
+
+def _heading(text, anchor):
+    heading = _literal(text, anchor["links"]["audience-heading"])
+    return {**heading, "audience": anchor["audience"], "item": _item(heading["quote"])}
+
+
+def _disjoint_headings(text, anchors, *, audience, item):
     """Use only scope established across a complete recognized source, not its proposal."""
-    anchors = condition_context.scoped_sentences(text, audiences, routes)
-    headings = []
-    scopes = {(anchor["links"]["audience-heading"], anchor["audience"]) for anchor in anchors}
-    for (start, end), label_audience in sorted(scopes):
-        quote = text[start:end]  # The scoped grammar accepts only ASCII.
-        label_item = _item(quote)
-        if label_item is None or (label_audience, label_item) == (audience, item):
+    headings = {}
+    for anchor in anchors:
+        heading = _heading(text, anchor)
+        if heading["item"] is None or (heading["audience"], heading["item"]) == (audience, item):
             return []
-        headings.append({"audience": label_audience, "item": label_item, "quote": quote, "startByte": start, "endByte": end})
-    return headings
+        headings[heading["startByte"]] = heading
+    return [headings[start] for start in sorted(headings)]
+
+
+def _nonapplicable_omissions(text, anchors, issues, *, audience, item, minutes):
+    """Only narrow a pure omission reported by the frozen compiler."""
+    if len(issues) != 1 or issues[0]["reasons"] != ["recognized-sentence-not-extracted"]:
+        return []
+    by_range = {anchor["range"]: anchor for anchor in anchors}
+    omitted = []
+    for location in issues[0]["sentence_ranges"]:
+        anchor = by_range.get(tuple(location))
+        if anchor is None:
+            return []
+        heading = _heading(text, anchor)
+        if heading["item"] is None or len(terms := set(anchor["terms"].values())) != 1:
+            return []
+        try:
+            first, last = compiler.bounds(terms)
+        except ValueError:
+            return []
+        if (heading["audience"], heading["item"]) != (audience, item):
+            reason = "different-scope"
+        elif minutes < first or (last is not None and minutes > last):
+            reason = "outside-window"
+        else:
+            return []
+        omitted.append({"reason": reason, "first": first, "last": last, "heading": heading,
+                        "rule": _literal(text, location),
+                        "context_spans": {key: _literal(text, span) for key, span in anchor["links"].items()
+                                          if key != "audience-heading"}})
+    return omitted
 
 
 def read(case, value, raw, *, audience, minutes, item=None):
@@ -37,7 +74,8 @@ def read(case, value, raw, *, audience, minutes, item=None):
         raise ValueError("query requires an exact singular item label")
     checked = compiler.inspect(case, value, raw, linked=True)
     if checked["status"] == "rejected-extraction":
-        return {**checked, "item": item, "rows": [], "candidate_route": None, "disjoint_unresolved_sources": {}}
+        return {**checked, "item": item, "rows": [], "candidate_route": None, "disjoint_unresolved_sources": {},
+                "nonapplicable_omitted_rules": {}}
 
     items = {}
     unscoped = set()
@@ -51,7 +89,7 @@ def read(case, value, raw, *, audience, minutes, item=None):
         else:
             items.setdefault(label, []).append(row)
     dispositions = checked["source_dispositions"]
-    disjoint = {}
+    disjoint, omitted = {}, {}
     if item is None:
         view = {"status": "item-required", "rows": [], "candidate_route": None,
                 "unresolved_sources": sorted({key for key, value in dispositions.items() if value == "unresolved"} | unscoped)}
@@ -60,11 +98,16 @@ def read(case, value, raw, *, audience, minutes, item=None):
         dispositions = {**dispositions, **dict.fromkeys(unscoped, "unresolved")}
         for source, status in dispositions.items():
             if status == "unresolved" and source not in unscoped:
-                headings = _disjoint_headings(value["sources"][source], value["audiences"], value["routes"],
-                                              audience=audience, item=item)
-                if headings:
+                text = value["sources"][source]
+                anchors = condition_context.scoped_sentences(text, value["audiences"], value["routes"])
+                if headings := _disjoint_headings(text, anchors, audience=audience, item=item):
                     disjoint[source] = headings
-        relevant = {source: status for source, status in dispositions.items() if source not in disjoint}
+                else:
+                    issues = [issue for issue in checked["issues"] if issue["source"] == source]
+                    rules = _nonapplicable_omissions(text, anchors, issues, audience=audience, item=item, minutes=minutes)
+                    if rules:
+                        omitted[source] = rules
+        relevant = {source: status for source, status in dispositions.items() if source not in disjoint and source not in omitted}
         view = trial.project(items.get(item, []), relevant, audience=audience, minutes=minutes)
     return {**view, "item": item, "available_items": sorted(items), "unscoped_sources": sorted(unscoped),
-            "disjoint_unresolved_sources": disjoint}
+            "disjoint_unresolved_sources": disjoint, "nonapplicable_omitted_rules": omitted}

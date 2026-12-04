@@ -99,6 +99,41 @@ class ConditionItemViewTests(unittest.TestCase):
                 self.assertEqual(result["unresolved_sources"], ["tokens"])
                 self.assertEqual(result["disjoint_unresolved_sources"], {})
 
+    def test_omitted_late_prohibition_only_blocks_applicable_minutes(self):
+        _, document, rules, _, _, _ = next(row for row in cases() if row[0] == "new-cutoff-exact")
+        args = packet(notice=(document, rules[:-1]))
+        result = view(args, "permit", 24)
+        self.assertEqual((result["status"], result["candidate_route"]), ("candidate-guidance", "basket"))
+        self.assertEqual(result["unresolved_sources"], [])
+        notice, = result["nonapplicable_omitted_rules"]["notice"]
+        self.assertEqual((notice["reason"], notice["first"], notice["last"]), ("outside-window", 0, 23))
+        for span in (notice["rule"], notice["heading"], *notice["context_spans"].values()):
+            self.assertEqual(document.encode()[span["startByte"]:span["endByte"]], span["quote"].encode())
+        self.assertIn("during that stretch", notice["rule"]["quote"])
+        self.assertIn("23-minute mark", notice["context_spans"]["window-antecedent"]["quote"])
+        for minute in (23, 0):
+            with self.subTest(minute=minute):
+                result = view(args, "permit", minute)
+                self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
+                self.assertEqual(result["unresolved_sources"], ["notice"])
+                self.assertEqual(result["nonapplicable_omitted_rules"], {})
+
+    def test_all_omissions_must_be_disjoint_and_other_diagnostics_keep_the_hold(self):
+        document, rules = block("permit", "basket", "usher", 23)
+        tokens, token_rules = block("token", "tray", "steward", 17)
+        result = view(packet(notice=(f"{document} {tokens}", rules[:1])), "permit")
+        self.assertEqual(result["candidate_route"], "basket")
+        self.assertEqual([r["reason"] for r in result["nonapplicable_omitted_rules"]["notice"]],
+                         ["outside-window", "different-scope", "different-scope"])
+        valid = block("permit", "basket", "usher", 31)
+        incomplete = packet(sign=valid, notice=(document, rules[1:]))
+        result = view(incomplete, "permit", 24)
+        self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
+        wrong_late = {**rules[1], "comparisons": [{**rules[1]["comparisons"][0], "minutes": 22}]}
+        result = view(packet(notice=(document, [rules[0], wrong_late])), "permit", 24)
+        self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
+        self.assertEqual(result["nonapplicable_omitted_rules"], {})
+
     def test_unscoped_or_unresolved_source_withholds_instead_of_silently_disappearing(self):
         permit = block("permit", "basket", "usher", 23)
         text = "Visitors should use the tray more than 8 minutes before closing."

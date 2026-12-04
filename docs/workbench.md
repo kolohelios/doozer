@@ -2289,12 +2289,12 @@ label alongside audience and time. It uses the heading the linker already
 verified, without adding item aliases or widening the grammar. With no item
 selected, it lists the item labels found and returns no route. With an item
 selected, it only groups rules for that item. An unresolved source still
-blocks a route unless the linker recognizes the entire source and every item
-heading names a different item. That decision uses the source text, not the
-proposal or source ID. The reader reports such sources separately with literal
-heading spans; they remain unresolved when queried for their own item.
-Recognized guidance whose item is unknown, mixed sources that include the
-requested item, and sources with unrecognized text still block a route.
+blocks a route unless the linker recognizes the entire source and no heading
+matches both the requested audience and item. That decision uses the source
+text, not the proposal or source ID. The reader reports such sources separately
+with literal heading spans; they remain unresolved for the scopes they cover.
+Guidance for the selected audience with an unknown item, mixed sources with
+an applicable heading, and sources with unrecognized text still block a route.
 
 The unchanged permit and token case now gives `basket` for permits and `tray`
 for tokens at 24 minutes. At 23 minutes, the permit view keeps both the usher
@@ -2308,7 +2308,10 @@ In the scope check, a token-only document with an omitted rule no longer
 blocks the permit answer. The same document still blocks the token answer.
 Appending a permit block or an unrecognized sentence about permits restores
 the hold, even though the proposed extraction still lists only token rules.
-The linker grammar and frozen baseline are unchanged.
+A mixed document with staff permits and visitor tokens does not block a
+visitor permit answer: neither heading matches both labels. The same document
+still blocks a staff permit or visitor token answer. The linker grammar and
+frozen baseline are unchanged.
 
 ```sh
 nix develop --command python -m unittest discover -s tests -p test_condition_item_view.py -v

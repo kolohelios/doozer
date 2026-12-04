@@ -13,16 +13,17 @@ def _item(heading):
     return match[1] if match else None
 
 
-def _disjoint_headings(text, audiences, routes, item):
+def _disjoint_headings(text, audiences, routes, *, audience, item):
     """Use only scope established across a complete recognized source, not its proposal."""
     anchors = condition_context.scoped_sentences(text, audiences, routes)
     headings = []
-    for start, end in sorted({anchor["links"]["audience-heading"] for anchor in anchors}):
+    scopes = {(anchor["links"]["audience-heading"], anchor["audience"]) for anchor in anchors}
+    for (start, end), label_audience in sorted(scopes):
         quote = text[start:end]  # The scoped grammar accepts only ASCII.
-        label = _item(quote)
-        if label is None or label == item:
+        label_item = _item(quote)
+        if label_item is None or (label_audience, label_item) == (audience, item):
             return []
-        headings.append({"item": label, "quote": quote, "startByte": start, "endByte": end})
+        headings.append({"audience": label_audience, "item": label_item, "quote": quote, "startByte": start, "endByte": end})
     return headings
 
 
@@ -59,7 +60,8 @@ def read(case, value, raw, *, audience, minutes, item=None):
         dispositions = {**dispositions, **dict.fromkeys(unscoped, "unresolved")}
         for source, status in dispositions.items():
             if status == "unresolved" and source not in unscoped:
-                headings = _disjoint_headings(value["sources"][source], value["audiences"], value["routes"], item)
+                headings = _disjoint_headings(value["sources"][source], value["audiences"], value["routes"],
+                                              audience=audience, item=item)
                 if headings:
                     disjoint[source] = headings
         relevant = {source: status for source, status in dispositions.items() if source not in disjoint}

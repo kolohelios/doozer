@@ -59,6 +59,31 @@ class ConditionEvidenceTests(unittest.TestCase):
         late["support"]["audience"] = "No such text."
         self.assertEqual(self.examine("badges", value, fields=True)["status"], "rejected-extraction")
 
+    def test_recorded_arms_reproduce_rejections_and_semantic_differences(self):
+        archive = trial.DIR / "results/condition-evidence-pair.json"
+        frozen = json.loads(archive.read_text())
+        self.assertEqual((frozen["calls"], frozen["known_cost_usd"], frozen["unknown_billing"]), (4, 0.016, 0))
+        self.assertFalse(frozen["canonical_acceptance"])
+        for name, saved in frozen["cases"].items():
+            with self.subTest(name=name):
+                case, arm = name.rsplit("-", 1)
+                observed = saved["observations"]
+                raw = saved["response_content"]
+                result = trial.inspect(case, trial.checkpoint(case), raw.encode(), fields=arm == "fields")
+                self.assertEqual(result["status"], observed["status"])
+                if case == "badges":
+                    self.assertEqual(result["failure"], observed["failure"])
+                    self.assertNotIn("task_review", result)
+                    self.assertEqual({(r["first"], r["last"]) for r in observed["inverted_windows"]}, {(30, 0)})
+                    continue
+                review = result["task_review"]
+                for key in ("dispositions_match", "window_review", "evidence_checks"):
+                    self.assertEqual(review[key], observed[key])
+                for actual, expected in zip(review["questions"], observed["questions"], strict=True):
+                    self.assertEqual({key: actual[key] for key in expected}, expected)
+                failures = {(q["audience"], q["minutes"]) for q in review["questions"] if not q["matches_frozen_task"]}
+                self.assertEqual(failures, {("member", 0)} if arm == "fields" else {("member", 0), ("guest", 13)})
+
     def test_exact_prepared_arms_share_sources_and_keep_rubric_private(self):
         with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
             for case in trial.EVIDENCE_CASES:

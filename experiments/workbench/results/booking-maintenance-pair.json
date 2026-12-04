@@ -1,0 +1,305 @@
+{
+  "scope": "unpaid room booking changes",
+  "cases": {
+    "booking-a": {
+      "protocol_sha256": "62969a62ab7ce2e9b6cee8613c1fc48a81097604f70c39c4339c9dee17e5dec4",
+      "request_sha256": "00cc17bebc8593a5b9f89c008ba30b745c24e014ae352ff61699e35cd44b34c0",
+      "local_report_sha256": "2d16eae76d8f5036d3764f8b98508e39c4f30d14f49e21bc55a058e0d3b4c665",
+      "inspection_sha256": "45e7528f62c1ec47740a18c4bd4c88030f2176f167c124ce4319266907f21386",
+      "attempts": 1,
+      "unknown_billing": 0,
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "accounted_usd": 0.005014,
+      "input_tokens": 1363,
+      "output_tokens": 286,
+      "response_content": "{\n  \"baseRevision\": 1,\n  \"operations\": [\n    {\n      \"op\": \"add\",\n      \"assertion\": {\n        \"id\": \"new-1\",\n        \"text\": \"If you need to change an unpaid room booking, use the booking portal when more than 30 minutes remain before the session, but ask the front desk to make changes if there are 30 minutes or less before the session begins.\",\n        \"scope\": \"unpaid room booking changes\",\n        \"attribution\": \"expressed\",\n        \"evidence\": [\n          {\n            \"source\": \"notice\",\n            \"quote\": \"If more than 30 minutes remain before the session begins, change your unpaid room booking in the booking portal. With 30 minutes or less before the session begins, ask the front desk to change an unpaid room booking. Do not change it in the booking portal.\"\n          }\n        ]\n      }\n    }\n  ],\n  \"rationale\": \"The new claim synthesizes the two time-based instructions from the 'notice' source into a single, comprehensive statement, making the guidance clearer for users. This patch does not retire any existing claims because the originals provide more granular, stepwise instructions and cite distinct sources, which may be useful for readers seeking either a summary or detailed steps. The new claim adds value by offering a concise overview directly supported by the 'notice' document.\"\n}",
+      "proposal_status": "applicable-in-isolated-copy",
+      "reader_review": "add-only-summary-no-consolidation-or-demonstrated-reader-improvement",
+      "reader_views": [
+        {
+          "position": 1,
+          "active_ids": [
+            "desk-cutoff",
+            "portal-guide",
+            "portal-notice"
+          ],
+          "search_hits": {
+            "booking portal": [
+              "desk-cutoff",
+              "portal-guide",
+              "portal-notice"
+            ],
+            "front desk": [
+              "desk-cutoff"
+            ]
+          }
+        },
+        {
+          "position": 2,
+          "active_ids": [
+            "claim-slot-1",
+            "desk-cutoff",
+            "portal-guide",
+            "portal-notice"
+          ],
+          "search_hits": {
+            "booking portal": [
+              "claim-slot-1",
+              "desk-cutoff",
+              "portal-guide",
+              "portal-notice"
+            ],
+            "front desk": [
+              "claim-slot-1",
+              "desk-cutoff"
+            ]
+          }
+        },
+        {
+          "position": 3,
+          "active_ids": [
+            "desk-cutoff",
+            "portal-guide",
+            "portal-notice"
+          ],
+          "search_hits": {
+            "booking portal": [
+              "desk-cutoff",
+              "portal-guide",
+              "portal-notice"
+            ],
+            "front desk": [
+              "desk-cutoff"
+            ]
+          }
+        },
+        {
+          "position": 4,
+          "active_ids": [
+            "claim-slot-1",
+            "desk-cutoff",
+            "portal-guide",
+            "portal-notice"
+          ],
+          "search_hits": {
+            "booking portal": [
+              "claim-slot-1",
+              "desk-cutoff",
+              "portal-guide",
+              "portal-notice"
+            ],
+            "front desk": [
+              "claim-slot-1",
+              "desk-cutoff"
+            ]
+          }
+        }
+      ],
+      "verified_quotes_at_apply": {
+        "claim-slot-1": [
+          {
+            "source": "notice",
+            "anchor": "fixture://room-booking/desk-notice",
+            "quote": "If more than 30 minutes remain before the session begins, change your unpaid room booking in the booking portal. With 30 minutes or less before the session begins, ask the front desk to change an unpaid room booking. Do not change it in the booking portal.",
+            "startByte": 0,
+            "endByte": 256
+          }
+        ],
+        "desk-cutoff": [
+          {
+            "source": "notice",
+            "anchor": "fixture://room-booking/desk-notice",
+            "quote": "With 30 minutes or less before the session begins, ask the front desk to change an unpaid room booking. Do not change it in the booking portal.",
+            "startByte": 113,
+            "endByte": 256
+          }
+        ],
+        "portal-guide": [
+          {
+            "source": "guide",
+            "anchor": "fixture://room-booking/change-guide",
+            "quote": "To change an unpaid room booking, use the booking portal only if the session starts in more than 30 minutes.",
+            "startByte": 0,
+            "endByte": 108
+          }
+        ],
+        "portal-notice": [
+          {
+            "source": "notice",
+            "anchor": "fixture://room-booking/desk-notice",
+            "quote": "If more than 30 minutes remain before the session begins, change your unpaid room booking in the booking portal.",
+            "startByte": 0,
+            "endByte": 112
+          }
+        ]
+      },
+      "recovery_receipts": [
+        {
+          "operation_id": "model-booking-a",
+          "status": "committed-locally",
+          "position": 2,
+          "revision": 2,
+          "inspection_sha256": "45e7528f62c1ec47740a18c4bd4c88030f2176f167c124ce4319266907f21386"
+        },
+        {
+          "operation_id": "undo-model-booking-a",
+          "status": "committed-locally",
+          "position": 3,
+          "revision": 3
+        },
+        {
+          "operation_id": "redo-model-booking-a",
+          "status": "committed-locally",
+          "position": 4,
+          "revision": 4
+        }
+      ],
+      "intake_position": 2
+    },
+    "booking-b": {
+      "protocol_sha256": "e7ec085f9664402d8799807337e3a7299be1544b4a038dbfd7ea48935b9c6917",
+      "request_sha256": "77f1fc65a72710b426e0ac1123bd54cee60911483d7ba23ab4864af0255edc01",
+      "local_report_sha256": "9d7e6a3ef4559e6af8d67f55ed91ccf1ffeea43741f4f68880047a6a22c9e05d",
+      "inspection_sha256": "6358c8dd50dd4001c6d821310f4c60ca544c75bde5382d4edd037ccd2cd55ada",
+      "attempts": 1,
+      "unknown_billing": 0,
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "accounted_usd": 0.00477,
+      "input_tokens": 1185,
+      "output_tokens": 300,
+      "response_content": "{\n  \"baseRevision\": 1,\n  \"operations\": [\n    {\n      \"op\": \"add\",\n      \"assertion\": {\n        \"id\": \"new-1\",\n        \"text\": \"If more than 30 minutes remain before the session begins, change your unpaid room booking in the booking portal. With 30 minutes or less before the session begins, ask the front desk to change an unpaid room booking. Do not change it in the booking portal.\",\n        \"scope\": \"unpaid room booking changes\",\n        \"attribution\": \"expressed\",\n        \"evidence\": [\n          {\n            \"source\": \"notice\",\n            \"quote\": \"If more than 30 minutes remain before the session begins, change your unpaid room booking in the booking portal. With 30 minutes or less before the session begins, ask the front desk to change an unpaid room booking. Do not change it in the booking portal.\"\n          }\n        ]\n      }\n    }\n  ],\n  \"rationale\": \"The new claim (new-1) provides a unified, source-faithful summary covering both time windows for unpaid room booking changes, directly quoting the 'notice' source. This patch adds a comprehensive statement without retiring existing claims, as each current claim is supported by a distinct source and may serve users seeking guidance for a specific time window or source. No retirements are proposed because the existing claims are not fully redundant and each is directly supported by its cited evidence.\"\n}",
+      "proposal_status": "applicable-in-isolated-copy",
+      "reader_review": "add-only-summary-no-consolidation-or-demonstrated-reader-improvement",
+      "reader_views": [
+        {
+          "position": 1,
+          "active_ids": [
+            "desk-cutoff",
+            "portal-guide"
+          ],
+          "search_hits": {
+            "booking portal": [
+              "desk-cutoff",
+              "portal-guide"
+            ],
+            "front desk": [
+              "desk-cutoff"
+            ]
+          }
+        },
+        {
+          "position": 2,
+          "active_ids": [
+            "claim-slot-1",
+            "desk-cutoff",
+            "portal-guide"
+          ],
+          "search_hits": {
+            "booking portal": [
+              "claim-slot-1",
+              "desk-cutoff",
+              "portal-guide"
+            ],
+            "front desk": [
+              "claim-slot-1",
+              "desk-cutoff"
+            ]
+          }
+        },
+        {
+          "position": 3,
+          "active_ids": [
+            "desk-cutoff",
+            "portal-guide"
+          ],
+          "search_hits": {
+            "booking portal": [
+              "desk-cutoff",
+              "portal-guide"
+            ],
+            "front desk": [
+              "desk-cutoff"
+            ]
+          }
+        },
+        {
+          "position": 4,
+          "active_ids": [
+            "claim-slot-1",
+            "desk-cutoff",
+            "portal-guide"
+          ],
+          "search_hits": {
+            "booking portal": [
+              "claim-slot-1",
+              "desk-cutoff",
+              "portal-guide"
+            ],
+            "front desk": [
+              "claim-slot-1",
+              "desk-cutoff"
+            ]
+          }
+        }
+      ],
+      "verified_quotes_at_apply": {
+        "claim-slot-1": [
+          {
+            "source": "notice",
+            "anchor": "fixture://room-booking/desk-notice",
+            "quote": "If more than 30 minutes remain before the session begins, change your unpaid room booking in the booking portal. With 30 minutes or less before the session begins, ask the front desk to change an unpaid room booking. Do not change it in the booking portal.",
+            "startByte": 0,
+            "endByte": 256
+          }
+        ],
+        "desk-cutoff": [
+          {
+            "source": "notice",
+            "anchor": "fixture://room-booking/desk-notice",
+            "quote": "With 30 minutes or less before the session begins, ask the front desk to change an unpaid room booking. Do not change it in the booking portal.",
+            "startByte": 113,
+            "endByte": 256
+          }
+        ],
+        "portal-guide": [
+          {
+            "source": "guide",
+            "anchor": "fixture://room-booking/change-guide",
+            "quote": "To change an unpaid room booking, use the booking portal only if the session starts in more than 30 minutes.",
+            "startByte": 0,
+            "endByte": 108
+          }
+        ]
+      },
+      "recovery_receipts": [
+        {
+          "operation_id": "model-booking-b",
+          "status": "committed-locally",
+          "position": 2,
+          "revision": 2,
+          "inspection_sha256": "6358c8dd50dd4001c6d821310f4c60ca544c75bde5382d4edd037ccd2cd55ada"
+        },
+        {
+          "operation_id": "undo-model-booking-b",
+          "status": "committed-locally",
+          "position": 3,
+          "revision": 3
+        },
+        {
+          "operation_id": "redo-model-booking-b",
+          "status": "committed-locally",
+          "position": 4,
+          "revision": 4
+        }
+      ],
+      "intake_position": 2
+    }
+  },
+  "attempts": 2,
+  "unknown_billing": 0,
+  "known_cost_usd": 0.009784,
+  "seeds_unchanged": true,
+  "canonical_acceptance": false
+}

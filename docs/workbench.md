@@ -1909,6 +1909,27 @@ copies and verify durable restore and exact replay there; never change the
 seeds or a canonical store. One pair is evidence for these reader tasks, not
 a reliability estimate.
 
+The [recorded booking pair](../experiments/workbench/results/booking-maintenance-pair.json)
+cost **$0.009784** total for two calls, with no retries or unknown billing.
+Both proposals added a combined summary citing only the notice and left every
+original claim active. Both preserve the two time windows for unpaid bookings;
+the original desk claim still explicitly rules out the portal at the cutoff.
+A's summary does not repeat that prohibition explicitly. Neither summary
+establishes a rule for paid bookings. All original quotations remained
+reachable through their active claims and matched literal byte ranges.
+
+The new summary ranked first for both scoped searches in both cases, giving
+readers a single hit covering both time windows. But each search gained a hit,
+and the scoped views grew from three claims to four in A and two to three in B.
+A retained both redundant portal entries instead of consolidating them with
+both source paths; B added overlap to an already clear view. The paired result
+did not demonstrate cross-source consolidation or a net reader benefit.
+
+Both applicable patches were exercised only in disposable copies. In each,
+apply at position 2, restore at 3, and exact replay at 4 recovered the expected
+views with intake fixed at 2. Both seeds stayed unchanged. The native reports
+are local at `runs/booking-a-live.json` and `runs/booking-b-live.json`.
+
 ### Local SQLite backup
 
 ```sh

@@ -7,6 +7,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from rdflib import Graph, Namespace
+
 from scripts import provenance, source_inbox as inbox, standards_maintenance as loop, workbench as wb
 
 
@@ -362,6 +364,24 @@ class StandardsMaintenanceTests(unittest.TestCase):
             self.assertEqual(inbox.verify_inspection(reviewed, None, report)["position"], 2)
             self.assertEqual(loop.apply_inspection(reviewed, "draft-five", report, inspection_sha256=digest), receipt)
             self.assertEqual(inbox.snapshot(reviewed)["reconciliation_position"], 3)
+            inbox.replay(reviewed, "redo-reviewed", base_position=3, journal_position=1, base_revision=3)
+            exported = root / "reviewed.jsonld"
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(provenance.main(["--db", str(reviewed), "--dataset-id", "standards-review",
+                                                  "--include-inspections", "--omit-payloads", "--output", str(exported)]), 0)
+            graph = Graph().parse(exported, format="json-ld")
+            rows = graph.query("""
+                SELECT ?position ?hash ?reopened ?original WHERE {
+                  ?snapshot prov:wasGeneratedBy ?activity ; d:reconciliationPosition ?position .
+                  ?activity d:reconciliationPosition ?position ; d:eventKind ?kind .
+                  OPTIONAL { ?activity d:inspectionSha256 ?hash . }
+                  OPTIONAL { ?activity d:sourcesReopened/d:sourceId ?reopened . }
+                  OPTIONAL { ?activity d:replayOf/d:reconciliationPosition ?original . }
+                } ORDER BY ?position
+            """, initNs={"d": Namespace(provenance.CONTEXT["doozer"]), "prov": Namespace(provenance.CONTEXT["prov"])})
+            self.assertEqual([tuple(value.toPython() if value is not None else None for value in row) for row in rows],
+                             [(1, None, None, None), (2, digest, None, None),
+                              (3, None, "draft-05", None), (4, None, None, 2)])
             receipts = []
             for _ in range(2):
                 with redirect_stdout(io.StringIO()) as output:

@@ -564,9 +564,12 @@ nix develop --command python -m scripts.provenance \
 For a durable inbox, use `--db runs/inbox.sqlite` instead of `--input`. The
 exporter takes one read-only SQLite snapshot and does not refresh the cached
 projection. It exports the same graph as the snapshot artifact for the same
-dataset ID and title. Add `--include-inspections` with `--db` to export recorded
-batch and source-free maintenance inspection hashes as `doozer:inspectionSha256` on the original commit
-activities. This adds no report contents or reviewer identity and does not
+dataset ID and title. `doozer:reconciliationPosition` uses the same numbering
+as inbox receipts: the initial snapshot is 0, and each activity shares the
+position of the snapshot it produces. The existing `doozer:journalPosition`
+remains a zero-based journal index on activities. Add `--include-inspections`
+with `--db` to export recorded inspection hashes as `doozer:inspectionSha256`
+on the original commit activities. This adds no report contents or reviewer identity and does not
 change graph IDs. A replay points to the original activity rather than claiming
 another inspection. With either input, `--at-position N` limits the graph to
 records known through that reconciliation prefix. Later source payloads and

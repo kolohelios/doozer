@@ -213,14 +213,8 @@ def compare_source_revisions(case, before_value, before, after_value, after, *, 
     """Compare proposal views on separately supplied source versions, not on inferred supersession."""
     if any(before_value[key] != after_value[key] for key in ("audiences", "routes")):
         raise ValueError("source revision comparison requires the same audience and route labels")
-    revisions = {}
-    for side, value in (("before", before_value), ("after", after_value)):
-        sources = value["sources"]
-        if not isinstance(sources, dict) or any(not isinstance(key, str) or not re.fullmatch(condition_context.LABEL, key)
-                                                or not isinstance(text, str) for key, text in sources.items()):
-            raise ValueError("source revisions must map source IDs to literal text")
-        revisions[side] = {key: sha256(text.encode()).hexdigest() for key, text in sorted(sources.items())}
-    old, new = revisions["before"], revisions["after"]
+    old, new = _source_hashes(before_value), _source_hashes(after_value)
+    revisions = {"before": old, "after": new}
     changed = [key for key in sorted(old.keys() | new.keys()) if old.get(key) != new.get(key)]
     result = _compare_timelines(case, before_value, before, after_value, after,
                                 audience=audience, item=item, first=first, last=last)
@@ -248,6 +242,28 @@ def _compare_timelines(case, before_value, before, after_value, after, *, audien
     return {**result, "status": "changed" if result["changes"] else "unchanged"}
 
 
+def _source_hashes(value):
+    sources = value["sources"]
+    if not isinstance(sources, dict) or any(not isinstance(key, str) or not re.fullmatch(condition_context.LABEL, key)
+                                            or not isinstance(text, str) for key, text in sources.items()):
+        raise ValueError("source revisions must map source IDs to literal text")
+    return {key: sha256(text.encode()).hexdigest() for key, text in sorted(sources.items())}
+
+
+def _binding(case, value, raw):
+    return {"version": "conditional-proposal-binding-v1", "case": case, "proposal_sha256": sha256(raw).hexdigest(),
+            "source_sha256": _source_hashes(value), "labels_sha256": proposer.digest({key: value[key] for key in ("audiences", "routes")})}
+
+
+def bind_proposal(case, value, raw):
+    """Record exact inputs only after the linked compiler's structural and literal-span checks."""
+    binding = _binding(case, value, raw)
+    checked = compiler.inspect(case, value, raw, linked=True)
+    if checked["status"] == "rejected-extraction":
+        raise ValueError(f"cannot bind rejected extraction: {checked['failure']}")
+    return binding
+
+
 def _read_comparison_input(path):
     maximum = 1024 * 1024
     with path.open("rb") as stream:
@@ -266,9 +282,12 @@ def main(argv=None):
     parser.add_argument("--last", type=int, default=trial.MAX_MINUTES)
     parser.add_argument("--compare-proposal", type=Path, help="Compare the saved trial with a local proposal")
     parser.add_argument("--compare-sources", type=Path, help="Optional revised source-ID to text JSON map for the local proposal")
+    bindings = parser.add_mutually_exclusive_group()
+    bindings.add_argument("--emit-proposal-binding", action="store_true", help="Print a binding instead of comparing")
+    bindings.add_argument("--proposal-binding", type=Path, help="Require the local proposal and source packet to match this binding")
     args = parser.parse_args(argv)
-    if args.compare_sources is not None and args.compare_proposal is None:
-        parser.error("--compare-sources requires --compare-proposal")
+    if (args.compare_sources is not None or args.emit_proposal_binding or args.proposal_binding is not None) and args.compare_proposal is None:
+        parser.error("revised sources and bindings require --compare-proposal")
     archive = trial.DIR / "results/condition-compilation-pair.json"
     raw = json.loads(archive.read_text())["cases"][args.case]["response_content"].encode()
     try:
@@ -278,15 +297,29 @@ def main(argv=None):
             result = timeline(args.case, value, raw, **query)
         else:
             candidate = _read_comparison_input(args.compare_proposal)
-            if args.compare_sources is None:
-                result = compare_timelines(args.case, value, raw, candidate, **query)
-            else:
+            revised = value
+            if args.compare_sources is not None:
                 sources = proposer.parse_proposal(_read_comparison_input(args.compare_sources), max_depth=2)
-                result = compare_source_revisions(args.case, value, raw, {**value, "sources": sources}, candidate, **query)
-    except (OSError, ValueError) as error:
+                revised = {**value, "sources": sources}
+            if args.emit_proposal_binding:
+                result = bind_proposal(args.case, revised, candidate)
+            else:
+                if args.proposal_binding is not None:
+                    binding = proposer.parse_proposal(_read_comparison_input(args.proposal_binding), max_depth=4)
+                    if binding != _binding(args.case, revised, candidate):
+                        print(json.dumps({"status": "comparison-unavailable", "changes": [],
+                                          "unavailable": {"after": {"status": "proposal-binding-mismatch"}}}, indent=2))
+                        return 2
+                if args.compare_sources is None:
+                    result = compare_timelines(args.case, value, raw, candidate, **query)
+                else:
+                    result = compare_source_revisions(args.case, value, raw, revised, candidate, **query)
+                if args.proposal_binding is not None:
+                    result["proposal_binding"] = "matched"
+    except (OSError, ValueError, RecursionError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, allow_nan=False))
-    return 2 if result["status"] == "comparison-unavailable" else 0
+    return 2 if result.get("status") == "comparison-unavailable" else 0
 
 
 if __name__ == "__main__":

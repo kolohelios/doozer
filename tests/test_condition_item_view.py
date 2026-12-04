@@ -242,6 +242,49 @@ class ConditionItemViewTests(unittest.TestCase):
         self.assertEqual(before["placard"], after["placard"])
         self.assertNotEqual(before["leaflet"], after["leaflet"])
 
+    def test_binding_detects_source_and_proposal_drift_before_comparison(self):
+        trial = reader.trial
+        archive = trial.DIR / "results/condition-compilation-pair.json"
+        response = json.loads(archive.read_text())["cases"]["badges"]["response_content"]
+        sources = trial.checkpoint("badges")["sources"]
+        with TemporaryDirectory() as directory:
+            proposal, documents, manifest = (Path(directory) / name for name in ("proposal.json", "documents.json", "binding.json"))
+            proposal.write_text(response)
+            base = ["--audience", "visitor", "--item", "badge", "--last", "35", "--compare-proposal", str(proposal)]
+
+            def run(*args):
+                with redirect_stdout(io.StringIO()) as output:
+                    status = reader.main([*base, *args])
+                return status, json.loads(output.getvalue())
+
+            status, binding = run("--emit-proposal-binding")
+            self.assertEqual(status, 0)
+            self.assertEqual(binding["proposal_sha256"], reader.sha256(response.encode()).hexdigest())
+            manifest.write_text(json.dumps(binding))
+            option = ("--proposal-binding", str(manifest))
+            status, result = run(*option)
+            self.assertEqual((status, result["status"], result["proposal_binding"]), (0, "unchanged", "matched"))
+            # Quotes and views still match after touching bytes outside the cited text.
+            documents.write_text(json.dumps({**sources, "leaflet": sources["leaflet"] + "\n"}))
+            revision = ("--compare-sources", str(documents))
+            self.assertEqual(run(*revision)[1]["status"], "unchanged")
+            with patch.object(reader, "compare_source_revisions", side_effect=AssertionError("stale input reached comparison")):
+                status, result = run(*option, *revision)
+            self.assertEqual((status, result["status"], result["changes"]), (2, "comparison-unavailable", []))
+            self.assertEqual(result["unavailable"]["after"]["status"], "proposal-binding-mismatch")
+            proposal.write_text(response + "\n")
+            self.assertEqual(run(*option)[0], 2)
+            self.assertEqual(json.loads(manifest.read_text()), binding)
+
+    def test_binding_rejects_unlocatable_quotes_and_includes_exact_labels(self):
+        inputs, proposal = packet(notice=block("permit", "basket", "usher", 23))
+        binding = reader.bind_proposal("badges", inputs, proposal)
+        extra = reader.bind_proposal("badges", {**inputs, "audiences": ["visitor", "staff"]}, proposal)
+        self.assertNotEqual(binding["labels_sha256"], extra["labels_sha256"])
+        new, _ = packet(notice=block("permit", "basket", "usher", 26))
+        with self.assertRaisesRegex(ValueError, "cannot bind rejected extraction"):
+            reader.bind_proposal("badges", new, proposal)
+
     def test_compare_cli_reports_rejection_without_a_fabricated_after_view(self):
         with TemporaryDirectory() as directory, redirect_stdout(io.StringIO()) as output:
             proposal = Path(directory) / "candidate.json"

@@ -2361,6 +2361,17 @@ can change citations without changing the route. A rejected proposal makes
 the comparison unavailable rather than producing an empty after-view. This is
 an offline projection comparison, not approval to commit a proposal.
 
+To compare a revision of the source documents as well, add `--compare-sources
+PATH`: a JSON object mapping source IDs to their revised text. Each proposal
+is checked against its own documents. The report records their text hashes
+on each side so the same source ID does not obscure which text a citation
+references. It lists changed source IDs separately from reader changes:
+revised source bytes can leave the view unchanged. In the permit control,
+moving the cutoff from 23 to 26 changes the selected route only at minutes
+24–26, though citations change outside that interval too. Reusing a stale
+proposal whose quotes no longer match makes the comparison unavailable. The
+comparison does not infer which source version is authoritative.
+
 ### Local SQLite backup
 
 ```sh

@@ -195,6 +195,53 @@ class ConditionItemViewTests(unittest.TestCase):
         unchanged = reader.compare_timelines("badges", inputs, before, before, **query)
         self.assertEqual((unchanged["status"], unchanged["changes"]), ("unchanged", []))
 
+    def test_revised_cutoff_changes_outcome_only_in_the_shifted_window(self):
+        before, proposal = packet(notice=block("permit", "basket", "usher", 23))
+        after, revised = packet(notice=block("permit", "basket", "usher", 26))
+        query = {"audience": "visitor", "item": "permit", "last": 30}
+        result = reader.compare_source_revisions("badges", before, proposal, after, revised, **query)
+        self.assertEqual(result["status"], "changed")
+        self.assertEqual(result["changed_sources"], ["notice"])
+        self.assertNotEqual(result["source_sha256"]["before"], result["source_sha256"]["after"])
+        self.assertEqual([(row["first"], row["last"]) for row in result["changes"]], [(0, 23), (24, 26), (27, 30)])
+        early, shifted, late = result["changes"]
+        self.assertEqual((early["kinds"], late["kinds"]), (["citations"], ["citations"]))
+        self.assertEqual((shifted["before"]["candidate_route"], shifted["after"]["candidate_route"]), ("basket", "usher"))
+        self.assertIn("outcome", shifted["kinds"])
+        for change in result["changes"]:
+            for side, inputs in (("before", before), ("after", after)):
+                text = inputs["sources"]["notice"].encode()
+                cite, = change[side]["rows"][0]["citations"]
+                self.assertEqual(text[cite["startByte"]:cite["endByte"]], cite["quote"].encode())
+                self.assertEqual(result["source_sha256"][side]["notice"], reader.sha256(text).hexdigest())
+        stale = reader.compare_source_revisions("badges", before, proposal, after, proposal, **query)
+        self.assertEqual((stale["status"], stale["changes"]), ("comparison-unavailable", []))
+        self.assertEqual(stale["unavailable"]["after"]["status"], "rejected-extraction")
+        with self.assertRaisesRegex(ValueError, "same audience and route labels"):
+            reader.compare_source_revisions("badges", before, proposal, {**after, "audiences": []}, revised, **query)
+
+    def test_compare_cli_tracks_changed_documents_even_when_the_view_is_identical(self):
+        trial = reader.trial
+        archive = trial.DIR / "results/condition-compilation-pair.json"
+        response = json.loads(archive.read_text())["cases"]["badges"]["response_content"]
+        sources = trial.checkpoint("badges")["sources"]
+        revised = {**sources, "leaflet": sources["leaflet"] + "\n"}
+        with TemporaryDirectory() as directory, redirect_stdout(io.StringIO()) as output:
+            proposal, documents = (Path(directory) / name for name in ("proposal.json", "documents.json"))
+            proposal.write_text(response)
+            documents.write_text(json.dumps(revised))
+            with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+                self.assertEqual(reader.main(["--audience", "visitor", "--item", "badge", "--last", "35",
+                                              "--compare-proposal", str(proposal), "--compare-sources", str(documents)]), 0)
+            self.assertEqual(proposal.read_text(), response)
+            self.assertEqual(json.loads(documents.read_text()), revised)
+        result = json.loads(output.getvalue())
+        self.assertEqual((result["status"], result["changes"]), ("unchanged", []))
+        self.assertEqual(result["changed_sources"], ["leaflet"])
+        before, after = (result["source_sha256"][side] for side in ("before", "after"))
+        self.assertEqual(before["placard"], after["placard"])
+        self.assertNotEqual(before["leaflet"], after["leaflet"])
+
     def test_compare_cli_reports_rejection_without_a_fabricated_after_view(self):
         with TemporaryDirectory() as directory, redirect_stdout(io.StringIO()) as output:
             proposal = Path(directory) / "candidate.json"

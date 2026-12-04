@@ -9,7 +9,8 @@ VERSIONS = {"retry": "synthetic-inbox-maintenance-v4", "closure": "synthetic-inb
             "returns": "synthetic-inbox-returns-v1", "tickets": "synthetic-inbox-tickets-v1",
             "frames": "synthetic-inbox-frames-v1", "kits": "synthetic-inbox-kits-v1",
             "passes": "synthetic-inbox-passes-v1", "maps": "synthetic-inbox-maps-v1",
-            "parcel-a": "synthetic-inbox-parcel-a-v1", "parcel-b": "synthetic-inbox-parcel-b-v1"}
+            "parcel-a": "synthetic-inbox-parcel-a-v1", "parcel-b": "synthetic-inbox-parcel-b-v1",
+            "booking-a": "synthetic-inbox-booking-a-v1", "booking-b": "synthetic-inbox-booking-b-v1"}
 CASES = {version: case for case, version in VERSIONS.items()}
 wb = proposer.wb
 FIXTURES = {"closure": (wb.ROOT / "experiments/workbench/inbox-closure.cue", "inboxClosure"),
@@ -20,7 +21,9 @@ FIXTURES = {"closure": (wb.ROOT / "experiments/workbench/inbox-closure.cue", "in
             "passes": (wb.ROOT / "experiments/workbench/inbox-passes.cue", "inboxPasses"),
             "maps": (wb.ROOT / "experiments/workbench/inbox-maps.cue", "inboxMaps"),
             "parcel-a": (wb.ROOT / "experiments/workbench/inbox-parcels.cue", "inboxParcelA"),
-            "parcel-b": (wb.ROOT / "experiments/workbench/inbox-parcels.cue", "inboxParcelB")}
+            "parcel-b": (wb.ROOT / "experiments/workbench/inbox-parcels.cue", "inboxParcelB"),
+            "booking-a": (wb.ROOT / "experiments/workbench/inbox-bookings.cue", "inboxBookingA"),
+            "booking-b": (wb.ROOT / "experiments/workbench/inbox-bookings.cue", "inboxBookingB")}
 
 
 def reference_snapshot(case="retry"):

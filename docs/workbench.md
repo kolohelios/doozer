@@ -1850,6 +1850,65 @@ an independent reader study, a reliability estimate, or evidence of transfer
 to cases with disjoint sources. The native reports remain local at
 `runs/parcel-a-live.json` and `runs/parcel-b-live.json`.
 
+### Held-out room booking pair: distinct citation paths
+
+The parcel test shared an exact quote. This follow-up asks whether the same
+proposer can consolidate equivalent guidance backed by different documents
+without losing either quotation or blurring a time cutoff. Both working views
+see the same synthetic booking guide and desk notice. `booking-a` includes
+both phrasings of the portal rule, each citing a different document.
+`booking-b` has one portal rule plus the distinct desk rule. Both views have
+the desk rule. The pair changes only the active view and the hints derived
+from it; it does not isolate the effect of those hints. The two portal claims
+in A do not share a source, so they are not in the evidence-overlap list.
+
+Prepare both requests offline, in this order, with fresh output paths:
+
+```sh
+for case in booking-a booking-b; do
+  nix develop --command python -m scripts.maintenance_call \
+    --inbox-trial "runs/$case-seed.sqlite" --inbox-case "$case" \
+    --output "runs/$case-prepared.json"
+done
+```
+
+These reader questions and checks are evaluator-side only:
+
+| Reader question | Required meaning in the active guidance |
+| --- | --- |
+| How do I change an unpaid booking with 31 minutes to go? | Use the booking portal. |
+| What if exactly 30 minutes remain? What if less time remains? | Ask the front desk; do not use the portal. |
+| Does this apply to a paid booking? | Neither source establishes a rule for paid bookings. |
+
+Browse `unpaid room booking changes` and search within that scope for
+`booking portal` and `front desk` before and after. Read the active wording,
+not just the search hits. In A, a useful consolidation makes the portal route
+clear in one place and lets readers find both original supporting quotations
+from the current guidance. The notice's desk instruction is not its portal
+quotation. Check literal byte ranges against the retained originals and
+follow former IDs to their original wording and a useful current reference.
+Preserve the desk route, its own quote, and the inclusive cutoff. In B, a
+reasoned no-op is acceptable, as is a change that demonstrably improves a
+reader task without losing meaning or access. Do not grade by target patch
+or count a smaller view alone as an improvement.
+
+Two attempted retirements into the other unchanged portal claim are rejected:
+each would lose a required source ID. An authored replacement citing the
+wrong passage from the notice has both IDs and passes mechanical inspection,
+but reports a lost exact quotation and fails the reader check. A separate
+authored replacement carries both portal quotations and leaves the desk rule
+intact; durable apply, restore, and replay reproduce the expected reader
+views in a copy. None of these controls is sent to the model.
+
+Run only with separate exact-hash approval: one GPT-4.1 call per case via
+OpenRouter routed to OpenAI, no retries or fallback, $0.10 per call and $0.20
+in total as local limits, not provider-side billing caps. Retain all outputs
+without repair. Check fidelity, reader usefulness, and mechanical outcomes
+separately. Apply materially faithful, applicable changes only to disposable
+copies and verify durable restore and exact replay there; never change the
+seeds or a canonical store. One pair is evidence for these reader tasks, not
+a reliability estimate.
+
 ### Local SQLite backup
 
 ```sh

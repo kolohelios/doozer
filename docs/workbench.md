@@ -2056,6 +2056,25 @@ billing caps. Retain original responses, including failures; do not repair and
 resubmit them. Only the contract, source prose, and allowed labels go to the
 model. The report preserves the separate mechanical and task results.
 
+The [recorded pair](../experiments/workbench/results/condition-extraction-pair.json)
+completed both calls for **$0.007438** with no retries or unknown billing.
+Both outputs used document IDs at the top level instead of the required
+`sources` envelope. The unchanged gate rejected both before projection. There
+were no accepted reader views, inbox writes, or canonical changes. The native
+reports remain local at `runs/condition-lockers-live.json` and
+`runs/condition-kits-live.json`.
+
+For diagnosis only, adding the envelope in memory without changing any fields
+lets the original rule contents reach the frozen task checks. The locker
+contents match three of five tasks. They preserve the main route split but
+clip the unpaid scope from both late-window quotations. They also supply
+`1440` instead of `null` as the upper bound where the sources state none.
+The kit contents match all four frozen tasks, including the conflict at
+ten minutes and the lack of a rule at eleven. An extra, unscored check finds
+that they also direct walk-ins at minute zero, although the guide says
+“before closing.” These are diagnostic observations, not repaired successes.
+The native reports were neither changed nor resubmitted.
+
 ### Local SQLite backup
 
 ```sh

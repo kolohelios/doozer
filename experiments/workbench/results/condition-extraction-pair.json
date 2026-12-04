@@ -1,0 +1,42 @@
+{
+  "cases": {
+    "lockers": {
+      "protocol_sha256": "c4982cf900e6df060920ea9cc5821d3257bfa3fb4513c0860099c5b7a0687685",
+      "local_report_sha256": "897113b5475206e317084962fd640fe36036994c76d35c2e54ba30c86c14fcb5",
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "attempts": 1,
+      "request_sha256": "74a4cd9ea6b48072772483e95ef422f9fe45324466311a9c4f1b307d4b36b97b",
+      "accounted_usd": 0.003548,
+      "input_tokens": 522,
+      "output_tokens": 313,
+      "response_content": "{\n  \"handbook\": {\n    \"rules\": [\n      {\n        \"audience\": \"unpaid\",\n        \"first\": 16,\n        \"last\": 1440,\n        \"effect\": \"use\",\n        \"route\": \"kiosk\",\n        \"quote\": \"For unpaid locker returns, if there's more than a quarter of an hour before closing, go to the kiosk.\"\n      },\n      {\n        \"audience\": \"unpaid\",\n        \"first\": 0,\n        \"last\": 15,\n        \"effect\": \"use\",\n        \"route\": \"attendant\",\n        \"quote\": \"Once there are fifteen minutes left, and right up to closing, return the key to the attendant instead.\"\n      },\n      {\n        \"audience\": \"unpaid\",\n        \"first\": 0,\n        \"last\": 15,\n        \"effect\": \"do-not-use\",\n        \"route\": \"kiosk\",\n        \"quote\": \"Don't use the kiosk during that last quarter hour.\"\n      }\n    ],\n    \"disposition\": \"rules\"\n  },\n  \"sign\": {\n    \"rules\": [\n      {\n        \"audience\": \"unpaid\",\n        \"first\": 16,\n        \"last\": 1440,\n        \"effect\": \"use\",\n        \"route\": \"kiosk\",\n        \"quote\": \"Unpaid locker keys: sixteen or more whole minutes until closing? Return your key at the kiosk.\"\n      }\n    ],\n    \"disposition\": \"rules\"\n  }\n}",
+      "inspection": {
+        "status": "rejected-extraction",
+        "failure": "extraction contract rejected",
+        "semantic_judgment": "not-evaluated"
+      }
+    },
+    "kits": {
+      "protocol_sha256": "c4258499ae17941553c0e23fd56f0543563e8b7277b71e5071ecd9cd92c347ba",
+      "local_report_sha256": "1f73f0f041f2e983f05bb76f2797cd5032c8c7ca4c49fc8cf2df9c6daf6c9939",
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "attempts": 1,
+      "request_sha256": "791137ce7a2f1b1f3ccc501d649cc3451ae1c4163d06d9024e7319e995272f2f",
+      "accounted_usd": 0.00389,
+      "input_tokens": 549,
+      "output_tokens": 349,
+      "response_content": "{\n  \"class-note\": {\n    \"disposition\": \"rules\",\n    \"rules\": [\n      {\n        \"audience\": \"class\",\n        \"first\": 10,\n        \"last\": 10,\n        \"effect\": \"use\",\n        \"route\": \"reception\",\n        \"quote\": \"If you're returning kits for a booked class with ten minutes left on the dot, use reception. This note doesn't cover other times.\"\n      }\n    ]\n  },\n  \"collection-guide\": {\n    \"disposition\": \"rules\",\n    \"rules\": [\n      {\n        \"audience\": \"walk-in\",\n        \"first\": 0,\n        \"last\": null,\n        \"effect\": \"use\",\n        \"route\": \"intake-desk\",\n        \"quote\": \"Walk-ins always bring their kits to the intake desk before closing.\"\n      },\n      {\n        \"audience\": \"class\",\n        \"first\": 0,\n        \"last\": 9,\n        \"effect\": \"use\",\n        \"route\": \"loading-door\",\n        \"quote\": \"A booked class should hand its kits over at the loading door during the final ten minutes, including when there are exactly ten minutes left.\"\n      },\n      {\n        \"audience\": \"class\",\n        \"first\": 10,\n        \"last\": 10,\n        \"effect\": \"use\",\n        \"route\": \"loading-door\",\n        \"quote\": \"A booked class should hand its kits over at the loading door during the final ten minutes, including when there are exactly ten minutes left.\"\n      }\n    ]\n  },\n  \"proposal\": {\n    \"disposition\": \"no-rule\",\n    \"rules\": []\n  }\n}",
+      "inspection": {
+        "status": "rejected-extraction",
+        "failure": "extraction contract rejected",
+        "semantic_judgment": "not-evaluated"
+      }
+    }
+  },
+  "calls": 2,
+  "unknown_billing": 0,
+  "known_cost_usd": 0.007438,
+  "canonical_acceptance": false
+}

@@ -2390,6 +2390,21 @@ reader changes both sides in the same way, an empty diff alone would miss it.
 The receipt checks reproducibility of the structured output, not correctness,
 and does not pin a specific reader implementation.
 
+The synthetic staggered revision test uses authored proposals for three
+snapshots. A sign and guide initially agree on 23 minutes; changing only the
+sign to 26 makes minutes 24–26 contested, with both citations visible and no
+route selected. Updating the guide to match restores agreement. Both
+transitions change the outcome only in that window; the rest of the view can
+still change citations. Each comparison replays from its own receipt. If a
+withdrawal is appended to the revised guide instead, the reader withholds
+rather than treating the unchanged quotes as agreement, and the receipt for
+convergence does not match. This tests reader behavior on explicit snapshots,
+not automatic extraction or an inference that the later source has authority.
+
+```sh
+nix develop --command python -m unittest discover -s tests -p test_condition_revision_sequence.py -v
+```
+
 ### Local SQLite backup
 
 ```sh

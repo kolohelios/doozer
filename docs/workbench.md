@@ -2196,6 +2196,26 @@ Preparation only. Live submission requires separate approval of the exact
 hashes: one GPT-4.1 call per packet via OpenRouter routed to OpenAI, no retries
 or fallback, and $0.20 in total as a local limit. No guidance is committed.
 
+The [recorded follow-up](../experiments/workbench/results/condition-compilation-pair.json)
+cost **$0.006730** for two calls, with no retries or unknown billing. In the
+tray packet, the model correctly proposed `gt 0` for the members-only rule
+and left the rejected proposal out. The recognizer did not accept the longer
+quoted phrase for that rule or the compound phrase for the counter window.
+It compiled the exact shelf rule but did not show the full conflict, because
+the counter rule was withheld. It returned no selected route.
+
+In the badge packet, the model proposed `le 30` rather than inverted
+endpoints for the late window. The compiler withheld both late rules because
+the comparison lacked the required closing context in the quoted passage;
+the prohibition also used an unresolved reference to “that stretch.” It
+compiled the early leaflet rule but flagged the quote's missing visitor
+scope and withheld the placard rule because its comparison phrase did not
+match the recognized form. Neither packet yielded a route for any frozen
+reader question. The experiment avoided the earlier arithmetic mistakes in
+parts of the proposals, but did not improve end-to-end coverage. The native
+reports remain local at `runs/condition-badges-compile-live.json` and
+`runs/condition-trays-compile-live.json`. No inbox was changed.
+
 ### Local SQLite backup
 
 ```sh

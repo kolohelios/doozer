@@ -2149,6 +2149,23 @@ order, no retries or provider fallback, with a $0.10-per-call local limit
 two paired examples, not a reliability estimate or a test of automatic
 acceptance. No guidance is committed.
 
+The [recorded comparison](../experiments/workbench/results/condition-evidence-pair.json)
+cost **$0.016** for four calls, with no retries or unknown billing. Both badge
+responses returned `first: 30, last: 0` for the late rules. The response schema
+allowed those integers, but local CUE rejected the inverted intervals before
+reader review. Neither output was repaired or retried.
+
+Both tray responses passed structural and literal-span checks and preserved the
+conflict at twelve minutes. Both also extended the members-only cart rule to
+minute zero. The fields response cited the correct phrase (“hasn't closed yet”)
+but still encoded the wrong bound. It did leave the thirteen-minute proposal
+out of the guidance; the quote response turned the rejected change into a
+prohibition the source did not establish. The fields response also triggered
+one overly strict quote-marker check: “guests” names the audience in context
+without the full marker “For guests.” That diagnostic does not reflect a lost
+scope. No arm demonstrated complete preservation. The native reports remain
+local at `runs/condition-<arm>-live.json`.
+
 ### Local SQLite backup
 
 ```sh

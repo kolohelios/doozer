@@ -1,0 +1,331 @@
+{
+  "order": [
+    "badges-quote",
+    "badges-fields",
+    "trays-fields",
+    "trays-quote"
+  ],
+  "cases": {
+    "badges-quote": {
+      "protocol_sha256": "4d9c694d8fbaf5d75842755b773d67a73335ad0b31e6375729f9b5da769299d3",
+      "local_report_sha256": "a281cb2930b1593bbb51cd3e74e4181182da4d607f83034c8748928da94e5373",
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "attempts": 1,
+      "request_sha256": "2db09f0956e301ea12e4de8f29ec61168e5b07d5fa9012bbf1c0194dfe7b63be",
+      "accounted_usd": 0.003302,
+      "input_tokens": 763,
+      "output_tokens": 222,
+      "response_content": "{\"sources\":{\"leaflet\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"visitor\",\"first\":31,\"last\":1440,\"effect\":\"use\",\"route\":\"slot\",\"quote\":\"If you've got more than a half hour before closing, drop the badge in the slot.\"},{\"audience\":\"visitor\",\"first\":30,\"last\":0,\"effect\":\"do-not-use\",\"route\":\"slot\",\"quote\":\"Once the clock reaches the half-hour mark, hand it to the host instead; the host stays until closing itself. Keep badges out of the slot during that stretch.\"},{\"audience\":\"visitor\",\"first\":30,\"last\":0,\"effect\":\"use\",\"route\":\"host\",\"quote\":\"Once the clock reaches the half-hour mark, hand it to the host instead; the host stays until closing itself.\"}]},\"placard\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"visitor\",\"first\":31,\"last\":1440,\"effect\":\"use\",\"route\":\"slot\",\"quote\":\"Visitors can use the badge slot if closing is still at least thirty-one whole minutes away.\"}]}}}",
+      "observations": {
+        "status": "rejected-extraction",
+        "failure": "extraction contract rejected",
+        "inverted_windows": [
+          {
+            "audience": "visitor",
+            "effect": "do-not-use",
+            "route": "slot",
+            "first": 30,
+            "last": 0,
+            "source": "leaflet"
+          },
+          {
+            "audience": "visitor",
+            "effect": "use",
+            "route": "host",
+            "first": 30,
+            "last": 0,
+            "source": "leaflet"
+          }
+        ]
+      }
+    },
+    "badges-fields": {
+      "protocol_sha256": "4b3a9d250bdfbea428e42924f5a9836f48faa88f883095fd563ade9c69e59fb8",
+      "local_report_sha256": "f703788fe46625620cf3d682929a16cf688df23f60910d5a56963df2e9d62fc1",
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "attempts": 1,
+      "request_sha256": "aa3d6ff89808d632d09859190138a5d2619e16729cf81bd578488407d3933966",
+      "accounted_usd": 0.005012,
+      "input_tokens": 962,
+      "output_tokens": 386,
+      "response_content": "{\"sources\":{\"leaflet\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"visitor\",\"first\":0,\"last\":29,\"effect\":\"use\",\"route\":\"slot\",\"quote\":\"If you've got more than a half hour before closing, drop the badge in the slot.\",\"support\":{\"audience\":\"The return instructions below are for visitor badges.\",\"first\":\"If you've got more than a half hour before closing, drop the badge in the slot.\",\"last\":\"If you've got more than a half hour before closing, drop the badge in the slot.\"}},{\"audience\":\"visitor\",\"first\":30,\"last\":0,\"effect\":\"use\",\"route\":\"host\",\"quote\":\"Once the clock reaches the half-hour mark, hand it to the host instead; the host stays until closing itself.\",\"support\":{\"audience\":\"The return instructions below are for visitor badges.\",\"first\":\"Once the clock reaches the half-hour mark, hand it to the host instead; the host stays until closing itself.\",\"last\":\"the host stays until closing itself.\"}},{\"audience\":\"visitor\",\"first\":30,\"last\":0,\"effect\":\"do-not-use\",\"route\":\"slot\",\"quote\":\"Keep badges out of the slot during that stretch.\",\"support\":{\"audience\":\"The return instructions below are for visitor badges.\",\"first\":\"Keep badges out of the slot during that stretch.\",\"last\":\"Keep badges out of the slot during that stretch.\"}}]},\"placard\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"visitor\",\"first\":31,\"last\":null,\"effect\":\"use\",\"route\":\"slot\",\"quote\":\"Visitors can use the badge slot if closing is still at least thirty-one whole minutes away.\",\"support\":{\"audience\":\"Visitors can use the badge slot if closing is still at least thirty-one whole minutes away.\",\"first\":\"Visitors can use the badge slot if closing is still at least thirty-one whole minutes away.\",\"last\":null}}]}}}",
+      "observations": {
+        "status": "rejected-extraction",
+        "failure": "extraction contract rejected",
+        "inverted_windows": [
+          {
+            "audience": "visitor",
+            "effect": "use",
+            "route": "host",
+            "first": 30,
+            "last": 0,
+            "source": "leaflet"
+          },
+          {
+            "audience": "visitor",
+            "effect": "do-not-use",
+            "route": "slot",
+            "first": 30,
+            "last": 0,
+            "source": "leaflet"
+          }
+        ]
+      }
+    },
+    "trays-fields": {
+      "protocol_sha256": "08ff0d8a51b35f8d2f106fa238643522881ecbdc90c5e5e256da3d8488ca2e7b",
+      "local_report_sha256": "58a356b1d04b457995e496acdbb91a27302594f8ec0aaf3648a9d68a04c90188",
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "attempts": 1,
+      "request_sha256": "6e79821f367ed2c9ac74926ae847ae90f549e3bf73b810f029ca9c9bf4c230e1",
+      "accounted_usd": 0.004308,
+      "input_tokens": 1098,
+      "output_tokens": 264,
+      "response_content": "{\"sources\":{\"guide\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"member\",\"first\":0,\"last\":null,\"effect\":\"use\",\"route\":\"cart\",\"quote\":\"Members can leave trays on the cart whenever the building hasn't closed yet.\",\"support\":{\"audience\":\"Members\",\"first\":\"Members can leave trays on the cart whenever the building hasn't closed yet.\",\"last\":null}},{\"audience\":\"guest\",\"first\":0,\"last\":12,\"effect\":\"use\",\"route\":\"counter\",\"quote\":\"Guests should go to the counter once there are twelve minutes or fewer left, including closing time.\",\"support\":{\"audience\":\"Guests\",\"first\":\"Guests should go to the counter once there are twelve minutes or fewer left, including closing time.\",\"last\":\"once there are twelve minutes or fewer left, including closing time.\"}}]},\"notice\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"guest\",\"first\":12,\"last\":12,\"effect\":\"use\",\"route\":\"shelf\",\"quote\":\"For guests with exactly a dozen minutes left, use the shelf for trays.\",\"support\":{\"audience\":\"guests\",\"first\":\"For guests with exactly a dozen minutes left, use the shelf for trays.\",\"last\":\"with exactly a dozen minutes left\"}}]},\"proposal\":{\"disposition\":\"no-rule\",\"rules\":[]}}}",
+      "observations": {
+        "status": "read-only-extraction-candidate",
+        "dispositions_match": true,
+        "window_review": [
+          {
+            "source": "guide",
+            "audience": "member",
+            "effect": "use",
+            "route": "cart",
+            "expected": [
+              [
+                1,
+                null
+              ]
+            ],
+            "observed": [
+              [
+                0,
+                null
+              ]
+            ]
+          }
+        ],
+        "evidence_checks": [
+          {
+            "source": "guide",
+            "audience": "member",
+            "effect": "use",
+            "route": "cart",
+            "first": 0,
+            "last": null,
+            "known_rule": true,
+            "missing_evidence_fields": []
+          },
+          {
+            "source": "guide",
+            "audience": "guest",
+            "effect": "use",
+            "route": "counter",
+            "first": 0,
+            "last": 12,
+            "known_rule": true,
+            "missing_evidence_fields": []
+          },
+          {
+            "source": "notice",
+            "audience": "guest",
+            "effect": "use",
+            "route": "shelf",
+            "first": 12,
+            "last": 12,
+            "known_rule": true,
+            "missing_evidence_fields": [
+              "audience"
+            ]
+          }
+        ],
+        "questions": [
+          {
+            "audience": "member",
+            "minutes": 1,
+            "status": "candidate-guidance",
+            "candidate_route": "cart",
+            "matches_frozen_task": true
+          },
+          {
+            "audience": "member",
+            "minutes": 0,
+            "status": "candidate-guidance",
+            "candidate_route": "cart",
+            "matches_frozen_task": false
+          },
+          {
+            "audience": "guest",
+            "minutes": 13,
+            "status": "not-established-in-extraction",
+            "candidate_route": null,
+            "matches_frozen_task": true
+          },
+          {
+            "audience": "guest",
+            "minutes": 12,
+            "status": "contested",
+            "candidate_route": null,
+            "matches_frozen_task": true
+          },
+          {
+            "audience": "guest",
+            "minutes": 11,
+            "status": "candidate-guidance",
+            "candidate_route": "counter",
+            "matches_frozen_task": true
+          },
+          {
+            "audience": "guest",
+            "minutes": 0,
+            "status": "candidate-guidance",
+            "candidate_route": "counter",
+            "matches_frozen_task": true
+          }
+        ]
+      }
+    },
+    "trays-quote": {
+      "protocol_sha256": "2925ce53897451f6df1a3221aaa70821cc6ec2d94f185306be559cdc7826cc19",
+      "local_report_sha256": "6598b04d119362811a4ad6a71324c635e12e90acf5d6ded72c9b5c5dd2b8137c",
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "attempts": 1,
+      "request_sha256": "6fc6bf5de1af808cde482e8d3fbcdd7bc11ace63f761762418ffe57f08207708",
+      "accounted_usd": 0.003378,
+      "input_tokens": 865,
+      "output_tokens": 206,
+      "response_content": "{\"sources\":{\"guide\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"member\",\"first\":0,\"last\":null,\"effect\":\"use\",\"route\":\"cart\",\"quote\":\"Members can leave trays on the cart whenever the building hasn't closed yet.\"},{\"audience\":\"guest\",\"first\":0,\"last\":12,\"effect\":\"use\",\"route\":\"counter\",\"quote\":\"Guests should go to the counter once there are twelve minutes or fewer left, including closing time.\"}]},\"notice\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"guest\",\"first\":12,\"last\":12,\"effect\":\"use\",\"route\":\"shelf\",\"quote\":\"For guests with exactly a dozen minutes left, use the shelf for trays.\"}]},\"proposal\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"guest\",\"first\":13,\"last\":13,\"effect\":\"do-not-use\",\"route\":\"shelf\",\"quote\":\"Could guests use the shelf with thirteen minutes still to go? We aren't making that change.\"}]}}}",
+      "observations": {
+        "status": "read-only-extraction-candidate",
+        "dispositions_match": false,
+        "window_review": [
+          {
+            "source": "guide",
+            "audience": "member",
+            "effect": "use",
+            "route": "cart",
+            "expected": [
+              [
+                1,
+                null
+              ]
+            ],
+            "observed": [
+              [
+                0,
+                null
+              ]
+            ]
+          },
+          {
+            "source": "proposal",
+            "audience": "guest",
+            "effect": "do-not-use",
+            "route": "shelf",
+            "expected": [],
+            "observed": [
+              [
+                13,
+                13
+              ]
+            ]
+          }
+        ],
+        "evidence_checks": [
+          {
+            "source": "guide",
+            "audience": "member",
+            "effect": "use",
+            "route": "cart",
+            "first": 0,
+            "last": null,
+            "known_rule": true,
+            "missing_evidence_fields": []
+          },
+          {
+            "source": "guide",
+            "audience": "guest",
+            "effect": "use",
+            "route": "counter",
+            "first": 0,
+            "last": 12,
+            "known_rule": true,
+            "missing_evidence_fields": []
+          },
+          {
+            "source": "notice",
+            "audience": "guest",
+            "effect": "use",
+            "route": "shelf",
+            "first": 12,
+            "last": 12,
+            "known_rule": true,
+            "missing_evidence_fields": []
+          },
+          {
+            "source": "proposal",
+            "audience": "guest",
+            "effect": "do-not-use",
+            "route": "shelf",
+            "first": 13,
+            "last": 13,
+            "known_rule": false,
+            "missing_evidence_fields": []
+          }
+        ],
+        "questions": [
+          {
+            "audience": "member",
+            "minutes": 1,
+            "status": "candidate-guidance",
+            "candidate_route": "cart",
+            "matches_frozen_task": true
+          },
+          {
+            "audience": "member",
+            "minutes": 0,
+            "status": "candidate-guidance",
+            "candidate_route": "cart",
+            "matches_frozen_task": false
+          },
+          {
+            "audience": "guest",
+            "minutes": 13,
+            "status": "constraint-only",
+            "candidate_route": null,
+            "matches_frozen_task": false
+          },
+          {
+            "audience": "guest",
+            "minutes": 12,
+            "status": "contested",
+            "candidate_route": null,
+            "matches_frozen_task": true
+          },
+          {
+            "audience": "guest",
+            "minutes": 11,
+            "status": "candidate-guidance",
+            "candidate_route": "counter",
+            "matches_frozen_task": true
+          },
+          {
+            "audience": "guest",
+            "minutes": 0,
+            "status": "candidate-guidance",
+            "candidate_route": "counter",
+            "matches_frozen_task": true
+          }
+        ]
+      }
+    }
+  },
+  "calls": 4,
+  "unknown_billing": 0,
+  "known_cost_usd": 0.016,
+  "canonical_acceptance": false
+}

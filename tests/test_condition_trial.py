@@ -32,6 +32,29 @@ def inspect(case, report):
 
 
 class ConditionTrialTests(unittest.TestCase):
+    def test_recorded_pair_stays_rejected_and_wrapper_only_diagnostic_exposes_limits(self):
+        archive = trial.DIR / "results/condition-extraction-pair.json"
+        result = json.loads(archive.read_text())
+        self.assertEqual((result["calls"], result["known_cost_usd"], result["unknown_billing"]), (2, 0.007438, 0))
+        self.assertFalse(result["canonical_acceptance"])
+        diagnostics = {}
+        for case, record in result["cases"].items():
+            raw = record["response_content"]
+            replay = trial.inspect(case, trial.checkpoint(case), raw.encode())
+            self.assertEqual(replay, record["inspection"])
+            self.assertEqual(replay["status"], "rejected-extraction")
+            self.assertNotIn("task_review", replay)
+            diagnostics[case] = inspect(case, {"sources": json.loads(raw)})
+        lockers = diagnostics["lockers"]
+        self.assertEqual([t["matches_frozen_task"] for t in lockers["task_review"]["tasks"]], [True, False, False, True, True])
+        self.assertEqual({r["last"] for r in lockers["rows"] if r["first"] == 16}, {1440})
+        for task in lockers["task_review"]["tasks"][1:3]:
+            self.assertEqual(task["missing_quote_context"], [["use", "attendant", "handbook"], ["do-not-use", "kiosk", "handbook"]])
+        kits = diagnostics["kits"]
+        self.assertTrue(all(task["matches_frozen_task"] for task in kits["task_review"]["tasks"]))
+        extra = trial.project(kits["rows"], kits["source_dispositions"], audience="walk-in", minutes=0)
+        self.assertEqual(extra["candidate_route"], "intake-desk")  # This is outside the frozen tasks.
+
     def test_hand_authored_controls_group_and_conflict_without_losing_byte_ranges(self):
         for case in trial.VERSIONS:
             with self.subTest(case=case):

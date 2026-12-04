@@ -1,0 +1,322 @@
+{
+  "cases": {
+    "badges": {
+      "protocol_sha256": "05c190aa4af6cdce014bc8e95b76a11f00a1a4b46032c4f3e4059f6e60f7686e",
+      "local_report_sha256": "4bd77a28f60f1e9488a3261e9cd81fe3723e899b0099fb20d746bfe173c1400e",
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "attempts": 1,
+      "request_sha256": "3a0ff07d2f1585f6e05b2023cbace12ddf3f4a86e0a8a3706681ae4d66634d99",
+      "accounted_usd": 0.003578,
+      "input_tokens": 609,
+      "output_tokens": 295,
+      "response_content": "{\"sources\":{\"leaflet\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"visitor\",\"effect\":\"use\",\"route\":\"slot\",\"quote\":\"If you've got more than a half hour before closing, drop the badge in the slot.\",\"comparisons\":[{\"operator\":\"gt\",\"minutes\":30,\"phrase\":\"more than a half hour before closing\"}]},{\"audience\":\"visitor\",\"effect\":\"do-not-use\",\"route\":\"slot\",\"quote\":\"Once the clock reaches the half-hour mark, hand it to the host instead; the host stays until closing itself. Keep badges out of the slot during that stretch.\",\"comparisons\":[{\"operator\":\"le\",\"minutes\":30,\"phrase\":\"Once the clock reaches the half-hour mark\"},{\"operator\":\"le\",\"minutes\":30,\"phrase\":\"during that stretch\"}]},{\"audience\":\"visitor\",\"effect\":\"use\",\"route\":\"host\",\"quote\":\"Once the clock reaches the half-hour mark, hand it to the host instead; the host stays until closing itself.\",\"comparisons\":[{\"operator\":\"le\",\"minutes\":30,\"phrase\":\"Once the clock reaches the half-hour mark\"}]}]},\"placard\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"visitor\",\"effect\":\"use\",\"route\":\"slot\",\"quote\":\"Visitors can use the badge slot if closing is still at least thirty-one whole minutes away.\",\"comparisons\":[{\"operator\":\"ge\",\"minutes\":31,\"phrase\":\"at least thirty-one whole minutes away\"}]}]}}}",
+      "observations": {
+        "status": "read-only-extraction-candidate",
+        "source_dispositions": {
+          "leaflet": "unresolved",
+          "placard": "unresolved"
+        },
+        "issues": [
+          {
+            "source": "leaflet",
+            "rule": {
+              "audience": "visitor",
+              "effect": "do-not-use",
+              "route": "slot",
+              "quote": "Once the clock reaches the half-hour mark, hand it to the host instead; the host stays until closing itself. Keep badges out of the slot during that stretch.",
+              "comparisons": [
+                {
+                  "operator": "le",
+                  "minutes": 30,
+                  "phrase": "Once the clock reaches the half-hour mark"
+                },
+                {
+                  "operator": "le",
+                  "minutes": 30,
+                  "phrase": "during that stretch"
+                }
+              ]
+            },
+            "reasons": [
+              "comparison-not-supported-by-recognized-span"
+            ]
+          },
+          {
+            "source": "leaflet",
+            "rule": {
+              "audience": "visitor",
+              "effect": "use",
+              "route": "host",
+              "quote": "Once the clock reaches the half-hour mark, hand it to the host instead; the host stays until closing itself.",
+              "comparisons": [
+                {
+                  "operator": "le",
+                  "minutes": 30,
+                  "phrase": "Once the clock reaches the half-hour mark"
+                }
+              ]
+            },
+            "reasons": [
+              "comparison-not-supported-by-recognized-span"
+            ]
+          },
+          {
+            "source": "placard",
+            "rule": {
+              "audience": "visitor",
+              "effect": "use",
+              "route": "slot",
+              "quote": "Visitors can use the badge slot if closing is still at least thirty-one whole minutes away.",
+              "comparisons": [
+                {
+                  "operator": "ge",
+                  "minutes": 31,
+                  "phrase": "at least thirty-one whole minutes away"
+                }
+              ]
+            },
+            "reasons": [
+              "comparison-not-supported-by-recognized-span"
+            ]
+          }
+        ],
+        "dispositions_match": false,
+        "window_review": [
+          {
+            "source": "leaflet",
+            "audience": "visitor",
+            "effect": "do-not-use",
+            "route": "slot",
+            "expected": [
+              [
+                0,
+                30
+              ]
+            ],
+            "observed": []
+          },
+          {
+            "source": "leaflet",
+            "audience": "visitor",
+            "effect": "use",
+            "route": "host",
+            "expected": [
+              [
+                0,
+                30
+              ]
+            ],
+            "observed": []
+          },
+          {
+            "source": "placard",
+            "audience": "visitor",
+            "effect": "use",
+            "route": "slot",
+            "expected": [
+              [
+                31,
+                null
+              ]
+            ],
+            "observed": []
+          }
+        ],
+        "evidence_checks": [
+          {
+            "source": "leaflet",
+            "audience": "visitor",
+            "effect": "use",
+            "route": "slot",
+            "first": 31,
+            "last": null,
+            "known_rule": true,
+            "missing_evidence_fields": [
+              "audience"
+            ]
+          }
+        ],
+        "questions": [
+          {
+            "audience": "visitor",
+            "minutes": 31,
+            "status": "unresolved-interpretation",
+            "candidate_route": null,
+            "matches_frozen_task": false
+          },
+          {
+            "audience": "visitor",
+            "minutes": 30,
+            "status": "unresolved-interpretation",
+            "candidate_route": null,
+            "matches_frozen_task": false
+          },
+          {
+            "audience": "visitor",
+            "minutes": 0,
+            "status": "unresolved-interpretation",
+            "candidate_route": null,
+            "matches_frozen_task": false
+          },
+          {
+            "audience": "staff",
+            "minutes": 30,
+            "status": "unresolved-interpretation",
+            "candidate_route": null,
+            "matches_frozen_task": false
+          }
+        ]
+      }
+    },
+    "trays": {
+      "protocol_sha256": "f8be41d68c2b0e62c3850d6a2583e20805260d65b1342c615824c767c304fa0d",
+      "local_report_sha256": "81ccf87d86ef5bbbaa04b4aaf56f45a12b506c839fee396441d9b7d6a411cb7f",
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "attempts": 1,
+      "request_sha256": "282f1c5ac2c545bfdf3cca4ee04d4bf5848b68e6c5dc86a9411232137fc76f6c",
+      "accounted_usd": 0.003152,
+      "input_tokens": 744,
+      "output_tokens": 208,
+      "response_content": "{\"sources\":{\"guide\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"member\",\"effect\":\"use\",\"route\":\"cart\",\"quote\":\"Members can leave trays on the cart whenever the building hasn't closed yet.\",\"comparisons\":[{\"operator\":\"gt\",\"minutes\":0,\"phrase\":\"whenever the building hasn't closed yet\"}]},{\"audience\":\"guest\",\"effect\":\"use\",\"route\":\"counter\",\"quote\":\"Guests should go to the counter once there are twelve minutes or fewer left, including closing time.\",\"comparisons\":[{\"operator\":\"le\",\"minutes\":12,\"phrase\":\"once there are twelve minutes or fewer left, including closing time\"}]}]},\"notice\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"guest\",\"effect\":\"use\",\"route\":\"shelf\",\"quote\":\"For guests with exactly a dozen minutes left, use the shelf for trays.\",\"comparisons\":[{\"operator\":\"eq\",\"minutes\":12,\"phrase\":\"exactly a dozen minutes left\"}]}]},\"proposal\":{\"disposition\":\"no-rule\",\"rules\":[]}}}",
+      "observations": {
+        "status": "read-only-extraction-candidate",
+        "source_dispositions": {
+          "guide": "unresolved",
+          "notice": "rules",
+          "proposal": "no-rule"
+        },
+        "issues": [
+          {
+            "source": "guide",
+            "rule": {
+              "audience": "member",
+              "effect": "use",
+              "route": "cart",
+              "quote": "Members can leave trays on the cart whenever the building hasn't closed yet.",
+              "comparisons": [
+                {
+                  "operator": "gt",
+                  "minutes": 0,
+                  "phrase": "whenever the building hasn't closed yet"
+                }
+              ]
+            },
+            "reasons": [
+              "comparison-not-supported-by-recognized-span"
+            ]
+          },
+          {
+            "source": "guide",
+            "rule": {
+              "audience": "guest",
+              "effect": "use",
+              "route": "counter",
+              "quote": "Guests should go to the counter once there are twelve minutes or fewer left, including closing time.",
+              "comparisons": [
+                {
+                  "operator": "le",
+                  "minutes": 12,
+                  "phrase": "once there are twelve minutes or fewer left, including closing time"
+                }
+              ]
+            },
+            "reasons": [
+              "comparison-not-supported-by-recognized-span"
+            ]
+          }
+        ],
+        "dispositions_match": false,
+        "window_review": [
+          {
+            "source": "guide",
+            "audience": "guest",
+            "effect": "use",
+            "route": "counter",
+            "expected": [
+              [
+                0,
+                12
+              ]
+            ],
+            "observed": []
+          },
+          {
+            "source": "guide",
+            "audience": "member",
+            "effect": "use",
+            "route": "cart",
+            "expected": [
+              [
+                1,
+                null
+              ]
+            ],
+            "observed": []
+          }
+        ],
+        "evidence_checks": [
+          {
+            "source": "notice",
+            "audience": "guest",
+            "effect": "use",
+            "route": "shelf",
+            "first": 12,
+            "last": 12,
+            "known_rule": true,
+            "missing_evidence_fields": []
+          }
+        ],
+        "questions": [
+          {
+            "audience": "member",
+            "minutes": 1,
+            "status": "unresolved-interpretation",
+            "candidate_route": null,
+            "matches_frozen_task": false
+          },
+          {
+            "audience": "member",
+            "minutes": 0,
+            "status": "unresolved-interpretation",
+            "candidate_route": null,
+            "matches_frozen_task": false
+          },
+          {
+            "audience": "guest",
+            "minutes": 13,
+            "status": "unresolved-interpretation",
+            "candidate_route": null,
+            "matches_frozen_task": false
+          },
+          {
+            "audience": "guest",
+            "minutes": 12,
+            "status": "unresolved-interpretation",
+            "candidate_route": null,
+            "matches_frozen_task": false
+          },
+          {
+            "audience": "guest",
+            "minutes": 11,
+            "status": "unresolved-interpretation",
+            "candidate_route": null,
+            "matches_frozen_task": false
+          },
+          {
+            "audience": "guest",
+            "minutes": 0,
+            "status": "unresolved-interpretation",
+            "candidate_route": null,
+            "matches_frozen_task": false
+          }
+        ]
+      }
+    }
+  },
+  "calls": 2,
+  "unknown_billing": 0,
+  "known_cost_usd": 0.00673,
+  "canonical_acceptance": false
+}

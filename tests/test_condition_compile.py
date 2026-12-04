@@ -77,6 +77,32 @@ class ConditionCompileTests(unittest.TestCase):
         self.assertEqual(inspect("trays", value)["status"], "rejected-extraction")
         self.assertIsNone(compiler.parse_phrase("not exactly 7 minutes left"))
 
+    def test_recorded_pair_replays_withholding_without_repair(self):
+        archive = trial.DIR / "results/condition-compilation-pair.json"
+        frozen = json.loads(archive.read_text())
+        self.assertEqual((frozen["calls"], frozen["known_cost_usd"], frozen["unknown_billing"]), (2, 0.006730, 0))
+        self.assertFalse(frozen["canonical_acceptance"])
+        for case, record in frozen["cases"].items():
+            with self.subTest(case=case):
+                self.assertEqual(record["attempts"], 1)
+                result = compiler.inspect(case, trial.checkpoint(case), record["response_content"].encode())
+                obs = record["observations"]
+                for key in ("status", "source_dispositions", "issues"):
+                    self.assertEqual(result[key], obs[key])
+                review = result["task_review"]
+                for key in ("dispositions_match", "window_review", "evidence_checks"):
+                    self.assertEqual(review[key], obs[key])
+                for actual, expected in zip(review["questions"], obs["questions"], strict=True):
+                    self.assertEqual({key: actual[key] for key in expected}, expected)
+                    self.assertIsNone(actual["candidate_route"])
+                    self.assertEqual(actual["status"], "unresolved-interpretation")
+                if case == "trays":
+                    cart, = [issue for issue in result["issues"] if issue["rule"]["route"] == "cart"]
+                    term, = cart["rule"]["comparisons"]
+                    self.assertEqual((term["operator"], term["minutes"]), ("gt", 0))
+                else:
+                    self.assertEqual(review["evidence_checks"][0]["missing_evidence_fields"], ["audience"])
+
     def test_prepared_payload_reuses_prose_without_sending_reader_answers(self):
         with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
             for case in trial.EVIDENCE_CASES:

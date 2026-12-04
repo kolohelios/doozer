@@ -17,7 +17,7 @@ TITLE = "HTTP problem details"
 
 def implementation():
     paths = ("scripts/standards_maintenance.py", "scripts/standards_replay.py", "scripts/workbench.py",
-             "scripts/maintenance_proposer.py", "scripts/provenance.py", "experiments/workbench/contracts.cue",
+             "scripts/maintenance_proposer.py", "scripts/provenance.py", "scripts/source_inbox.py", "experiments/workbench/contracts.cue",
              "experiments/workbench/standards-maintenance.cue", "flake.lock")
     return {p: hashlib.sha256((wb.ROOT / p).read_bytes()).hexdigest() for p in paths}
 
@@ -327,7 +327,26 @@ def inspect_proposal(prepared, raw, *, query=None, scope=None):
         if frozen["mode"] == "ingest":
             request["batch"] = frozen["batch"]
         result["durable_request"] = request
+        result["inspection_sha256"] = inbox.state_digest(result)
     return result
+
+
+def apply_inspection(path, operation_id, report, *, inspection_sha256):
+    """Persist the selected standards inspection using the ordinary inbox receipt path."""
+    if (not isinstance(report, dict) or report.get("inspection_sha256") != inspection_sha256
+            or inbox.state_digest({key: value for key, value in report.items() if key != "inspection_sha256"}) != inspection_sha256):
+        raise ValueError("exact standards inspection hash required")
+    frozen = check({"protocol": report["protocol"], "status": "prepared-offline-batch"})
+    request = report.get("durable_request")
+    ingest = frozen["mode"] == "ingest"
+    fields = {"base_position", "expected_state_sha256", "patch", "analysis", "route"} | ({"batch"} if ingest else set())
+    if (not isinstance(request, dict) or request.keys() != fields
+            or frozen.get("commit_binding") != {key: request[key] for key in ("base_position", "expected_state_sha256")}
+            or request["expected_state_sha256"] != inbox.state_digest(frozen["before"])
+            or request.get("batch", []) != frozen["batch"]):
+        raise ValueError("standards inspection requires its snapshot-bound request")
+    apply = inbox._commit if ingest else inbox._maintain
+    return apply(path, operation_id, **request, inspection_sha256=inspection_sha256)
 
 
 def read_json(path):
@@ -348,7 +367,10 @@ def main(argv=None):
     mode.add_argument("--stage-inbox", action="store_true", help="Write a new SQLite inbox instead of a preparation artifact")
     mode.add_argument("--check-cutoff", action="store_true", help="Print a metadata-only comparison against a staged cutoff")
     mode.add_argument("--compare-readers", action="store_true", help="Compare lexical discovery or exact scope across two curated inboxes")
-    parser.add_argument("--from-db", help="Read a curated inbox, or extend a copy with --stage-inbox")
+    mode.add_argument("--apply-inspection", metavar="FILE", help="Apply an explicitly selected saved standards inspection")
+    parser.add_argument("--operation-id")
+    parser.add_argument("--sha256", help="Exact saved inspection hash")
+    parser.add_argument("--from-db", help="Select the curated inbox, or extend a copy with --stage-inbox")
     parser.add_argument("--to-checkpoint")
     parser.add_argument("--to-db")
     parser.add_argument("--query", help="Lexical query for cutoff comparison or saved-patch inspection")
@@ -359,6 +381,16 @@ def main(argv=None):
     parser.add_argument("--prepared")
     parser.add_argument("--proposal", help="Saved raw patch; never generated here")
     args = parser.parse_args(argv)
+    if args.apply_inspection is not None:
+        if (not all((args.from_db, args.operation_id, args.sha256))
+                or any((args.output, args.checkpoint, args.to_checkpoint, args.to_db, args.state, args.source_id,
+                        args.maintenance, args.prepared, args.proposal, args.query, args.scope))):
+            parser.error("--apply-inspection requires --from-db, --operation-id and --sha256 only")
+        report = inbox._read_bounded_json(args.apply_inspection, inbox.MAX_BATCH_INSPECTION_BYTES)
+        print(json.dumps(apply_inspection(args.from_db, args.operation_id, report, inspection_sha256=args.sha256)))
+        return 0
+    if args.operation_id is not None or args.sha256 is not None:
+        parser.error("--operation-id and --sha256 require --apply-inspection")
     if args.compare_readers:
         if (not all((args.checkpoint, args.from_db, args.to_checkpoint, args.to_db)) or not (args.query or args.scope)
                 or any((args.output, args.state, args.source_id, args.maintenance, args.prepared, args.proposal))):
@@ -403,10 +435,17 @@ def main(argv=None):
     else:
         result = prepare(args.checkpoint, state=read_json(args.state)["state"] if args.state else None,
                          from_db=args.from_db, source_id=args.source_id, maintenance=args.maintenance)
+    artifact = json.dumps(result, indent=2, allow_nan=False) + "\n"
+    digest = result.get("inspection_sha256")
+    if digest is not None and len(artifact.encode()) > inbox.MAX_BATCH_INSPECTION_BYTES:
+        raise ValueError("standards inspection exceeds the local receipt verification byte bound")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x") as stream:
-        stream.write(json.dumps(result, indent=2, allow_nan=False) + "\n")
-    print(json.dumps({"output": str(path), "status": result["status"], "network_calls": 0, "canonical_acceptance": False}))
+        stream.write(artifact)
+    summary = {"output": str(path), "status": result["status"], "network_calls": 0, "canonical_acceptance": False}
+    if digest is not None:
+        summary["inspection_sha256"] = digest
+    print(json.dumps(summary))
     return 0
 
 

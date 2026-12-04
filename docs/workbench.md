@@ -2325,6 +2325,28 @@ apply. The linker grammar and frozen baseline are unchanged.
 nix develop --command python -m unittest discover -s tests -p test_condition_item_view.py -v
 ```
 
+#### Item timeline
+
+The item reader can show a closed range of whole minutes instead of a single
+minute. It inspects the saved proposal once and evaluates the view where an
+accepted rule or a provably nonapplicable omission changes coverage. It merges
+adjacent windows only when their full views match, including citations and
+holds. Two windows with the same conflicting routes can still have different
+supporting sources.
+
+```sh
+nix develop --command python -m scripts.condition_item_view \
+  --audience visitor --item badge --first 0 --last 35
+```
+
+The saved badge replay splits at minute 31. It shows the leaflet's host
+handoff and slot prohibition for minutes 0–30, then the leaflet's slot rule
+for minutes 31–35. Both windows withhold a selected route: the placard has no
+verified item heading in this view. In the permit test, by contrast, the
+omitted late prohibition blocks minutes 0–23 but not 24 onward. This command
+reads the existing trial artifacts only; it does not call a model or write
+an inbox.
+
 ### Local SQLite backup
 
 ```sh

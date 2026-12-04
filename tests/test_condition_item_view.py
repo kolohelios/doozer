@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+import io
 import json
 import unittest
 from unittest.mock import patch
@@ -133,6 +135,55 @@ class ConditionItemViewTests(unittest.TestCase):
         result = view(packet(notice=(document, [rules[0], wrong_late])), "permit", 24)
         self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
         self.assertEqual(result["nonapplicable_omitted_rules"], {})
+
+    def test_timeline_partitions_inclusive_minutes_and_inspects_once(self):
+        _, document, rules, _, _, _ = next(row for row in cases() if row[0] == "new-cutoff-exact")
+        args = packet(notice=(document, rules[:-1]), other=block("token", "tray", "steward", 17))
+        with patch.object(reader.compiler, "inspect", wraps=reader.compiler.inspect) as inspect:
+            timeline = reader.timeline("badges", *args, audience="visitor", item="permit", first=0, last=30)
+        inspect.assert_called_once()
+        segments = timeline["segments"]
+        self.assertEqual([(s["first"], s["last"], s["view"]["status"]) for s in segments],
+                         [(0, 23, "unresolved-interpretation"), (24, 30, "candidate-guidance")])
+        for segment in segments:
+            for minute in (segment["first"], segment["last"]):
+                self.assertEqual(segment["view"], view(args, "permit", minute))
+        self.assertIn("notice", segments[1]["view"]["nonapplicable_omitted_rules"])
+        narrowed = reader.timeline("badges", *args, audience="visitor", item="permit", first=23, last=23)
+        self.assertEqual(narrowed["segments"], [{"first": 23, "last": 23, "view": view(args, "permit", 23)}])
+        for lo, hi in ((0, True), (2, 1), (-1, 3), (0, 1441)):
+            with self.assertRaises(ValueError):
+                reader.timeline("badges", *args, audience="visitor", item="permit", first=lo, last=hi)
+        self.assertEqual(reader.timeline("badges", *args, audience="visitor")["segments"], [])
+        rejected = reader.timeline("badges", args[0], b"{}", audience="visitor", item="permit")
+        self.assertEqual((rejected["status"], rejected["segments"]), ("rejected-extraction", []))
+
+    def test_adjacent_conflicts_with_different_citations_do_not_merge(self):
+        args = packet(sign=block("permit", "basket", "usher", 23),
+                      guide=block("permit", "usher", "basket", 23),
+                      card=block("permit", "basket", "usher", 17))
+        timeline = reader.timeline("badges", *args, audience="visitor", item="permit")
+        segments = timeline["segments"]
+        self.assertEqual([(s["first"], s["last"]) for s in segments], [(0, 17), (18, 23), (24, 1440)])
+        for segment in segments:
+            result = segment["view"]
+            self.assertEqual((result["status"], result["candidate_route"]), ("contested", None))
+            self.assertEqual({r["route"] for r in result["rows"]}, {"basket", "usher"})
+            self.assertEqual(result, view(args, "permit", segment["first"]))
+        self.assertNotEqual(segments[0]["view"]["rows"], segments[1]["view"]["rows"])
+
+    def test_saved_badge_timeline_cli_is_offline(self):
+        with redirect_stdout(io.StringIO()) as output, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            self.assertEqual(reader.main(["--audience", "visitor", "--item", "badge", "--last", "35"]), 0)
+        segments = json.loads(output.getvalue())["segments"]
+        self.assertEqual([(s["first"], s["last"]) for s in segments], [(0, 30), (31, 35)])
+        for segment in segments:
+            result = segment["view"]
+            self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
+            self.assertEqual(result["unscoped_sources"], ["placard"])
+        self.assertEqual({(r["effect"], r["route"]) for r in segments[0]["view"]["rows"]},
+                         {("use", "host"), ("do-not-use", "slot")})
+        self.assertEqual({r["route"] for r in segments[1]["view"]["rows"]}, {"slot"})
 
     def test_unscoped_or_unresolved_source_withholds_instead_of_silently_disappearing(self):
         permit = block("permit", "basket", "usher", 23)

@@ -157,6 +157,17 @@ class StandardsMaintenanceTests(unittest.TestCase):
         self.assertEqual(inspected["scope_impact"]["added_active_scopes"], [replacement["scope"]])
         self.assertEqual(inspected["state"]["history"][old["id"]], old)
         self.assertEqual(inspected["semantic_judgment"], "pending-human-review")
+        raw = json.dumps(amended).encode()
+        queried = loop.inspect_proposal(prepared, raw, query="Problem HTTP field")["reader_comparison"]
+        self.assertEqual(queried["lost_hit_ids"], [old["id"]])
+        self.assertEqual(queried["gained_hit_ids"], [replacement["id"]])
+        self.assertEqual(queried["after"]["hits"][0]["historical_matches"], [old["id"]])
+        scoped = loop.inspect_proposal(prepared, raw, scope=old["scope"])["reader_comparison"]
+        self.assertEqual(scoped["removed_claim_ids"], [old["id"]])
+        self.assertEqual(scoped["after"]["claims"], [])
+        self.assertEqual(scoped["historical_access"], [{"claim_id": old["id"], "current_reference": {
+            "id": replacement["id"], "scope": replacement["scope"],
+        }}])
         self.assertEqual(before, self.applied["state"])
 
     def test_stage_cutoff_into_new_pending_inbox(self):
@@ -301,9 +312,14 @@ class StandardsMaintenanceTests(unittest.TestCase):
             proposal_file.write_text(json.dumps(candidate))
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(loop.main(["--prepared", str(prepared), "--proposal", str(proposal_file),
-                                            "--output", str(report_file)]), 0)
+                                            "--output", str(report_file), "--query", "draft", "--scope", new_scope]), 0)
             report = json.loads(report_file.read_text())
             self.assertEqual(report["status"], "applied-in-isolated-copy")
+            self.assertEqual(report["reader_comparison"]["gained_hit_ids"], ["draft-five-introduction"])
+            baseline = inspect(prepared_batch, candidate)
+            self.assertNotIn("reader_comparison", baseline)
+            self.assertEqual(report["durable_request"], baseline["durable_request"])
+            self.assertEqual(report["protocol"], baseline["protocol"])
             self.assertEqual(later.read_bytes(), later_physical)
             request_file = root / "commit.json"
             request_file.write_text(json.dumps(report["durable_request"]))

@@ -45,6 +45,35 @@ class ConditionItemViewTests(unittest.TestCase):
         self.assertEqual({r["route"]: {c["source"] for c in r["citations"]} for r in result["rows"]},
                          {"basket": {"sign"}, "tray": {"guide"}})
 
+    def test_token_only_source_does_not_block_permit_but_stays_unresolved_for_tokens(self):
+        permit = block("permit", "basket", "usher", 23)
+        tokens, proposals = block("token", "tray", "steward", 17)
+        # Deliberately misleading source ID; prove scope from the document.
+        args = packet(sign=permit, **{"permit-guide": (tokens, proposals[1:])})
+        result = view(args, "permit")
+        self.assertEqual((result["status"], result["candidate_route"]), ("candidate-guidance", "basket"))
+        self.assertEqual(result["unresolved_sources"], [])
+        heading, = result["disjoint_unresolved_sources"]["permit-guide"]
+        self.assertEqual(heading["item"], "token")
+        self.assertEqual(tokens.encode()[heading["startByte"]:heading["endByte"]], heading["quote"].encode())
+        self.assertEqual(view(args, None)["unresolved_sources"], ["permit-guide"])
+        result = view(args, "token")
+        self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
+        self.assertEqual(result["unresolved_sources"], ["permit-guide"])
+        self.assertEqual(result["disjoint_unresolved_sources"], {})
+
+    def test_relevant_or_unrecognized_tail_prevents_exclusion(self):
+        permit, permit_rules = block("permit", "basket", "usher", 23)
+        tokens, token_rules = block("token", "tray", "steward", 17)
+        # The model proposes only the token rules, but the whole document matters.
+        for tail in (permit, "Permits are subject to the same instructions."):
+            with self.subTest(tail=tail):
+                args = packet(sign=(permit, permit_rules), tokens=(f"{tokens} {tail}", token_rules))
+                result = view(args, "permit")
+                self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
+                self.assertEqual(result["unresolved_sources"], ["tokens"])
+                self.assertEqual(result["disjoint_unresolved_sources"], {})
+
     def test_unscoped_or_unresolved_source_withholds_instead_of_silently_disappearing(self):
         permit = block("permit", "basket", "usher", 23)
         text = "Visitors should use the tray more than 8 minutes before closing."

@@ -1,0 +1,19 @@
+{
+  "lockers": {
+    "audiences": ["unpaid", "paid"],
+    "routes": ["kiosk", "attendant"],
+    "sources": {
+      "handbook": "For unpaid locker returns, if there's more than a quarter of an hour before closing, go to the kiosk. Once there are fifteen minutes left, and right up to closing, return the key to the attendant instead. Don't use the kiosk during that last quarter hour. Paid rentals follow a separate policy not covered here.",
+      "sign": "Unpaid locker keys: sixteen or more whole minutes until closing? Return your key at the kiosk."
+    }
+  },
+  "kits": {
+    "audiences": ["walk-in", "class"],
+    "routes": ["intake-desk", "loading-door", "reception"],
+    "sources": {
+      "collection-guide": "Walk-ins always bring their kits to the intake desk before closing. That desk rule doesn't apply to booked classes. A booked class should hand its kits over at the loading door during the final ten minutes, including when there are exactly ten minutes left.",
+      "class-note": "If you're returning kits for a booked class with ten minutes left on the dot, use reception. This note doesn't cover other times.",
+      "proposal": "We haven't decided whether reception should also take booked class kits with eleven minutes to spare. That idea is not an instruction."
+    }
+  }
+}

@@ -8,14 +8,15 @@ from pathlib import Path
 import re
 
 from scripts import calibration_pilot as pilot, deadline_transport, maintenance_proposer as proposer, revision_update, split_judgment as client
-from scripts import inbox_trial, standards_maintenance as batch
+from scripts import condition_trial, inbox_trial, standards_maintenance as batch
 
 ROOT = proposer.wb.ROOT
 
 
 def hashes():
     paths = [*sorted((ROOT / "scripts").glob("*.py")), ROOT / "flake.lock", proposer.wb.CONTRACTS,
-             ROOT / "experiments/workbench/proposer.cue", *(path for path, _ in inbox_trial.FIXTURES.values())]
+             ROOT / "experiments/workbench/proposer.cue", *(path for path, _ in inbox_trial.FIXTURES.values()),
+             condition_trial.CONTRACT, condition_trial.FIXTURES, condition_trial.RUBRIC]
     return {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 
 
@@ -41,6 +42,11 @@ def operation(checkpoint, plan):
             raise ValueError("inbox trial limits changed")
         messages = inbox_trial.messages(checkpoint, case)
         sample = "synthetic-inbox-maintenance" if case == "retry" else f"synthetic-inbox-{case}"
+    elif plan["version"] in condition_trial.CASES:
+        case = condition_trial.CASES[plan["version"]]
+        if plan != condition_plan(case):
+            raise ValueError("condition extraction limits changed")
+        messages, sample = condition_trial.messages(checkpoint, case), plan["version"]
     elif synthetic_update:
         messages, sample = batch.model_messages(checkpoint), "synthetic-guide-update"
     else:
@@ -80,6 +86,14 @@ def prepare_inbox(path, case="retry"):
     return from_checkpoint(inbox_trial.seed(path, case), inbox_plan(case))
 
 
+def condition_plan(case):
+    return {**revision_plan(), "version": condition_trial.VERSIONS[case]}
+
+
+def prepare_condition(case):
+    return from_checkpoint(condition_trial.checkpoint(case), condition_plan(case))
+
+
 def from_checkpoint(checkpoint, proposed_plan):
     """Reuse the one-call envelope for an explicitly constructed offline view."""
     plan = copy.deepcopy(proposed_plan)
@@ -101,7 +115,7 @@ def from_checkpoint(checkpoint, proposed_plan):
 def check(report):
     frozen = report["protocol"]["frozen"]
     validate_plan(frozen["plan"])
-    if frozen["plan"]["version"] in (revision_update.VERSION, *inbox_trial.CASES):
+    if frozen["plan"]["version"] in (revision_update.VERSION, *inbox_trial.CASES, *condition_trial.CASES):
         if (len(json.dumps(frozen["operation"]["payload"], allow_nan=False).encode()) > frozen["plan"]["maxRequestBytes"]
                 or frozen["reservation_usd"] > frozen["plan"]["maxBudgetUSD"]):
             raise ValueError("synthetic request exceeds local bounds")
@@ -161,8 +175,12 @@ def run(report, checkpoint, *, authorized_protocol_sha256=None, sender=None, rec
         try:
             inspectors = {revision_update.VERSION: batch.inspect_proposal,
                           **dict.fromkeys(inbox_trial.CASES, inbox_trial.inspect)}
-            inspector = inspectors.get(frozen["plan"]["version"], proposer.inspect_proposal)
-            report["inspection"] = inspector(frozen["checkpoint"], raw)
+            version = frozen["plan"]["version"]
+            if version in condition_trial.CASES:
+                report["inspection"] = condition_trial.inspect(condition_trial.CASES[version], frozen["checkpoint"], raw)
+            else:
+                inspector = inspectors.get(version, proposer.inspect_proposal)
+                report["inspection"] = inspector(frozen["checkpoint"], raw)
         except (ValueError, KeyError, TypeError, OSError, OverflowError, RecursionError):
             report["output_status"] = "inspection-failed-native-response-retained"
         report["status"] = "completed-one-call"
@@ -291,12 +309,14 @@ def main(argv=None):
     parser.add_argument("--revision-update", action="store_true", help="Prepare the fixed synthetic guide update only")
     parser.add_argument("--inbox-trial", metavar="NEW_DB", help="Seed a new synthetic inbox and prepare its maintenance trial")
     parser.add_argument("--inbox-case", choices=tuple(inbox_trial.VERSIONS), help="Synthetic fixture for --inbox-trial (default: retry)")
+    parser.add_argument("--condition-trial", choices=tuple(condition_trial.VERSIONS), help="Prepare a fixed synthetic condition extraction only")
     parser.add_argument("--prepared")
     parser.add_argument("--protocol-sha256")
     args = parser.parse_args(argv)
     if args.live != bool(args.prepared) or args.live != bool(args.protocol_sha256):
         parser.error("live requires --prepared and --protocol-sha256; default mode only prepares")
-    if (args.revision_update or args.inbox_trial) and (args.live or args.contrast or (args.revision_update and args.inbox_trial)):
+    synthetic = sum(bool(mode) for mode in (args.revision_update, args.inbox_trial, args.condition_trial))
+    if synthetic and (args.live or args.contrast or synthetic != 1):
         parser.error("synthetic preparation modes cannot be combined with each other, --contrast, or --live")
     if args.inbox_case is not None and not args.inbox_trial:
         parser.error("--inbox-case requires offline --inbox-trial preparation")
@@ -307,6 +327,8 @@ def main(argv=None):
         report = json.loads(Path(args.prepared).read_text())
     elif args.inbox_trial:
         report = prepare_inbox(args.inbox_trial, args.inbox_case or "retry")
+    elif args.condition_trial:
+        report = prepare_condition(args.condition_trial)
     else:
         report = prepare_contrast() if args.contrast else prepare_revision() if args.revision_update else prepare()
     (check_contrast if args.contrast else check)(report)

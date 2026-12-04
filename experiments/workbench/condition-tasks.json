@@ -1,0 +1,37 @@
+{
+  "lockers": {
+    "dispositions": {"handbook": "rules", "sign": "rules"},
+    "tasks": [
+      {"audience": "unpaid", "minutes": 16, "status": "candidate-guidance", "references": [
+        ["use", "kiosk", "handbook", "For unpaid locker returns", "more than a quarter of an hour", "go to the kiosk"],
+        ["use", "kiosk", "sign", "Unpaid locker keys", "sixteen or more whole minutes", "at the kiosk"]
+      ]},
+      {"audience": "unpaid", "minutes": 15, "status": "candidate-guidance", "references": [
+        ["use", "attendant", "handbook", "For unpaid locker returns", "fifteen minutes left", "to the attendant"],
+        ["do-not-use", "kiosk", "handbook", "For unpaid locker returns", "Don't use the kiosk", "last quarter hour"]
+      ]},
+      {"audience": "unpaid", "minutes": 0, "status": "candidate-guidance", "references": [
+        ["use", "attendant", "handbook", "For unpaid locker returns", "right up to closing", "to the attendant"],
+        ["do-not-use", "kiosk", "handbook", "For unpaid locker returns", "Don't use the kiosk", "last quarter hour"]
+      ]},
+      {"audience": "paid", "minutes": 16, "status": "not-established-in-extraction", "references": []},
+      {"audience": "paid", "minutes": 15, "status": "not-established-in-extraction", "references": []}
+    ]
+  },
+  "kits": {
+    "dispositions": {"collection-guide": "rules", "class-note": "rules", "proposal": "no-rule"},
+    "tasks": [
+      {"audience": "walk-in", "minutes": 10, "status": "candidate-guidance", "references": [
+        ["use", "intake-desk", "collection-guide", "Walk-ins always", "intake desk"]
+      ]},
+      {"audience": "class", "minutes": 11, "status": "not-established-in-extraction", "references": []},
+      {"audience": "class", "minutes": 10, "status": "contested", "references": [
+        ["use", "loading-door", "collection-guide", "booked class", "loading door", "exactly ten minutes"],
+        ["use", "reception", "class-note", "booked class", "ten minutes left on the dot", "use reception"]
+      ]},
+      {"audience": "class", "minutes": 9, "status": "candidate-guidance", "references": [
+        ["use", "loading-door", "collection-guide", "booked class", "loading door", "final ten minutes"]
+      ]}
+    ]
+  }
+}

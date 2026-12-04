@@ -2018,6 +2018,44 @@ inbox before and after a read, including its file bytes. The probe made no
 model calls. It tests whether grouping and abstention work mechanically given
 expressible rules, not whether arbitrary prose can be interpreted reliably.
 
+#### From ordinary prose to a reader view
+
+A follow-up separates extraction from presentation. Two fresh synthetic packets
+use ordinary instructions rather than the controlled grammar. The extractor
+proposes, per source, an audience, inclusive whole-minute window, route, effect,
+and literal quote. The local reader groups matching route, effect, and window;
+it exposes competing routes without picking one. It does not write an assertion,
+commit, or projection cache, and its proposed routes are not approved guidance.
+
+| Packet | Frozen reader tasks |
+| --- | --- |
+| Locker returns | Check the route at 16 and 15 minutes and at closing. Carry both early citations, keep the express kiosk prohibition late, and give no route for paid rentals. |
+| Kit collection | Keep walk-ins separate from booked classes. At exactly ten minutes show the two conflicting class routes. At nine minutes show only the loading door, and at eleven do not turn an undecided idea into a rule. |
+
+The [task references](../experiments/workbench/condition-tasks.json) stay out of
+the requests. They check exact source paths and quote context in addition to
+routes. The gate checks shape, labels, every source's disposition, and unique
+literal UTF-8 spans. Those checks do not prove entailment: authored corruptions
+with a wrong cutoff, missing prohibition, overbroad audience, clipped quote, or
+missing conflict all pass the gate and fail their corresponding task checks.
+Correct authored controls exercise the handoff. This is pointwise evaluation on
+two synthetic packets, not a test of general extraction, governance, or search.
+
+```sh
+for case in lockers kits; do
+  nix develop --command python -m scripts.maintenance_call \
+    --condition-trial "$case" --output "runs/condition-$case-prepared.json"
+done
+```
+
+These commands prepare requests without sending them. The existing one-call
+runner requires separate approval of each prepared hash. The proposed limits
+are one GPT-4.1 call per packet via OpenRouter routed to OpenAI, no retries or
+fallback, and $0.10 per call ($0.20 total) as local limits, not provider-side
+billing caps. Retain original responses, including failures; do not repair and
+resubmit them. Only the contract, source prose, and allowed labels go to the
+model. The report preserves the separate mechanical and task results.
+
 ### Local SQLite backup
 
 ```sh

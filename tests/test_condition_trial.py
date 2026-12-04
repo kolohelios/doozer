@@ -76,6 +76,32 @@ class ConditionTrialTests(unittest.TestCase):
         self.assertEqual(result["window_review"][0]["observed"], [[0, None]])
         self.assertEqual(check("kits", kits["sources"])["status"], "rejected-extraction")
 
+    def test_recorded_structured_pair_replays_format_success_and_reader_failures(self):
+        archive = trial.DIR / "results/condition-extraction-structured-pair.json"
+        result = json.loads(archive.read_text())
+        self.assertEqual((result["calls"], result["known_cost_usd"], result["unknown_billing"]), (2, 0.006910, 0))
+        self.assertFalse(result["canonical_acceptance"])
+        for case, record in result["cases"].items():
+            with self.subTest(case=case):
+                self.assertEqual(record["attempts"], 1)
+                raw = record["response_content"].encode()
+                self.assertEqual(set(json.loads(raw)), {"sources"})
+                replay = trial.inspect(case, trial.checkpoint(case), raw, structured=True)
+                self.assertEqual(replay["status"], record["inspection_status"])
+                self.assertEqual(replay["status"], "read-only-extraction-candidate")
+                obs = record["observations"]
+                self.assertEqual(replay["window_review"], obs["window_review"])
+                self.assertTrue(replay["window_review"])
+                self.assertEqual(replay["task_review"]["dispositions_match"], obs["source_dispositions_match"])
+                for actual, saved in zip(replay["task_review"]["tasks"], obs["tasks"], strict=True):
+                    self.assertEqual({key: actual[key] for key in saved}, saved)
+                if case == "kits":
+                    self.assertEqual({key: replay["closing_review"][key] for key in obs["closing_review"]},
+                                     obs["closing_review"])
+                    self.assertFalse(replay["closing_review"]["matches_frozen_task"])
+                else:
+                    self.assertEqual([task["minutes"] for task in obs["tasks"] if task["missing_quote_context"]], [15, 0])
+
     def test_recorded_pair_stays_rejected_and_wrapper_only_diagnostic_exposes_limits(self):
         archive = trial.DIR / "results/condition-extraction-pair.json"
         result = json.loads(archive.read_text())

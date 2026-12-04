@@ -2101,6 +2101,20 @@ done
 This only prepares the follow-up. Any submission needs separate approval of
 each new protocol hash under the same one-call, $0.10-per-packet local limits.
 
+The [recorded follow-up](../experiments/workbench/results/condition-extraction-structured-pair.json)
+cost **$0.006910** total, with no retries or unknown billing. Both responses
+included the required wrapper and passed the local structural and literal-span
+checks. Neither passed every reader check. The locker report preserved the
+route split and late prohibition, but both late quotes lost the unpaid scope
+and both early rules used `1440` where the sources stated no upper bound. The
+kit report kept the class conflict visible at ten minutes and declined to turn
+the eleven-minute proposal into a rule, but still sent walk-ins to the desk at
+closing. The entire window check flagged that extension; the original tasks
+did not. These are usable diagnostics, not approved guidance or evidence of
+general extraction reliability. No inbox or canonical state was changed. The
+native reports remain local at `runs/condition-lockers-structured-live.json`
+and `runs/condition-kits-structured-live.json`.
+
 ### Local SQLite backup
 
 ```sh

@@ -10,8 +10,11 @@ DIR = wb.ROOT / "experiments/workbench"
 CONTRACT = DIR / "condition-extraction.cue"
 FIXTURES = DIR / "condition-prose.json"
 RUBRIC = DIR / "condition-tasks.json"
+WINDOW_RUBRIC = DIR / "condition-window-tasks.json"
 VERSIONS = {case: f"synthetic-condition-{case}-v1" for case in ("lockers", "kits")}
-CASES = {version: case for case, version in VERSIONS.items()}
+STRUCTURED_VERSIONS = {case: f"synthetic-condition-{case}-structured-v2" for case in VERSIONS}
+STRUCTURED = set(STRUCTURED_VERSIONS.values())
+CASES = {version: case for table in (VERSIONS, STRUCTURED_VERSIONS) for case, version in table.items()}
 MAX_MINUTES = 1440
 
 
@@ -34,6 +37,20 @@ def messages(value, case):
         "or infer a prohibition just because another route is named. Use no-rule when the source states no instruction, "
         "and unresolved if it gives guidance you cannot represent without loss. Return only JSON.\n\n" + schema)},
             {"role": "user", "content": json.dumps(value, sort_keys=True, ensure_ascii=False)}]
+
+
+def structured_format(value):
+    def obj(properties):
+        return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
+
+    rule = obj({"audience": {"type": "string", "enum": value["audiences"]},
+                "first": {"type": "integer"}, "last": {"type": ["integer", "null"]},
+                "effect": {"type": "string", "enum": ["use", "do-not-use"]},
+                "route": {"type": "string", "enum": value["routes"]}, "quote": {"type": "string"}})
+    source = obj({"disposition": {"type": "string", "enum": ["rules", "unresolved", "no-rule"]},
+                  "rules": {"type": "array", "items": rule}})
+    root = obj({"sources": obj({key: source for key in sorted(value["sources"])})})
+    return {"type": "json_schema", "json_schema": {"name": "condition_extraction", "strict": True, "schema": root}}
 
 
 def grounded(value, raw):
@@ -110,10 +127,40 @@ def review(case, rows, dispositions):
             "boundary": "Exact authored task checks only; no general entailment or completeness verdict."}
 
 
-def inspect(case, value, raw):
+def window_review(case, rows):
+    """Compare whole windows by source and effect, allowing adjacent splits but not finite bounds for null."""
+    def merged(entries):
+        groups = {}
+        for source, audience, effect, route, first, last in entries:
+            groups.setdefault((source, audience, effect, route), []).append((first, last))
+        result = {}
+        for key, intervals in groups.items():
+            segments = []
+            for first, last in sorted(intervals, key=lambda w: w[0]):
+                if not segments or (segments[-1][1] is not None and first > segments[-1][1] + 1):
+                    segments.append([first, last])
+                elif segments[-1][1] is not None:
+                    segments[-1][1] = None if last is None else max(segments[-1][1], last)
+            result[key] = segments
+        return result
+
+    keys = ("source", "audience", "effect", "route", "first", "last")
+    expected = merged(json.loads(WINDOW_RUBRIC.read_text())[case])
+    observed = merged([tuple(row[k] for k in keys) for row in rows])
+    return [{**dict(zip(keys[:4], key, strict=True)), "expected": expected.get(key, []), "observed": observed.get(key, [])}
+            for key in sorted(expected.keys() | observed.keys()) if expected.get(key) != observed.get(key)]
+
+
+def inspect(case, value, raw, *, structured=False):
     try:
         rows, dispositions = grounded(value, raw)
     except (ValueError, RecursionError) as error:
         return {"status": "rejected-extraction", "failure": str(error), "semantic_judgment": "not-evaluated"}
-    return {"status": "read-only-extraction-candidate", "semantic_judgment": "not-evaluated",
-            "source_dispositions": dispositions, "rows": rows, "task_review": review(case, rows, dispositions)}
+    result = {"status": "read-only-extraction-candidate", "semantic_judgment": "not-evaluated",
+              "source_dispositions": dispositions, "rows": rows, "task_review": review(case, rows, dispositions)}
+    if structured:
+        result["window_review"] = window_review(case, rows)
+        if case == "kits":
+            closing = project(rows, dispositions, audience="walk-in", minutes=0)
+            result["closing_review"] = {**closing, "matches_frozen_task": closing["status"] == "not-established-in-extraction"}
+    return result

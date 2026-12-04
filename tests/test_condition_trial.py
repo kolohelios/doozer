@@ -32,6 +32,50 @@ def inspect(case, report):
 
 
 class ConditionTrialTests(unittest.TestCase):
+    def test_structured_requests_change_only_the_transmitted_response_format(self):
+        with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            for case in trial.VERSIONS:
+                original = call.check(call.prepare_condition(case))["operation"]["payload"]
+                upgraded = call.check(call.prepare_condition(case, structured=True))["operation"]["payload"]
+                self.assertEqual(original.pop("response_format"), {"type": "json_object"})
+                fmt = upgraded.pop("response_format")
+                self.assertEqual(original, upgraded)
+                self.assertEqual(fmt["type"], "json_schema")
+                self.assertIs(fmt["json_schema"]["strict"], True)
+                schema = fmt["json_schema"]["schema"]
+                self.assertEqual(schema["required"], ["sources"])
+                sources = schema["properties"]["sources"]
+                self.assertEqual(sources["required"], sorted(trial.checkpoint(case)["sources"]))
+                for entry in sources["properties"].values():
+                    rule = entry["properties"]["rules"]["items"]
+                    self.assertEqual(set(rule["required"]), set(rule["properties"]))
+                    self.assertEqual(rule["properties"]["last"]["type"], ["integer", "null"])
+                    self.assertTrue(all(not target["additionalProperties"] for target in (schema, sources, entry, rule)))
+
+    def test_structured_review_checks_closing_and_full_windows_without_repair(self):
+        def check(case, value):
+            return trial.inspect(case, trial.checkpoint(case), json.dumps(value).encode(), structured=True)
+
+        lockers = report_for("lockers")
+        self.assertEqual(check("lockers", lockers)["window_review"], [])
+        lockers["sources"]["sign"]["rules"][0]["last"] = 1440
+        result = check("lockers", lockers)
+        self.assertTrue(all(task["matches_frozen_task"] for task in result["task_review"]["tasks"]))
+        self.assertEqual(result["window_review"], [{"source": "sign", "audience": "unpaid", "effect": "use",
+                                                    "route": "kiosk", "expected": [[16, None]], "observed": [[16, 1440]]}])
+        kits = report_for("kits")
+        walk_in, loading = kits["sources"]["collection-guide"]["rules"]
+        kits["sources"]["collection-guide"]["rules"] = [walk_in, {**loading, "last": 9}, {**loading, "first": 10}]
+        result = check("kits", kits)
+        self.assertEqual(result["window_review"], [])
+        self.assertTrue(result["closing_review"]["matches_frozen_task"])
+        walk_in["first"] = 0
+        result = check("kits", kits)
+        self.assertTrue(all(task["matches_frozen_task"] for task in result["task_review"]["tasks"]))
+        self.assertFalse(result["closing_review"]["matches_frozen_task"])
+        self.assertEqual(result["window_review"][0]["observed"], [[0, None]])
+        self.assertEqual(check("kits", kits["sources"])["status"], "rejected-extraction")
+
     def test_recorded_pair_stays_rejected_and_wrapper_only_diagnostic_exposes_limits(self):
         archive = trial.DIR / "results/condition-extraction-pair.json"
         result = json.loads(archive.read_text())
@@ -134,7 +178,7 @@ class ConditionTrialTests(unittest.TestCase):
             native = {"model": "openai/gpt-4.1", "choices": [{"finish_reason": "stop", "message": {
                 "content": json.dumps(report_for("lockers"))}}], "usage": {"cost": 0.001, "prompt_tokens": 100, "completion_tokens": 100}}
             sender = Mock(return_value=native)
-            report = reports[0]
+            report = call.prepare_condition("lockers", structured=True)
             with TemporaryDirectory() as directory, patch.dict("os.environ", {"OPENROUTER_API_KEY": "offline-test-token"}):
                 with self.assertRaisesRegex(ValueError, "exact-hash"):
                     call.run(report, lambda: None, authorized_protocol_sha256="wrong", sender=sender, receipt_directory=directory)
@@ -143,4 +187,5 @@ class ConditionTrialTests(unittest.TestCase):
                          receipt_directory=directory)
             sender.assert_called_once()
             self.assertEqual(report["inspection"]["status"], "read-only-extraction-candidate")
+            self.assertEqual(report["inspection"]["window_review"], [])
             self.assertFalse(report["canonical_acceptance"])

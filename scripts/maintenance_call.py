@@ -16,7 +16,7 @@ ROOT = proposer.wb.ROOT
 def hashes():
     paths = [*sorted((ROOT / "scripts").glob("*.py")), ROOT / "flake.lock", proposer.wb.CONTRACTS,
              ROOT / "experiments/workbench/proposer.cue", *(path for path, _ in inbox_trial.FIXTURES.values()),
-             condition_trial.CONTRACT, condition_trial.FIXTURES, condition_trial.RUBRIC]
+             condition_trial.CONTRACT, condition_trial.FIXTURES, condition_trial.RUBRIC, condition_trial.WINDOW_RUBRIC]
     return {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 
 
@@ -44,16 +44,18 @@ def operation(checkpoint, plan):
         sample = "synthetic-inbox-maintenance" if case == "retry" else f"synthetic-inbox-{case}"
     elif plan["version"] in condition_trial.CASES:
         case = condition_trial.CASES[plan["version"]]
-        if plan != condition_plan(case):
+        if plan != condition_plan(case, structured=plan["version"] in condition_trial.STRUCTURED):
             raise ValueError("condition extraction limits changed")
         messages, sample = condition_trial.messages(checkpoint, case), plan["version"]
     elif synthetic_update:
         messages, sample = batch.model_messages(checkpoint), "synthetic-guide-update"
     else:
         messages, sample = proposer.proposer_messages(checkpoint), "retry-pre-consolidation"
+    response_format = (condition_trial.structured_format(checkpoint) if plan["version"] in condition_trial.STRUCTURED
+                       else {"type": "json_object"})
     return {"kind": "proposer", "sample": sample, "endpoint": client.CHAT_ENDPOINT,
             "payload": {"model": role["model"], "provider": {**client.provider(role), "require_parameters": True},
-                        "temperature": 0, "max_tokens": plan["maxOutputTokens"], "response_format": {"type": "json_object"},
+                        "temperature": 0, "max_tokens": plan["maxOutputTokens"], "response_format": response_format,
                         "messages": messages}}
 
 
@@ -86,12 +88,13 @@ def prepare_inbox(path, case="retry"):
     return from_checkpoint(inbox_trial.seed(path, case), inbox_plan(case))
 
 
-def condition_plan(case):
-    return {**revision_plan(), "version": condition_trial.VERSIONS[case]}
+def condition_plan(case, *, structured=False):
+    versions = condition_trial.STRUCTURED_VERSIONS if structured else condition_trial.VERSIONS
+    return {**revision_plan(), "version": versions[case]}
 
 
-def prepare_condition(case):
-    return from_checkpoint(condition_trial.checkpoint(case), condition_plan(case))
+def prepare_condition(case, *, structured=False):
+    return from_checkpoint(condition_trial.checkpoint(case), condition_plan(case, structured=structured))
 
 
 def from_checkpoint(checkpoint, proposed_plan):
@@ -177,7 +180,8 @@ def run(report, checkpoint, *, authorized_protocol_sha256=None, sender=None, rec
                           **dict.fromkeys(inbox_trial.CASES, inbox_trial.inspect)}
             version = frozen["plan"]["version"]
             if version in condition_trial.CASES:
-                report["inspection"] = condition_trial.inspect(condition_trial.CASES[version], frozen["checkpoint"], raw)
+                report["inspection"] = condition_trial.inspect(condition_trial.CASES[version], frozen["checkpoint"], raw,
+                                                                structured=version in condition_trial.STRUCTURED)
             else:
                 inspector = inspectors.get(version, proposer.inspect_proposal)
                 report["inspection"] = inspector(frozen["checkpoint"], raw)
@@ -310,11 +314,14 @@ def main(argv=None):
     parser.add_argument("--inbox-trial", metavar="NEW_DB", help="Seed a new synthetic inbox and prepare its maintenance trial")
     parser.add_argument("--inbox-case", choices=tuple(inbox_trial.VERSIONS), help="Synthetic fixture for --inbox-trial (default: retry)")
     parser.add_argument("--condition-trial", choices=tuple(condition_trial.VERSIONS), help="Prepare a fixed synthetic condition extraction only")
+    parser.add_argument("--condition-structured", action="store_true", help="Require strict response schema for condition preparation")
     parser.add_argument("--prepared")
     parser.add_argument("--protocol-sha256")
     args = parser.parse_args(argv)
     if args.live != bool(args.prepared) or args.live != bool(args.protocol_sha256):
         parser.error("live requires --prepared and --protocol-sha256; default mode only prepares")
+    if args.condition_structured and not args.condition_trial:
+        parser.error("--condition-structured requires --condition-trial")
     synthetic = sum(bool(mode) for mode in (args.revision_update, args.inbox_trial, args.condition_trial))
     if synthetic and (args.live or args.contrast or synthetic != 1):
         parser.error("synthetic preparation modes cannot be combined with each other, --contrast, or --live")
@@ -328,7 +335,7 @@ def main(argv=None):
     elif args.inbox_trial:
         report = prepare_inbox(args.inbox_trial, args.inbox_case or "retry")
     elif args.condition_trial:
-        report = prepare_condition(args.condition_trial)
+        report = prepare_condition(args.condition_trial, structured=args.condition_structured)
     else:
         report = prepare_contrast() if args.contrast else prepare_revision() if args.revision_update else prepare()
     (check_contrast if args.contrast else check)(report)

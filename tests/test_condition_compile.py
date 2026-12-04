@@ -103,6 +103,66 @@ class ConditionCompileTests(unittest.TestCase):
                 else:
                     self.assertEqual(review["evidence_checks"][0]["missing_evidence_fields"], ["audience"])
 
+    def test_contextual_replay_recovers_trays_but_does_not_guess_badge_context(self):
+        with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            results = compiler.replay()
+        for case, variants in results.items():
+            self.assertTrue(all(q["status"] == "unresolved-interpretation" for q in variants["original"]["task_review"]["questions"]))
+            current = variants["contextual"]
+            if case == "trays":
+                self.assertEqual(current["issues"], [])
+                self.assertEqual(current["task_review"]["window_review"], [])
+                self.assertTrue(all(q["matches_frozen_task"] for q in current["task_review"]["questions"]))
+                self.assertEqual([(r["route"], r["first"], r["last"]) for r in current["rows"]],
+                                 [("cart", 1, None), ("counter", 0, 12), ("shelf", 12, 12)])
+                conflict = next(q for q in current["task_review"]["questions"] if q["status"] == "contested")
+                self.assertEqual({row["route"] for row in conflict["rows"]}, {"counter", "shelf"})
+                self.assertTrue(all(cite["comparison_spans"] for row in conflict["rows"] for cite in row["citations"]))
+            else:
+                self.assertEqual(current["source_dispositions"], {"leaflet": "unresolved", "placard": "rules"})
+                self.assertEqual([(r["source"], r["first"], r["last"]) for r in current["rows"]], [("placard", 31, None)])
+                self.assertTrue(all(q["status"] == "unresolved-interpretation" for q in current["task_review"]["questions"]))
+
+    def test_contextual_check_accepts_new_controlled_sentences_but_not_clipped_or_negated_ones(self):
+        base = "Visitors should use the counter more than 8 minutes before closing."
+        phrase = "more than 8 minutes before closing"
+        for document, quote, audience, route, operator in (
+            (base, base, "visitor", "counter", "gt"),
+            (base, base[:-1], "visitor", "counter", "gt"),
+            (base + " That instruction is no longer in force.", base, "visitor", "counter", "gt"),
+            ("This is a rejected example: " + base, base, "visitor", "counter", "gt"),
+            (base.replace("should use", "should not use"), phrase, "visitor", "counter", "gt"),
+            (base.replace("closing.", "closing unless the desk is shut."), phrase, "visitor", "counter", "gt"),
+            (base, base, "member", "counter", "gt"),
+            (base, base, "visitor", "cart", "gt"),
+            (base, base, "visitor", "counter", "ge"),
+        ):
+            with self.subTest(document=document, quote=quote, audience=audience, route=route, operator=operator):
+                value = {"sources": {"guide": document}, "audiences": ["visitor", "member"], "routes": ["counter", "cart"]}
+                rule = {"audience": audience, "route": route, "effect": "use", "quote": quote,
+                        "comparisons": [{"operator": operator, "minutes": 8, "phrase": phrase}]}
+                raw = json.dumps({"sources": {"guide": {"disposition": "rules", "rules": [rule]}}}).encode()
+                result = compiler.inspect("trays", value, raw, contextual=True)
+                if (document, quote, audience, route, operator) == (base, base, "visitor", "counter", "gt"):
+                    row, = result["rows"]
+                    self.assertEqual((row["first"], row["last"]), (9, None))
+                else:
+                    self.assertEqual(result["source_dispositions"], {"guide": "unresolved"})
+                    self.assertEqual(result["rows"], [])
+
+    def test_contextual_check_withholds_on_omission_and_unverified_no_rule(self):
+        value = trial.checkpoint("trays")
+        raw = control("trays")
+        # Move the controls to the accepted contexts before deleting a recognized rule.
+        raw["sources"]["guide"]["rules"].pop(1)
+        result = compiler.inspect("trays", value, json.dumps(raw).encode(), contextual=True)
+        self.assertEqual(result["issues"][0]["reasons"], ["recognized-sentence-not-extracted"])
+        self.assertEqual(result["source_dispositions"]["guide"], "unresolved")
+        value["sources"]["proposal"] = "That instruction was dropped, except when the desk is closed."
+        result = compiler.inspect("trays", value, json.dumps(raw).encode(), contextual=True)
+        self.assertEqual(result["issues"][-1]["reasons"], ["no-rule-disposition-not-verified"])
+        self.assertEqual(result["source_dispositions"]["proposal"], "unresolved")
+
     def test_prepared_payload_reuses_prose_without_sending_reader_answers(self):
         with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
             for case in trial.EVIDENCE_CASES:

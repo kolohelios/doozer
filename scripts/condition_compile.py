@@ -5,7 +5,7 @@ import json
 import re
 import subprocess
 
-from scripts import condition_trial as trial, maintenance_proposer as proposer
+from scripts import condition_context, condition_trial as trial, maintenance_proposer as proposer
 
 
 VERSIONS = {f"{case}-compile": f"synthetic-condition-{case}-compile-v1" for case in trial.EVIDENCE_CASES}
@@ -86,7 +86,7 @@ def response_format(value):
     return fmt
 
 
-def inspect(case, value, raw):
+def inspect(case, value, raw, *, contextual=False):
     try:
         proposal = proposer.parse_proposal(raw, max_depth=12)
         validated = subprocess.run(["cue", "vet", "-c", str(CONTRACT), "json:", "-", "-d", "#ComparisonExtraction"],
@@ -100,6 +100,8 @@ def inspect(case, value, raw):
                 raise ValueError("comparison extraction requires explicit source disposition and rules")
             dispositions[source] = entry["disposition"]
             text = value["sources"][source]
+            anchors = condition_context.sentences(text, value["audiences"], value["routes"]) if contextual else []
+            covered = set()
             for rule in entry["rules"]:
                 if rule["audience"] not in value["audiences"] or rule["route"] not in value["routes"]:
                     raise ValueError("comparison extraction uses unknown audience or route")
@@ -109,11 +111,16 @@ def inspect(case, value, raw):
                     span = trial._span(text.encode(), item["phrase"])
                     spans.append(span)
                     op = (item["operator"], item["minutes"])
-                    if (not quote["startByte"] <= span["startByte"] < span["endByte"] <= quote["endByte"]
+                    if not contextual and (not quote["startByte"] <= span["startByte"] < span["endByte"] <= quote["endByte"]
                             or parse_phrase(item["phrase"]) != op
                             or ("half-hour mark" in item["phrase"].casefold() and "before closing" not in rule["quote"].casefold())):
                         reasons.append("comparison-not-supported-by-recognized-span")
                     comparisons.append(op)
+                matched = None
+                if contextual:
+                    matched = condition_context.supports(anchors, rule, quote, spans, comparisons)
+                    if matched is None:
+                        reasons.append("comparison-not-supported-by-complete-sentence")
                 try:
                     first, last = bounds(comparisons)
                 except ValueError:
@@ -122,11 +129,34 @@ def inspect(case, value, raw):
                     issues.append({"source": source, "rule": rule, "reasons": sorted(set(reasons))})
                     dispositions[source] = "unresolved"
                     continue
+                if matched is not None:
+                    covered.add(matched)
                 rows.append({**{k: rule[k] for k in ("audience", "effect", "route")}, **quote,
                              "source": source, "anchor": f"fixture://condition-extraction/{source}",
                              "first": first, "last": last, "comparison_spans": spans})
+            if contextual and dispositions[source] != "unresolved":
+                missing = [list(anchor["range"]) for anchor in anchors if anchor["range"] not in covered]
+                if missing:
+                    issues.append({"source": source, "sentence_ranges": missing, "reasons": ["recognized-sentence-not-extracted"]})
+                    dispositions[source] = "unresolved"
+                elif entry["disposition"] == "no-rule" and not condition_context.rejected_proposal(text, value["audiences"], value["routes"]):
+                    issues.append({"source": source, "reasons": ["no-rule-disposition-not-verified"]})
+                    dispositions[source] = "unresolved"
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as error:
         return {"status": "rejected-extraction", "failure": str(error), "semantic_judgment": "not-evaluated"}
     return {"status": "read-only-extraction-candidate", "semantic_judgment": "not-evaluated", "issues": issues,
             "source_dispositions": dispositions, "rows": rows,
             "task_review": trial.evidence_review(case, rows, dispositions, fields=False)}
+
+
+def replay():
+    """Compare the original and contextual readers on the exact saved responses."""
+    archive = trial.DIR / "results/condition-compilation-pair.json"
+    cases = json.loads(archive.read_text())["cases"]
+    return {case: {name: inspect(case, trial.checkpoint(case), record["response_content"].encode(), contextual=mode)
+                   for name, mode in (("original", False), ("contextual", True))}
+            for case, record in cases.items()}
+
+
+if __name__ == "__main__":
+    print(json.dumps(replay(), indent=2, allow_nan=False))

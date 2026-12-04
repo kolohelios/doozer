@@ -2216,6 +2216,28 @@ parts of the proposals, but did not improve end-to-end coverage. The native
 reports remain local at `runs/condition-badges-compile-live.json` and
 `runs/condition-trays-compile-live.json`. No inbox was changed.
 
+An offline contextual replay keeps those responses and their original
+inspection unchanged. It allows variations in the quoted phrase boundaries
+only when the phrase sits inside a complete recognized instruction, agrees
+with that sentence's comparison, and matches its audience and route. The
+source must consist of recognized instructions, or match the narrow rejected
+proposal form. A missing recognized instruction or unverified `no-rule`
+withholds the answer. Synthetic controls exercise negation, a clipped quote,
+a withdrawn instruction, an uncited exception, and mismatched labels.
+
+```sh
+nix develop --command python -m scripts.condition_compile
+```
+
+On the saved trays response, the contextual reader matches all six frozen
+questions. It excludes closing for members and shows both guest routes at
+twelve minutes without selecting either. The saved badge placard now compiles,
+but the leaflet remains unresolved: its shared heading and “that stretch”
+reference are outside the grammar, and the saved early quote omits the visitor
+scope. No badge route is selected. This is a retrospective check of a grammar
+adapted to these responses, not a held-out semantic result. The contextual
+reader is opt-in for offline replay only; it makes no calls or inbox changes.
+
 ### Local SQLite backup
 
 ```sh

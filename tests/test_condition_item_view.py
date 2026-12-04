@@ -276,6 +276,58 @@ class ConditionItemViewTests(unittest.TestCase):
             self.assertEqual(run(*option)[0], 2)
             self.assertEqual(json.loads(manifest.read_text()), binding)
 
+    def test_comparison_receipt_detects_common_view_drift_even_when_diff_stays_empty(self):
+        value, proposal = packet(notice=block("permit", "basket", "usher", 23))
+        query = {"audience": "visitor", "item": "permit", "last": 30}
+        args = ("badges", value, proposal, value, proposal)
+        receipt = reader.comparison_receipt(*args, **query)
+        verified = reader.comparison_receipt(*args, **query, expected=receipt)
+        self.assertEqual((verified["status"], verified["comparison_receipt"]), ("unchanged", "matched"))
+        with patch.object(reader, "timeline", side_effect=AssertionError("mismatched inputs reached reader")):
+            for changed_args, changed_query in ((args, {**query, "last": 31}),
+                                                ((*args[:-1], proposal + b"\n"), query),
+                                                ((args[0], {**value, "sources": {"notice": value["sources"]["notice"] + "\n"}},
+                                                  *args[2:]), query)):
+                result = reader.comparison_receipt(*changed_args, **changed_query, expected=receipt)
+                self.assertEqual((result["status"], result["reason"], result["changes"]),
+                                 ("comparison-unavailable", "receipt-input-mismatch", []))
+
+        original = reader.timeline
+
+        def drifted(*args, **kwargs):
+            view = original(*args, **kwargs)
+            for segment in view["segments"]:
+                segment["view"]["candidate_route"] = None
+            return view
+
+        with patch.object(reader, "timeline", side_effect=drifted):
+            self.assertEqual(reader.compare_timelines("badges", value, proposal, proposal, **query)["status"], "unchanged")
+            result = reader.comparison_receipt(*args, **query, expected=receipt)
+        self.assertEqual((result["status"], result["reason"], result["changes"]),
+                         ("comparison-unavailable", "receipt-view-mismatch", []))
+
+    def test_comparison_receipt_cli_round_trip_and_rejects_unavailable_view(self):
+        trial = reader.trial
+        archive = trial.DIR / "results/condition-compilation-pair.json"
+        response = json.loads(archive.read_text())["cases"]["badges"]["response_content"]
+        with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            proposal = Path(directory) / "proposal.json"
+            proposal.write_text(response)
+            args = ["--audience", "visitor", "--item", "badge", "--last", "35", "--compare-proposal", str(proposal)]
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(reader.main([*args, "--emit-comparison-receipt"]), 0)
+            receipt = Path(directory) / "receipt.json"
+            receipt.write_text(output.getvalue())
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(reader.main([*args, "--comparison-receipt", str(receipt)]), 0)
+            self.assertEqual(json.loads(output.getvalue())["comparison_receipt"], "matched")
+            proposal.write_text("{}")
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(reader.main([*args, "--emit-comparison-receipt"]), 2)
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["status"], "comparison-unavailable")
+            self.assertNotIn("view_sha256", result)
+
     def test_binding_rejects_unlocatable_quotes_and_includes_exact_labels(self):
         inputs, proposal = packet(notice=block("permit", "basket", "usher", 23))
         binding = reader.bind_proposal("badges", inputs, proposal)

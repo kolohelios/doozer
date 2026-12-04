@@ -2381,6 +2381,15 @@ still match. An unbound comparison remains available for deliberate
 reinspection against revised text. A binding records checked inputs, not
 source authority, semantic approval, or proof of where a proposal originated.
 
+Use `--emit-comparison-receipt` to record both input bindings, the exact query,
+and a hash of both full timelines and their comparison. Use
+`--comparison-receipt PATH` to verify the saved receipt on replay. An input
+mismatch stops before rendering; a view mismatch returns no changes or
+replacement view. This catches changes in unchanged windows too: if a later
+reader changes both sides in the same way, an empty diff alone would miss it.
+The receipt checks reproducibility of the structured output, not correctness,
+and does not pin a specific reader implementation.
+
 ### Local SQLite backup
 
 ```sh

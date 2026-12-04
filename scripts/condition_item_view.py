@@ -222,8 +222,16 @@ def compare_source_revisions(case, before_value, before, after_value, after, *, 
 
 
 def _compare_timelines(case, before_value, before, after_value, after, *, audience, item, first, last):
-    before, after = (timeline(case, value, raw, audience=audience, item=item, first=first, last=last)
-                     for value, raw in ((before_value, before), (after_value, after)))
+    query = {"audience": audience, "item": item, "first": first, "last": last}
+    views = _render_pair(case, before_value, before, after_value, after, query)
+    return _diff_timelines(*views, **query)
+
+
+def _render_pair(case, before_value, before, after_value, after, query):
+    return tuple(timeline(case, value, raw, **query) for value, raw in ((before_value, before), (after_value, after)))
+
+
+def _diff_timelines(before, after, *, audience, item, first, last):
     result = {"audience": audience, "item": item, "first": first, "last": last, "changes": []}
     if before["status"] != "timeline" or after["status"] != "timeline":
         return {**result, "status": "comparison-unavailable",
@@ -264,6 +272,31 @@ def bind_proposal(case, value, raw):
     return binding
 
 
+def comparison_receipt(case, before_value, before, after_value, after, *, audience, item=None,
+                       first=0, last=trial.MAX_MINUTES, expected=None):
+    """Emit or verify a receipt for both full views, including unchanged windows."""
+    if any(before_value[key] != after_value[key] for key in ("audiences", "routes")):
+        raise ValueError("comparison receipt requires the same audience and route labels")
+    query = {"audience": audience, "item": item, "first": first, "last": last}
+    inputs = {"version": "conditional-comparison-receipt-v1", "query": query,
+              "before": _binding(case, before_value, before), "after": _binding(case, after_value, after)}
+    if expected is not None and (not isinstance(expected, dict) or set(expected) != {*inputs, "view_sha256"}
+                                 or any(expected[key] != value for key, value in inputs.items())):
+        return {"status": "comparison-unavailable", "changes": [], "reason": "receipt-input-mismatch"}
+    views = _render_pair(case, before_value, before, after_value, after, query)
+    result = _diff_timelines(*views, **query)
+    if result["status"] == "comparison-unavailable":
+        if expected is not None:
+            result["reason"] = "receipt-view-mismatch"
+        return result
+    receipt = {**inputs, "view_sha256": proposer.digest({"before": views[0], "after": views[1], "comparison": result})}
+    if expected is None:
+        return receipt
+    if receipt != expected:
+        return {"status": "comparison-unavailable", "changes": [], "reason": "receipt-view-mismatch"}
+    return {**result, "comparison_receipt": "matched"}
+
+
 def _read_comparison_input(path):
     maximum = 1024 * 1024
     with path.open("rb") as stream:
@@ -285,9 +318,13 @@ def main(argv=None):
     bindings = parser.add_mutually_exclusive_group()
     bindings.add_argument("--emit-proposal-binding", action="store_true", help="Print a binding instead of comparing")
     bindings.add_argument("--proposal-binding", type=Path, help="Require the local proposal and source packet to match this binding")
+    bindings.add_argument("--emit-comparison-receipt", action="store_true", help="Print a receipt for the comparison and both views")
+    bindings.add_argument("--comparison-receipt", type=Path, help="Require the comparison to match this receipt")
     args = parser.parse_args(argv)
-    if (args.compare_sources is not None or args.emit_proposal_binding or args.proposal_binding is not None) and args.compare_proposal is None:
-        parser.error("revised sources and bindings require --compare-proposal")
+    if args.compare_proposal is None and (args.compare_sources is not None or args.emit_proposal_binding
+                                          or args.proposal_binding is not None or args.emit_comparison_receipt
+                                          or args.comparison_receipt is not None):
+        parser.error("revised sources, bindings, and receipts require --compare-proposal")
     archive = trial.DIR / "results/condition-compilation-pair.json"
     raw = json.loads(archive.read_text())["cases"][args.case]["response_content"].encode()
     try:
@@ -303,6 +340,13 @@ def main(argv=None):
                 revised = {**value, "sources": sources}
             if args.emit_proposal_binding:
                 result = bind_proposal(args.case, revised, candidate)
+            elif args.emit_comparison_receipt or args.comparison_receipt is not None:
+                expected = None
+                if args.comparison_receipt is not None:
+                    expected = proposer.parse_proposal(_read_comparison_input(args.comparison_receipt), max_depth=4)
+                    if not isinstance(expected, dict):
+                        raise ValueError("comparison receipt must be a JSON object")
+                result = comparison_receipt(args.case, value, raw, revised, candidate, expected=expected, **query)
             else:
                 if args.proposal_binding is not None:
                     binding = proposer.parse_proposal(_read_comparison_input(args.proposal_binding), max_depth=4)

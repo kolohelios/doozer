@@ -43,18 +43,23 @@ def _audience(label, allowed):
     return matches[0] if len(matches) == 1 else None
 
 
-def sentences(text, audiences, routes):
-    """Return recognized full-sentence and temporal ranges; otherwise withhold the source."""
+def _sentences(text):
     position = 0
     result = []
+    if not text.isascii():  # Grammar is ASCII, so character ranges are literal byte ranges.
+        return []
     for entry in re.finditer(r"\s*([^.!?]+\.)", text, re.ASCII):
         if entry.start() != position:
             return []
-        start, end = entry.span(1)
-        sentence = entry[1]
-        lowered = sentence.lower()  # Grammar is ASCII, and offsets must remain literal.
-        if not sentence.isascii():
-            return []
+        result.append((entry.span(1), entry[1].lower()))
+        position = entry.end()
+    return result if not text[position:].strip() else []
+
+
+def sentences(text, audiences, routes):
+    """Return recognized full-sentence and temporal ranges; otherwise withhold the source."""
+    result = []
+    for (byte_start, end), lowered in _sentences(text):
         match = next((m for pattern in SENTENCES if (m := pattern.fullmatch(lowered))), None)
         if match is None:
             return []
@@ -62,12 +67,82 @@ def sentences(text, audiences, routes):
         route = match["route"]
         if audience is None or route not in routes:
             return []
-        byte_start = len(text[:start].encode())
         time_start, time_end = match.span("phrase")
-        result.append({"range": (byte_start, byte_start + len(sentence)), "time_range": (byte_start + time_start, byte_start + time_end),
+        result.append({"range": (byte_start, end), "time_range": (byte_start + time_start, byte_start + time_end),
                        "audience": audience, "route": route, "comparison": parse(match["phrase"])})
-        position = end
-    return result if not text[position:].strip() else []
+    return result
+
+
+def scoped_sentences(text, audiences, routes):
+    """Recognize complete heading/early/late blocks, with optional immediate prohibition."""
+    entries = _sentences(text)
+    result, included, excluded = [], set(), set()
+    i = 0
+    while i < len(entries):
+        heading_range, heading = entries[i]
+        head = re.fullmatch(rf"the return instructions below are for ({LABEL}) ({LABEL})s\.", heading)
+        if head is None or i + 2 >= len(entries):
+            return []
+        audience, item = _audience(head[1], audiences), head[2]
+        if audience is None or audience in excluded:
+            return []
+        included.add(audience)
+        (early_range, early), (late_range, late) = entries[i + 1:i + 3]
+        early_match = re.fullmatch(
+            rf"if (?:you've got|there are) (?P<time>more than (?:a half hour|[1-9][0-9]{{0,3}} minutes) before closing), "
+            rf"(?:drop|put) the {item} in the (?P<route>{LABEL})\.", early)
+        late_match = re.fullmatch(
+            rf"(?P<time>once the clock reaches the (?P<number>half-hour|[1-9][0-9]{{0,3}}-minute) mark), "
+            rf"hand it to the (?P<route>{LABEL}) instead; the (?P=route) stays until closing itself\.", late)
+        if not early_match or not late_match:
+            return []
+        threshold = 30 if late_match["number"] == "half-hour" else int(late_match["number"].split("-", 1)[0])
+        early_time = early_match["time"]
+        expected = ("gt", 30) if early_time == "more than a half hour before closing" else parse(early_time)
+        early_route, late_route = early_match["route"], late_match["route"]
+        if expected != ("gt", threshold) or early_route == late_route or not {early_route, late_route} <= set(routes):
+            return []
+
+        def anchor(location, route, effect, terms, *links):
+            return {"range": location, "audience": audience, "route": route, "effect": effect,
+                    "terms": terms, "links": {"audience-heading": heading_range, **dict(links)}}
+
+        early_term = (early_range[0] + early_match.start("time"), early_range[0] + early_match.end("time"))
+        late_term = (late_range[0] + late_match.start("time"), late_range[0] + late_match.end("time"))
+        result.append(anchor(early_range, early_route, "use", {early_term: ("gt", threshold)}))
+        result.append(anchor(late_range, late_route, "use", {late_term: ("le", threshold)}, ("closing-clock", early_range)))
+        i += 3
+        if i < len(entries):
+            ref_range, ref = entries[i]
+            prohibition = re.fullmatch(rf"keep {item}s out of the {early_route} (?P<ref>during that stretch)\.", ref)
+            if prohibition:
+                pronoun = (ref_range[0] + prohibition.start("ref"), ref_range[0] + prohibition.end("ref"))
+                result.append(anchor(ref_range, early_route, "do-not-use", {late_term: ("le", threshold), pronoun: ("le", threshold)},
+                                     ("closing-clock", early_range), ("window-antecedent", late_range)))
+                i += 1
+        if i < len(entries):
+            exclusion = re.fullmatch(rf"({LABEL}) {item}s aren't covered here\.", entries[i][1])
+            if exclusion:
+                key = _audience(exclusion[1], audiences)
+                if key is None or key in included:
+                    return []
+                excluded.add(key)
+                i += 1
+    return result
+
+
+def supports_linked(anchors, rule, quote, spans, comparisons):
+    for anchor in anchors:
+        start, end = anchor["range"]
+        if not (quote["startByte"] <= start < end <= quote["endByte"]
+                and all(rule[k] == anchor[k] for k in ("audience", "route", "effect"))):
+            continue
+        # A reference may repeat its antecedent's comparison, but must not widen it.
+        if all(quote["startByte"] <= span["startByte"] < span["endByte"] <= quote["endByte"]
+               and anchor["terms"].get((span["startByte"], span["endByte"])) == comparison
+               for span, comparison in zip(spans, comparisons, strict=True)):
+            return anchor
+    return None
 
 
 def rejected_proposal(text, audiences, routes):

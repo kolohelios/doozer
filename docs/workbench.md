@@ -2256,6 +2256,32 @@ and a prohibition moved across a heading. The badge result is retrospective,
 not evidence that ordinary prose can be linked reliably. No paid calls,
 archive edits, or inbox changes were made.
 
+#### Frozen linker transfer probe
+
+The [transfer tests](../tests/test_condition_transfer.py) pin the linker,
+compiler, projection, and extraction contract to the revision used for the
+linked replay. They supply authored comparison proposals to isolate the reader
+from extraction. New synthetic permit and token documents exercise a different
+cutoff, paraphrased context, and guidance about different items. No grammar or
+projection code changed for the probe.
+
+| Reader check | Observed |
+| --- | --- |
+| Permit returns with 24 minutes, exactly 23 minutes, and at closing | All three match. The prohibition survives both late reads, with literal context spans. |
+| Same guidance with a reworded heading or time reference | Both remain unresolved despite the authored proposal containing the intended rules. |
+| A withdrawn block or a proposal that omits the prohibition | Both remain unresolved; neither presents the old or partial instruction as guidance. |
+| Permit query with a token block for the same audience | False conflict: the two blocks are recognized, but the projection conflates different items. It selects no route. |
+
+These are eight reader checks, not eight independent documents or a reliability
+estimate. The last case identifies a representation gap: the linker reads the
+item in the heading, but the rule and query do not carry it. Widening the
+phrase grammar would not fix that collision. The probe does not change the
+saved results, call a model, or write an inbox.
+
+```sh
+nix develop --command python -m unittest discover -s tests -p test_condition_transfer.py -v
+```
+
 ### Local SQLite backup
 
 ```sh

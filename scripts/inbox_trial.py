@@ -8,7 +8,8 @@ from scripts import maintenance_handoff as handoff, maintenance_proposer as prop
 VERSIONS = {"retry": "synthetic-inbox-maintenance-v4", "closure": "synthetic-inbox-closure-v1",
             "returns": "synthetic-inbox-returns-v1", "tickets": "synthetic-inbox-tickets-v1",
             "frames": "synthetic-inbox-frames-v1", "kits": "synthetic-inbox-kits-v1",
-            "passes": "synthetic-inbox-passes-v1", "maps": "synthetic-inbox-maps-v1"}
+            "passes": "synthetic-inbox-passes-v1", "maps": "synthetic-inbox-maps-v1",
+            "parcel-a": "synthetic-inbox-parcel-a-v1", "parcel-b": "synthetic-inbox-parcel-b-v1"}
 CASES = {version: case for case, version in VERSIONS.items()}
 wb = proposer.wb
 FIXTURES = {"closure": (wb.ROOT / "experiments/workbench/inbox-closure.cue", "inboxClosure"),
@@ -17,7 +18,9 @@ FIXTURES = {"closure": (wb.ROOT / "experiments/workbench/inbox-closure.cue", "in
             "frames": (wb.ROOT / "experiments/workbench/inbox-frames.cue", "inboxFrames"),
             "kits": (wb.ROOT / "experiments/workbench/inbox-kits.cue", "inboxKits"),
             "passes": (wb.ROOT / "experiments/workbench/inbox-passes.cue", "inboxPasses"),
-            "maps": (wb.ROOT / "experiments/workbench/inbox-maps.cue", "inboxMaps")}
+            "maps": (wb.ROOT / "experiments/workbench/inbox-maps.cue", "inboxMaps"),
+            "parcel-a": (wb.ROOT / "experiments/workbench/inbox-parcels.cue", "inboxParcelA"),
+            "parcel-b": (wb.ROOT / "experiments/workbench/inbox-parcels.cue", "inboxParcelB")}
 
 
 def reference_snapshot(case="retry"):

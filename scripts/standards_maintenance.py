@@ -309,6 +309,7 @@ def inspect_proposal(prepared, raw, *, query=None, scope=None):
                   scope_impact=wb.scope_impact(before, after), citation_impact=wb.citation_impact(before, after),
                   semantic_judgment="pending-human-review")
     if query is not None or scope is not None:
+        result["reader_options"] = {"query": query, "scope": scope}
         result["reader_comparison"] = wb.compare_reader_views(before, after, query, scope=scope)
     if not changed:
         result["recovery"] = {"status": "not-exercised-no-change"}
@@ -336,16 +337,24 @@ def apply_inspection(path, operation_id, report, *, inspection_sha256):
     if (not isinstance(report, dict) or report.get("inspection_sha256") != inspection_sha256
             or inbox.state_digest({key: value for key, value in report.items() if key != "inspection_sha256"}) != inspection_sha256):
         raise ValueError("exact standards inspection hash required")
-    frozen = check({"protocol": report["protocol"], "status": "prepared-offline-batch"})
-    request = report.get("durable_request")
-    ingest = frozen["mode"] == "ingest"
-    fields = {"base_position", "expected_state_sha256", "patch", "analysis", "route"} | ({"batch"} if ingest else set())
-    if (not isinstance(request, dict) or request.keys() != fields
-            or frozen.get("commit_binding") != {key: request[key] for key in ("base_position", "expected_state_sha256")}
-            or request["expected_state_sha256"] != inbox.state_digest(frozen["before"])
-            or request.get("batch", []) != frozen["batch"]):
+    prepared = {"protocol": report["protocol"], "status": "prepared-offline-batch"}
+    frozen = check(prepared)
+    binding = frozen.get("commit_binding")
+    if (not isinstance(binding, dict) or binding.keys() != {"base_position", "expected_state_sha256"}
+            or binding["base_position"] != len(frozen["before"]["journal"])
+            or binding["expected_state_sha256"] != inbox.state_digest(frozen["before"])
+            or (frozen["mode"] == "maintenance" and frozen["batch"] != [])):
         raise ValueError("standards inspection requires its snapshot-bound request")
-    apply = inbox._commit if ingest else inbox._maintain
+    options = report.get("reader_options", {})
+    if (not isinstance(options, dict) or options.keys() - {"query", "scope"}
+            or any(value is not None and not isinstance(value, str) for value in options.values())):
+        raise ValueError("invalid standards reader options")
+    raw = base64.b64decode(report["input"]["base64"], validate=True)
+    rebuilt = inspect_proposal(prepared, raw, **options)
+    if rebuilt.get("inspection_sha256") != inspection_sha256:
+        raise ValueError("standards inspection does not match the saved patch and preview")
+    request = rebuilt["durable_request"]
+    apply = inbox._commit if frozen["mode"] == "ingest" else inbox._maintain
     return apply(path, operation_id, **request, inspection_sha256=inspection_sha256)
 
 

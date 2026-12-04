@@ -343,7 +343,15 @@ class StandardsMaintenanceTests(unittest.TestCase):
             tampered["reader_comparison"]["gained_hit_ids"] = []
             with self.assertRaisesRegex(ValueError, "exact standards inspection hash required"):
                 loop.apply_inspection(reviewed, "draft-five", tampered, inspection_sha256=digest)
+            changed_request = copy.deepcopy(report)
+            changed_request["durable_request"]["patch"]["rationale"] = "Not the saved patch."
+            for edited in (tampered, changed_request):
+                edited.pop("inspection_sha256")
+                edited["inspection_sha256"] = inbox.state_digest(edited)
+                with self.assertRaisesRegex(ValueError, "does not match the saved patch and preview"):
+                    loop.apply_inspection(reviewed, "draft-five", edited, inspection_sha256=edited["inspection_sha256"])
             self.assertEqual(inbox.snapshot(reviewed), inbox.snapshot(later))
+            self.assertEqual(inbox.inspection_receipts(reviewed)["receipts"], [])
             with redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(loop.main(["--apply-inspection", str(report_file), "--from-db", str(reviewed),
                                             "--operation-id", "draft-five", "--sha256", digest]), 0)

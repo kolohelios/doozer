@@ -725,7 +725,11 @@ nix develop --command python -m scripts.standards_maintenance \
   --sha256 "$INSPECTION_SHA256"
 ```
 
-The snapshot check and receipt are part of the same transaction. Use
+Before writing, apply rebuilds the inspection from the saved patch, frozen
+preparation, and reader options. An edited preview or request is rejected even
+if the report hash was recomputed. If the implementation changed, prepare and
+inspect again; existing receipts can still be verified. The snapshot check and
+receipt are part of the same transaction. Use
 `source_inbox verify-inspection --inspection FILE` against that inbox to verify
 the saved report, even after a restore. The hash checks which review was selected;
 it does not authenticate a reviewer or certify the claims.

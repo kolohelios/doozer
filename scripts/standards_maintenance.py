@@ -266,7 +266,9 @@ def translate_claim_references(patch, refs):
     return lowered
 
 
-def inspect_proposal(prepared, raw):
+def inspect_proposal(prepared, raw, *, query=None, scope=None):
+    if query is not None and not wb.discovery_terms(query):
+        raise ValueError("reader comparison requires a nonempty lexical query")
     frozen = check(prepared)
     bound = frozen["plan"]["maxProposalBytes"]
     captured = raw[:bound]
@@ -306,6 +308,8 @@ def inspect_proposal(prepared, raw):
                   state=after, derived_analysis=analysis, before=view(before, title=title), after=view(after, title=title),
                   scope_impact=wb.scope_impact(before, after), citation_impact=wb.citation_impact(before, after),
                   semantic_judgment="pending-human-review")
+    if query is not None or scope is not None:
+        result["reader_comparison"] = wb.compare_reader_views(before, after, query, scope=scope)
     if not changed:
         result["recovery"] = {"status": "not-exercised-no-change"}
         return result
@@ -347,8 +351,8 @@ def main(argv=None):
     parser.add_argument("--from-db", help="Read a curated inbox, or extend a copy with --stage-inbox")
     parser.add_argument("--to-checkpoint")
     parser.add_argument("--to-db")
-    parser.add_argument("--query")
-    parser.add_argument("--scope", help="Exact scope for reader comparison, with or without a query")
+    parser.add_argument("--query", help="Lexical query for cutoff comparison or saved-patch inspection")
+    parser.add_argument("--scope", help="Exact scope for cutoff comparison or saved-patch inspection")
     parser.add_argument("--state", help="Existing local workbench/inspection artifact containing state")
     parser.add_argument("--source-id", help="Explicit eligible unprocessed artifact; default oldest available version")
     parser.add_argument("--maintenance", action="store_true")
@@ -362,8 +366,10 @@ def main(argv=None):
         result = compare_readers(args.checkpoint, args.from_db, args.to_checkpoint, args.to_db, args.query, scope=args.scope)
         print(json.dumps(result, indent=2))
         return 0
-    if any(item is not None for item in (args.to_checkpoint, args.to_db, args.query, args.scope)):
-        parser.error("--to-checkpoint, --to-db, --query and --scope require --compare-readers")
+    if args.to_checkpoint is not None or args.to_db is not None:
+        parser.error("--to-checkpoint and --to-db require --compare-readers")
+    if (args.query is not None or args.scope is not None) and (args.check_cutoff or args.stage_inbox or not args.prepared):
+        parser.error("--query and --scope require --compare-readers or saved-patch inspection")
     if args.check_cutoff:
         if not args.checkpoint or not args.from_db or any((args.output, args.state, args.source_id, args.maintenance, args.prepared, args.proposal)):
             parser.error("--check-cutoff requires --checkpoint and --from-db, without output or patch options")
@@ -392,7 +398,8 @@ def main(argv=None):
         prepared = read_json(args.prepared)
         frozen = check(prepared)
         with Path(args.proposal).open("rb") as stream:
-            result = inspect_proposal(prepared, stream.read(frozen["plan"]["maxProposalBytes"] + 1))
+            result = inspect_proposal(prepared, stream.read(frozen["plan"]["maxProposalBytes"] + 1),
+                                      query=args.query, scope=args.scope)
     else:
         result = prepare(args.checkpoint, state=read_json(args.state)["state"] if args.state else None,
                          from_db=args.from_db, source_id=args.source_id, maintenance=args.maintenance)

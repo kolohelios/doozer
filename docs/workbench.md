@@ -709,7 +709,12 @@ Inspect a saved patch with `--prepared` and `--proposal` as below. Review
 for retiring claims whose replacements do not carry the same exact quotations.
 Even a shorter quote from the same source is flagged; the original quotation
 remains in history. These are review cues, not rejection rules or semantic
-judgments. If the preparation came from an inbox and the patch changes state, the report
+judgments. Add `--query 'Problem HTTP field'` or `--scope 'EXACT LABEL'` to the
+inspection command to record a before/after `reader_comparison`. Broad search
+can still reach a replacement through old wording after the earlier scope loses
+its active claim. The preview stays local and does not change the patch request.
+
+If the preparation came from an inbox and the patch changes state, the report
 includes a `durable_request` object. After reviewing the report, save that object
 unchanged as a separate JSON file and pass it to `source_inbox commit --request`
 (or `maintain --request` for source-free maintenance). The request is bound to the

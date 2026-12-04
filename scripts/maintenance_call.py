@@ -16,7 +16,8 @@ ROOT = proposer.wb.ROOT
 def hashes():
     paths = [*sorted((ROOT / "scripts").glob("*.py")), ROOT / "flake.lock", proposer.wb.CONTRACTS,
              ROOT / "experiments/workbench/proposer.cue", *(path for path, _ in inbox_trial.FIXTURES.values()),
-             condition_trial.CONTRACT, condition_trial.FIXTURES, condition_trial.RUBRIC, condition_trial.WINDOW_RUBRIC]
+             condition_trial.CONTRACT, condition_trial.FIXTURES, condition_trial.RUBRIC, condition_trial.WINDOW_RUBRIC,
+             condition_trial.EVIDENCE_FIXTURES, condition_trial.EVIDENCE_RUBRIC]
     return {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 
 
@@ -36,7 +37,15 @@ def operation(checkpoint, plan):
     synthetic_update = plan["version"] == revision_update.VERSION
     if synthetic_update and (checkpoint != revision_update.prepare() or plan != revision_plan()):
         raise ValueError("synthetic update must match the fixed fixture and limits")
-    if plan["version"] in inbox_trial.CASES:
+    response_format = {"type": "json_object"}
+    if plan["version"] in condition_trial.COMPARISON_NAMES:
+        name = condition_trial.COMPARISON_NAMES[plan["version"]]
+        case, arm = name.rsplit("-", 1)
+        if plan != evidence_plan(name):
+            raise ValueError("condition evidence comparison limits changed")
+        messages, sample = condition_trial.messages(checkpoint, case, fields=arm == "fields"), plan["version"]
+        response_format = condition_trial.structured_format(checkpoint, fields=arm == "fields")
+    elif plan["version"] in inbox_trial.CASES:
         case = inbox_trial.CASES[plan["version"]]
         if plan != inbox_plan(case):
             raise ValueError("inbox trial limits changed")
@@ -51,8 +60,8 @@ def operation(checkpoint, plan):
         messages, sample = batch.model_messages(checkpoint), "synthetic-guide-update"
     else:
         messages, sample = proposer.proposer_messages(checkpoint), "retry-pre-consolidation"
-    response_format = (condition_trial.structured_format(checkpoint) if plan["version"] in condition_trial.STRUCTURED
-                       else {"type": "json_object"})
+    if plan["version"] in condition_trial.STRUCTURED:
+        response_format = condition_trial.structured_format(checkpoint)
     return {"kind": "proposer", "sample": sample, "endpoint": client.CHAT_ENDPOINT,
             "payload": {"model": role["model"], "provider": {**client.provider(role), "require_parameters": True},
                         "temperature": 0, "max_tokens": plan["maxOutputTokens"], "response_format": response_format,
@@ -97,6 +106,14 @@ def prepare_condition(case, *, structured=False):
     return from_checkpoint(condition_trial.checkpoint(case), condition_plan(case, structured=structured))
 
 
+def evidence_plan(name):
+    return {**revision_plan(), "version": condition_trial.COMPARISON[name]}
+
+
+def prepare_evidence(name):
+    return from_checkpoint(condition_trial.checkpoint(name.rsplit("-", 1)[0]), evidence_plan(name))
+
+
 def from_checkpoint(checkpoint, proposed_plan):
     """Reuse the one-call envelope for an explicitly constructed offline view."""
     plan = copy.deepcopy(proposed_plan)
@@ -118,7 +135,7 @@ def from_checkpoint(checkpoint, proposed_plan):
 def check(report):
     frozen = report["protocol"]["frozen"]
     validate_plan(frozen["plan"])
-    if frozen["plan"]["version"] in (revision_update.VERSION, *inbox_trial.CASES, *condition_trial.CASES):
+    if frozen["plan"]["version"] in (revision_update.VERSION, *inbox_trial.CASES, *condition_trial.CASES, *condition_trial.COMPARISON_NAMES):
         if (len(json.dumps(frozen["operation"]["payload"], allow_nan=False).encode()) > frozen["plan"]["maxRequestBytes"]
                 or frozen["reservation_usd"] > frozen["plan"]["maxBudgetUSD"]):
             raise ValueError("synthetic request exceeds local bounds")
@@ -179,7 +196,10 @@ def run(report, checkpoint, *, authorized_protocol_sha256=None, sender=None, rec
             inspectors = {revision_update.VERSION: batch.inspect_proposal,
                           **dict.fromkeys(inbox_trial.CASES, inbox_trial.inspect)}
             version = frozen["plan"]["version"]
-            if version in condition_trial.CASES:
+            if version in condition_trial.COMPARISON_NAMES:
+                case, arm = condition_trial.COMPARISON_NAMES[version].rsplit("-", 1)
+                report["inspection"] = condition_trial.inspect(case, frozen["checkpoint"], raw, fields=arm == "fields")
+            elif version in condition_trial.CASES:
                 report["inspection"] = condition_trial.inspect(condition_trial.CASES[version], frozen["checkpoint"], raw,
                                                                 structured=version in condition_trial.STRUCTURED)
             else:
@@ -315,6 +335,7 @@ def main(argv=None):
     parser.add_argument("--inbox-case", choices=tuple(inbox_trial.VERSIONS), help="Synthetic fixture for --inbox-trial (default: retry)")
     parser.add_argument("--condition-trial", choices=tuple(condition_trial.VERSIONS), help="Prepare a fixed synthetic condition extraction only")
     parser.add_argument("--condition-structured", action="store_true", help="Require strict response schema for condition preparation")
+    parser.add_argument("--condition-evidence", choices=tuple(condition_trial.COMPARISON), help="Prepare one synthetic evidence comparison arm")
     parser.add_argument("--prepared")
     parser.add_argument("--protocol-sha256")
     args = parser.parse_args(argv)
@@ -322,7 +343,7 @@ def main(argv=None):
         parser.error("live requires --prepared and --protocol-sha256; default mode only prepares")
     if args.condition_structured and not args.condition_trial:
         parser.error("--condition-structured requires --condition-trial")
-    synthetic = sum(bool(mode) for mode in (args.revision_update, args.inbox_trial, args.condition_trial))
+    synthetic = sum(bool(mode) for mode in (args.revision_update, args.inbox_trial, args.condition_trial, args.condition_evidence))
     if synthetic and (args.live or args.contrast or synthetic != 1):
         parser.error("synthetic preparation modes cannot be combined with each other, --contrast, or --live")
     if args.inbox_case is not None and not args.inbox_trial:
@@ -336,6 +357,8 @@ def main(argv=None):
         report = prepare_inbox(args.inbox_trial, args.inbox_case or "retry")
     elif args.condition_trial:
         report = prepare_condition(args.condition_trial, structured=args.condition_structured)
+    elif args.condition_evidence:
+        report = prepare_evidence(args.condition_evidence)
     else:
         report = prepare_contrast() if args.contrast else prepare_revision() if args.revision_update else prepare()
     (check_contrast if args.contrast else check)(report)

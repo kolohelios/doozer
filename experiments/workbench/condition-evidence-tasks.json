@@ -1,0 +1,21 @@
+{
+  "badges": {
+    "dispositions": {"leaflet": "rules", "placard": "rules"},
+    "rules": [
+      {"source": "leaflet", "audience": "visitor", "effect": "use", "route": "slot", "first": 31, "last": null, "markers": {"audience": "for visitor badges", "first": "more than a half hour", "quote": "drop the badge in the slot"}},
+      {"source": "placard", "audience": "visitor", "effect": "use", "route": "slot", "first": 31, "last": null, "markers": {"audience": "Visitors", "first": "at least thirty-one whole minutes", "quote": "use the badge slot"}},
+      {"source": "leaflet", "audience": "visitor", "effect": "use", "route": "host", "first": 0, "last": 30, "markers": {"audience": "for visitor badges", "first": "until closing itself", "last": "half-hour mark", "quote": "hand it to the host"}},
+      {"source": "leaflet", "audience": "visitor", "effect": "do-not-use", "route": "slot", "first": 0, "last": 30, "markers": {"audience": "for visitor badges", "first": "until closing itself", "last": "half-hour mark", "quote": "Keep badges out of the slot"}}
+    ],
+    "questions": [["visitor", 31, "candidate-guidance", "slot"], ["visitor", 30, "candidate-guidance", "host"], ["visitor", 0, "candidate-guidance", "host"], ["staff", 30, "not-established-in-extraction", null]]
+  },
+  "trays": {
+    "dispositions": {"guide": "rules", "notice": "rules", "proposal": "no-rule"},
+    "rules": [
+      {"source": "guide", "audience": "member", "effect": "use", "route": "cart", "first": 1, "last": null, "markers": {"audience": "Members", "first": "hasn't closed yet", "quote": "leave trays on the cart"}},
+      {"source": "guide", "audience": "guest", "effect": "use", "route": "counter", "first": 0, "last": 12, "markers": {"audience": "Guests", "first": "including closing time", "last": "twelve minutes or fewer", "quote": "go to the counter"}},
+      {"source": "notice", "audience": "guest", "effect": "use", "route": "shelf", "first": 12, "last": 12, "markers": {"audience": "For guests", "first": "exactly a dozen minutes", "last": "exactly a dozen minutes", "quote": "use the shelf"}}
+    ],
+    "questions": [["member", 1, "candidate-guidance", "cart"], ["member", 0, "not-established-in-extraction", null], ["guest", 13, "not-established-in-extraction", null], ["guest", 12, "contested", null], ["guest", 11, "candidate-guidance", "counter"], ["guest", 0, "candidate-guidance", "counter"]]
+  }
+}

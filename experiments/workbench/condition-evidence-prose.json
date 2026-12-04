@@ -1,0 +1,19 @@
+{
+  "badges": {
+    "audiences": ["visitor", "staff"],
+    "routes": ["slot", "host"],
+    "sources": {
+      "leaflet": "The return instructions below are for visitor badges. If you've got more than a half hour before closing, drop the badge in the slot. Once the clock reaches the half-hour mark, hand it to the host instead; the host stays until closing itself. Keep badges out of the slot during that stretch. Staff badges aren't covered here.",
+      "placard": "Visitors can use the badge slot if closing is still at least thirty-one whole minutes away."
+    }
+  },
+  "trays": {
+    "audiences": ["member", "guest"],
+    "routes": ["cart", "counter", "shelf"],
+    "sources": {
+      "guide": "Members can leave trays on the cart whenever the building hasn't closed yet. Guests should go to the counter once there are twelve minutes or fewer left, including closing time.",
+      "notice": "For guests with exactly a dozen minutes left, use the shelf for trays.",
+      "proposal": "Could guests use the shelf with thirteen minutes still to go? We aren't making that change."
+    }
+  }
+}

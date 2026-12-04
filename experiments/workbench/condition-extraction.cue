@@ -24,3 +24,25 @@ import "list"
 #ConditionExtraction: {
 	sources: [=~"^[a-z]+(-[a-z]+)*$"]: #SourceConditions
 }
+
+#FieldCondition: {
+	#ExtractedCondition
+	last: null | int
+	support: {
+		audience: string & !=""
+		first:    string & !=""
+		last:     null | (string & !="")
+	}
+	if last == null {support: last: null}
+	if last != null {support: last: string}
+}
+
+#FieldExtraction: {
+	sources: [=~"^[a-z]+(-[a-z]+)*$"]: {
+		disposition: "rules" | "unresolved" | "no-rule"
+		if disposition == "rules" {
+			rules: [#FieldCondition, ...#FieldCondition] & list.MaxItems(8)
+		}
+		if disposition != "rules" {rules: []}
+	}
+}

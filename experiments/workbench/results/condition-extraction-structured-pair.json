@@ -1,0 +1,219 @@
+{
+  "cases": {
+    "lockers": {
+      "protocol_sha256": "66640bf3aad31161338b87014beab38343e392ee374e23d0879b4755eec732f8",
+      "local_report_sha256": "9d0becb8df257d1e0f73f46d8d4b8fbdd809c9875a84fce25491781f90818978",
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "attempts": 1,
+      "request_sha256": "6130e57b5d2958b77268a7ba9fedb726f6c01f526cacff5f1e673e12524e11b4",
+      "accounted_usd": 0.003218,
+      "input_tokens": 769,
+      "output_tokens": 210,
+      "response_content": "{\"sources\":{\"handbook\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"unpaid\",\"first\":16,\"last\":1440,\"effect\":\"use\",\"route\":\"kiosk\",\"quote\":\"For unpaid locker returns, if there's more than a quarter of an hour before closing, go to the kiosk.\"},{\"audience\":\"unpaid\",\"first\":0,\"last\":15,\"effect\":\"use\",\"route\":\"attendant\",\"quote\":\"Once there are fifteen minutes left, and right up to closing, return the key to the attendant instead.\"},{\"audience\":\"unpaid\",\"first\":0,\"last\":15,\"effect\":\"do-not-use\",\"route\":\"kiosk\",\"quote\":\"Don't use the kiosk during that last quarter hour.\"}]},\"sign\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"unpaid\",\"first\":16,\"last\":1440,\"effect\":\"use\",\"route\":\"kiosk\",\"quote\":\"Unpaid locker keys: sixteen or more whole minutes until closing? Return your key at the kiosk.\"}]}}}",
+      "inspection_status": "read-only-extraction-candidate",
+      "observations": {
+        "source_dispositions_match": true,
+        "window_review": [
+          {
+            "source": "handbook",
+            "audience": "unpaid",
+            "effect": "use",
+            "route": "kiosk",
+            "expected": [
+              [
+                16,
+                null
+              ]
+            ],
+            "observed": [
+              [
+                16,
+                1440
+              ]
+            ]
+          },
+          {
+            "source": "sign",
+            "audience": "unpaid",
+            "effect": "use",
+            "route": "kiosk",
+            "expected": [
+              [
+                16,
+                null
+              ]
+            ],
+            "observed": [
+              [
+                16,
+                1440
+              ]
+            ]
+          }
+        ],
+        "tasks": [
+          {
+            "audience": "unpaid",
+            "minutes": 16,
+            "status": "candidate-guidance",
+            "candidate_route": "kiosk",
+            "matches_frozen_task": true,
+            "missing_paths": [],
+            "unexpected_paths": [],
+            "missing_quote_context": []
+          },
+          {
+            "audience": "unpaid",
+            "minutes": 15,
+            "status": "candidate-guidance",
+            "candidate_route": "attendant",
+            "matches_frozen_task": false,
+            "missing_paths": [],
+            "unexpected_paths": [],
+            "missing_quote_context": [
+              [
+                "use",
+                "attendant",
+                "handbook"
+              ],
+              [
+                "do-not-use",
+                "kiosk",
+                "handbook"
+              ]
+            ]
+          },
+          {
+            "audience": "unpaid",
+            "minutes": 0,
+            "status": "candidate-guidance",
+            "candidate_route": "attendant",
+            "matches_frozen_task": false,
+            "missing_paths": [],
+            "unexpected_paths": [],
+            "missing_quote_context": [
+              [
+                "use",
+                "attendant",
+                "handbook"
+              ],
+              [
+                "do-not-use",
+                "kiosk",
+                "handbook"
+              ]
+            ]
+          },
+          {
+            "audience": "paid",
+            "minutes": 16,
+            "status": "not-established-in-extraction",
+            "candidate_route": null,
+            "matches_frozen_task": true,
+            "missing_paths": [],
+            "unexpected_paths": [],
+            "missing_quote_context": []
+          },
+          {
+            "audience": "paid",
+            "minutes": 15,
+            "status": "not-established-in-extraction",
+            "candidate_route": null,
+            "matches_frozen_task": true,
+            "missing_paths": [],
+            "unexpected_paths": [],
+            "missing_quote_context": []
+          }
+        ]
+      }
+    },
+    "kits": {
+      "protocol_sha256": "51df990d6894e9e6525c4593583b37f3493af3886b59eed100150bd5ab483568",
+      "local_report_sha256": "c4c2adc57b7171a8d44b748fe9a055c1023d0b29874fd43fa6687aca3c368f8a",
+      "model": "openai/gpt-4.1",
+      "provider": "OpenAI",
+      "attempts": 1,
+      "request_sha256": "7c21ab1e4d4fa83969b8e657787bc0c703211592fd1f104dcd9cb8cdba698721",
+      "accounted_usd": 0.003692,
+      "input_tokens": 922,
+      "output_tokens": 231,
+      "response_content": "{\"sources\":{\"class-note\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"class\",\"first\":10,\"last\":10,\"effect\":\"use\",\"route\":\"reception\",\"quote\":\"If you're returning kits for a booked class with ten minutes left on the dot, use reception.\"}]},\"collection-guide\":{\"disposition\":\"rules\",\"rules\":[{\"audience\":\"walk-in\",\"first\":0,\"last\":null,\"effect\":\"use\",\"route\":\"intake-desk\",\"quote\":\"Walk-ins always bring their kits to the intake desk before closing.\"},{\"audience\":\"class\",\"first\":0,\"last\":9,\"effect\":\"use\",\"route\":\"loading-door\",\"quote\":\"A booked class should hand its kits over at the loading door during the final ten minutes, including when there are exactly ten minutes left.\"},{\"audience\":\"class\",\"first\":10,\"last\":10,\"effect\":\"use\",\"route\":\"loading-door\",\"quote\":\"A booked class should hand its kits over at the loading door during the final ten minutes, including when there are exactly ten minutes left.\"}]},\"proposal\":{\"disposition\":\"no-rule\",\"rules\":[]}}}",
+      "inspection_status": "read-only-extraction-candidate",
+      "observations": {
+        "source_dispositions_match": true,
+        "window_review": [
+          {
+            "source": "collection-guide",
+            "audience": "walk-in",
+            "effect": "use",
+            "route": "intake-desk",
+            "expected": [
+              [
+                1,
+                null
+              ]
+            ],
+            "observed": [
+              [
+                0,
+                null
+              ]
+            ]
+          }
+        ],
+        "tasks": [
+          {
+            "audience": "walk-in",
+            "minutes": 10,
+            "status": "candidate-guidance",
+            "candidate_route": "intake-desk",
+            "matches_frozen_task": true,
+            "missing_paths": [],
+            "unexpected_paths": [],
+            "missing_quote_context": []
+          },
+          {
+            "audience": "class",
+            "minutes": 11,
+            "status": "not-established-in-extraction",
+            "candidate_route": null,
+            "matches_frozen_task": true,
+            "missing_paths": [],
+            "unexpected_paths": [],
+            "missing_quote_context": []
+          },
+          {
+            "audience": "class",
+            "minutes": 10,
+            "status": "contested",
+            "candidate_route": null,
+            "matches_frozen_task": true,
+            "missing_paths": [],
+            "unexpected_paths": [],
+            "missing_quote_context": []
+          },
+          {
+            "audience": "class",
+            "minutes": 9,
+            "status": "candidate-guidance",
+            "candidate_route": "loading-door",
+            "matches_frozen_task": true,
+            "missing_paths": [],
+            "unexpected_paths": [],
+            "missing_quote_context": []
+          }
+        ],
+        "closing_review": {
+          "status": "candidate-guidance",
+          "candidate_route": "intake-desk",
+          "matches_frozen_task": false
+        }
+      }
+    }
+  },
+  "calls": 2,
+  "unknown_billing": 0,
+  "known_cost_usd": 0.00691,
+  "canonical_acceptance": false
+}

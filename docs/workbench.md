@@ -715,7 +715,22 @@ can still reach a replacement through old wording after the earlier scope loses
 its active claim. The preview stays local and does not change the patch request.
 
 If the preparation came from an inbox and the patch changes state, the report
-includes a `durable_request` object. After reviewing the report, save that object
+includes a `durable_request` and an `inspection_sha256`. To record the selected
+review alongside the patch, apply the original report with its printed hash:
+
+```sh
+nix develop --command python -m scripts.standards_maintenance \
+  --apply-inspection runs/standards-inspection.json \
+  --from-db runs/standards-later-cutoff.sqlite --operation-id draft-five \
+  --sha256 "$INSPECTION_SHA256"
+```
+
+The snapshot check and receipt are part of the same transaction. Use
+`source_inbox verify-inspection --inspection FILE` against that inbox to verify
+the saved report, even after a restore. The hash checks which review was selected;
+it does not authenticate a reviewer or certify the claims.
+
+For a direct commit without an inspection receipt, use the `durable_request` object. After reviewing the report, save that object
 unchanged as a separate JSON file and pass it to `source_inbox commit --request`
 (or `maintain --request` for source-free maintenance). The request is bound to the
 original reconciliation position and inbox state, including pending receipts.

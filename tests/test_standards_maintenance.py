@@ -331,7 +331,29 @@ class StandardsMaintenanceTests(unittest.TestCase):
             stale_before = inbox.snapshot(stale)
             with self.assertRaisesRegex(ValueError, "inbox state changed since inspection"):
                 inbox.main(["--db", str(stale), *args])
+            digest = report["inspection_sha256"]
+            with self.assertRaisesRegex(ValueError, "inbox state changed since inspection"):
+                loop.apply_inspection(stale, "draft-five", report, inspection_sha256=digest)
             self.assertEqual(inbox.snapshot(stale), stale_before)
+            self.assertEqual(inbox.inspection_receipts(stale)["receipts"], [])
+
+            reviewed = root / "reviewed.sqlite"
+            inbox.backup(later, reviewed)
+            tampered = copy.deepcopy(report)
+            tampered["reader_comparison"]["gained_hit_ids"] = []
+            with self.assertRaisesRegex(ValueError, "exact standards inspection hash required"):
+                loop.apply_inspection(reviewed, "draft-five", tampered, inspection_sha256=digest)
+            self.assertEqual(inbox.snapshot(reviewed), inbox.snapshot(later))
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(loop.main(["--apply-inspection", str(report_file), "--from-db", str(reviewed),
+                                            "--operation-id", "draft-five", "--sha256", digest]), 0)
+            receipt = json.loads(output.getvalue())
+            self.assertEqual(inbox.snapshot(reviewed)["state"], report["state"])
+            inbox.restore(reviewed, "undo-reviewed", base_position=2,
+                          request={"baseRevision": 2, "targetPosition": 1, "reason": "Reopen the reviewed draft."})
+            self.assertEqual(inbox.verify_inspection(reviewed, None, report)["position"], 2)
+            self.assertEqual(loop.apply_inspection(reviewed, "draft-five", report, inspection_sha256=digest), receipt)
+            self.assertEqual(inbox.snapshot(reviewed)["reconciliation_position"], 3)
             receipts = []
             for _ in range(2):
                 with redirect_stdout(io.StringIO()) as output:

@@ -1,0 +1,98 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from scripts import condition_compile as compiler, condition_trial as trial, maintenance_call as call
+
+
+def control(case):
+    data = trial.checkpoint(case)
+    rubric = json.loads(trial.EVIDENCE_RUBRIC.read_text())[case]
+    sources = {key: {"disposition": value, "rules": []} for key, value in rubric["dispositions"].items()}
+    comparisons = {
+        "slot": [("gt", 30, "more than a half hour before closing")],
+        "placard": [("ge", 31, "closing is still at least thirty-one whole minutes away")],
+        "host": [("le", 30, "Once the clock reaches the half-hour mark"), ("ge", 0, "until closing itself")],
+        "cart": [("gt", 0, "hasn't closed yet")],
+        "counter": [("le", 12, "twelve minutes or fewer left"), ("ge", 0, "including closing time")],
+        "shelf": [("eq", 12, "exactly a dozen minutes left")],
+    }
+    for ref in rubric["rules"]:
+        source = ref["source"]
+        role = "placard" if source == "placard" else "host" if ref["effect"] == "do-not-use" else ref["route"]
+        sources[source]["rules"].append({**{key: ref[key] for key in ("audience", "effect", "route")},
+                                         "quote": data["sources"][source],
+                                         "comparisons": [{"operator": op, "minutes": amount, "phrase": phrase}
+                                                         for op, amount, phrase in comparisons[role]]})
+    return {"sources": sources}
+
+
+def inspect(case, value):
+    return compiler.inspect(case, trial.checkpoint(case), json.dumps(value).encode())
+
+
+class ConditionCompileTests(unittest.TestCase):
+    def test_operator_arithmetic_is_order_independent_and_preserves_open_ends(self):
+        for terms, expected in (([("le", 30), ("ge", 0)], (0, 30)), ([("gt", 0)], (1, None)),
+                                ([("gt", 30)], (31, None)), ([("lt", 30)], (0, 29)), ([("eq", 12)], (12, 12))):
+            self.assertEqual(compiler.bounds(terms), expected)
+            self.assertEqual(compiler.bounds(reversed(terms)), expected)
+        for terms in ([("lt", 0)], [("gt", 1440)], [("gt", 30), ("le", 30)], [("ge", True)]):
+            with self.assertRaises(ValueError):
+                compiler.bounds(terms)
+
+    def test_original_rubrics_accept_compiled_authored_controls(self):
+        for case in trial.EVIDENCE_CASES:
+            with self.subTest(case=case):
+                result = inspect(case, control(case))
+                self.assertEqual(result["issues"], [])
+                review = result["task_review"]
+                self.assertEqual(review["window_review"], [])
+                self.assertTrue(review["dispositions_match"])
+                self.assertTrue(all(q["matches_frozen_task"] for q in review["questions"]))
+                self.assertTrue(all(not row["missing_evidence_fields"] for row in review["evidence_checks"]))
+                for row in result["rows"]:
+                    text = trial.checkpoint(case)["sources"][row["source"]].encode()
+                    for span in row["comparison_spans"]:
+                        self.assertEqual(text[span["startByte"]:span["endByte"]], span["quote"].encode())
+
+    def test_wrong_operator_and_irrelevant_literal_span_withhold(self):
+        for replacement in ({"operator": "ge", "minutes": 0, "phrase": "hasn't closed yet"},
+                            {"operator": "gt", "minutes": 0, "phrase": "Members"}):
+            value = control("trays")
+            value["sources"]["guide"]["rules"][0]["comparisons"] = [replacement]
+            result = inspect("trays", value)
+            issue, = result["issues"]
+            self.assertEqual(issue["reasons"], ["comparison-not-supported-by-recognized-span"])
+            self.assertFalse(any(row["route"] == "cart" for row in result["rows"]))
+            self.assertEqual(result["source_dispositions"]["guide"], "unresolved")
+            self.assertIsNone(trial.project(result["rows"], result["source_dispositions"], audience="member", minutes=1)["candidate_route"])
+
+    def test_quote_must_cover_comparison_and_output_cannot_supply_bounds(self):
+        value = control("trays")
+        rule = value["sources"]["guide"]["rules"][0]
+        rule["quote"] = "Members can leave trays on the cart"
+        self.assertTrue(inspect("trays", value)["issues"])
+        rule["first"] = 0
+        self.assertEqual(inspect("trays", value)["status"], "rejected-extraction")
+        self.assertIsNone(compiler.parse_phrase("not exactly 7 minutes left"))
+
+    def test_prepared_payload_reuses_prose_without_sending_reader_answers(self):
+        with patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            for case in trial.EVIDENCE_CASES:
+                current = call.check(call.prepare_compilation(f"{case}-compile"))
+                previous = call.check(call.prepare_evidence(f"{case}-quote"))
+                self.assertEqual(current["limits"], previous["limits"])
+                payload = current["operation"]["payload"]
+                old = previous["operation"]["payload"]
+                self.assertEqual(payload["messages"][1], old["messages"][1])
+                self.assertEqual({k: v for k, v in payload.items() if k not in {"messages", "response_format"}},
+                                 {k: v for k, v in old.items() if k not in {"messages", "response_format"}})
+                self.assertNotIn("window_review", json.dumps(payload))
+                schema = payload["response_format"]["json_schema"]
+                self.assertTrue(schema["strict"])
+                for source in schema["schema"]["properties"]["sources"]["properties"].values():
+                    fields = source["properties"]["rules"]["items"]["properties"]
+                    self.assertIn("comparisons", fields)
+                    self.assertNotIn("first", fields)
+                    self.assertNotIn("last", fields)

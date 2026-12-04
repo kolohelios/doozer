@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 
 from scripts import calibration_pilot as pilot, deadline_transport, maintenance_proposer as proposer, revision_update, split_judgment as client
-from scripts import condition_trial, inbox_trial, standards_maintenance as batch
+from scripts import condition_compile, condition_trial, inbox_trial, standards_maintenance as batch
 
 ROOT = proposer.wb.ROOT
 
@@ -17,7 +17,7 @@ def hashes():
     paths = [*sorted((ROOT / "scripts").glob("*.py")), ROOT / "flake.lock", proposer.wb.CONTRACTS,
              ROOT / "experiments/workbench/proposer.cue", *(path for path, _ in inbox_trial.FIXTURES.values()),
              condition_trial.CONTRACT, condition_trial.FIXTURES, condition_trial.RUBRIC, condition_trial.WINDOW_RUBRIC,
-             condition_trial.EVIDENCE_FIXTURES, condition_trial.EVIDENCE_RUBRIC]
+             condition_trial.EVIDENCE_FIXTURES, condition_trial.EVIDENCE_RUBRIC, condition_compile.CONTRACT]
     return {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 
 
@@ -38,7 +38,13 @@ def operation(checkpoint, plan):
     if synthetic_update and (checkpoint != revision_update.prepare() or plan != revision_plan()):
         raise ValueError("synthetic update must match the fixed fixture and limits")
     response_format = {"type": "json_object"}
-    if plan["version"] in condition_trial.COMPARISON_NAMES:
+    if plan["version"] in condition_compile.NAMES:
+        name = condition_compile.NAMES[plan["version"]]
+        if plan != compilation_plan(name):
+            raise ValueError("condition compilation limits changed")
+        messages, sample = condition_compile.messages(checkpoint, name.rsplit("-", 1)[0]), plan["version"]
+        response_format = condition_compile.response_format(checkpoint)
+    elif plan["version"] in condition_trial.COMPARISON_NAMES:
         name = condition_trial.COMPARISON_NAMES[plan["version"]]
         case, arm = name.rsplit("-", 1)
         if plan != evidence_plan(name):
@@ -114,6 +120,14 @@ def prepare_evidence(name):
     return from_checkpoint(condition_trial.checkpoint(name.rsplit("-", 1)[0]), evidence_plan(name))
 
 
+def compilation_plan(name):
+    return {**revision_plan(), "version": condition_compile.VERSIONS[name]}
+
+
+def prepare_compilation(name):
+    return from_checkpoint(condition_trial.checkpoint(name.rsplit("-", 1)[0]), compilation_plan(name))
+
+
 def from_checkpoint(checkpoint, proposed_plan):
     """Reuse the one-call envelope for an explicitly constructed offline view."""
     plan = copy.deepcopy(proposed_plan)
@@ -135,7 +149,8 @@ def from_checkpoint(checkpoint, proposed_plan):
 def check(report):
     frozen = report["protocol"]["frozen"]
     validate_plan(frozen["plan"])
-    if frozen["plan"]["version"] in (revision_update.VERSION, *inbox_trial.CASES, *condition_trial.CASES, *condition_trial.COMPARISON_NAMES):
+    if frozen["plan"]["version"] in (revision_update.VERSION, *inbox_trial.CASES, *condition_trial.CASES,
+                                    *condition_trial.COMPARISON_NAMES, *condition_compile.NAMES):
         if (len(json.dumps(frozen["operation"]["payload"], allow_nan=False).encode()) > frozen["plan"]["maxRequestBytes"]
                 or frozen["reservation_usd"] > frozen["plan"]["maxBudgetUSD"]):
             raise ValueError("synthetic request exceeds local bounds")
@@ -196,7 +211,10 @@ def run(report, checkpoint, *, authorized_protocol_sha256=None, sender=None, rec
             inspectors = {revision_update.VERSION: batch.inspect_proposal,
                           **dict.fromkeys(inbox_trial.CASES, inbox_trial.inspect)}
             version = frozen["plan"]["version"]
-            if version in condition_trial.COMPARISON_NAMES:
+            if version in condition_compile.NAMES:
+                case = condition_compile.NAMES[version].rsplit("-", 1)[0]
+                report["inspection"] = condition_compile.inspect(case, frozen["checkpoint"], raw)
+            elif version in condition_trial.COMPARISON_NAMES:
                 case, arm = condition_trial.COMPARISON_NAMES[version].rsplit("-", 1)
                 report["inspection"] = condition_trial.inspect(case, frozen["checkpoint"], raw, fields=arm == "fields")
             elif version in condition_trial.CASES:
@@ -336,6 +354,7 @@ def main(argv=None):
     parser.add_argument("--condition-trial", choices=tuple(condition_trial.VERSIONS), help="Prepare a fixed synthetic condition extraction only")
     parser.add_argument("--condition-structured", action="store_true", help="Require strict response schema for condition preparation")
     parser.add_argument("--condition-evidence", choices=tuple(condition_trial.COMPARISON), help="Prepare one synthetic evidence comparison arm")
+    parser.add_argument("--condition-compile", choices=tuple(condition_compile.VERSIONS), help="Prepare a fixed comparison extraction")
     parser.add_argument("--prepared")
     parser.add_argument("--protocol-sha256")
     args = parser.parse_args(argv)
@@ -343,7 +362,8 @@ def main(argv=None):
         parser.error("live requires --prepared and --protocol-sha256; default mode only prepares")
     if args.condition_structured and not args.condition_trial:
         parser.error("--condition-structured requires --condition-trial")
-    synthetic = sum(bool(mode) for mode in (args.revision_update, args.inbox_trial, args.condition_trial, args.condition_evidence))
+    synthetic = sum(bool(mode) for mode in (args.revision_update, args.inbox_trial, args.condition_trial,
+                                           args.condition_evidence, args.condition_compile))
     if synthetic and (args.live or args.contrast or synthetic != 1):
         parser.error("synthetic preparation modes cannot be combined with each other, --contrast, or --live")
     if args.inbox_case is not None and not args.inbox_trial:
@@ -359,6 +379,8 @@ def main(argv=None):
         report = prepare_condition(args.condition_trial, structured=args.condition_structured)
     elif args.condition_evidence:
         report = prepare_evidence(args.condition_evidence)
+    elif args.condition_compile:
+        report = prepare_compilation(args.condition_compile)
     else:
         report = prepare_contrast() if args.contrast else prepare_revision() if args.revision_update else prepare()
     (check_contrast if args.contrast else check)(report)

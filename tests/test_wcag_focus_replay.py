@@ -143,7 +143,12 @@ class WcagFocusReplayTests(unittest.TestCase):
                 self.assertNotIn("Level AAA", str(march))
                 self.assertEqual(wcag.decision_history(path, as_of="2023-01-25")["sources"], [before])
                 self.assertEqual(wcag.decision_history(path, as_of="2023-01-24")["status"], "no-eligible-drafts")
-                for invalid in ("2023-02-30", "20230321"):
+                # A date alone cannot place a draft at midnight or any other instant that day.
+                same_day = wcag.decision_history(path, as_of="2023-05-17T23:59:59Z")
+                self.assertEqual(same_day["sources"], [before])
+                self.assertEqual(same_day["through_utc"], "2023-05-17T23:59:59Z")
+                self.assertNotIn("through_date", same_day)
+                for invalid in ("2023-02-30", "20230321", "2023-03-29T12:00:00", "2023-03-29T24:00:00Z"):
                     with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                         wcag.decision_history(path, as_of=invalid)
 
@@ -172,6 +177,10 @@ class WcagFocusReplayTests(unittest.TestCase):
                 self.assertNotIn(target, str(early))
                 (path / "0310.html").write_bytes(raw)
                 dated = wcag.decision_history(path, as_of="2023-03-21", with_announcement=True)
+                just_before = wcag.decision_history(path, as_of="2023-03-21T17:06:19Z", with_announcement=True)
+                self.assertNotIn("announcement", just_before)
+                at_receipt = wcag.decision_history(path, as_of="2023-03-21T17:06:20Z", with_announcement=True)
+                self.assertEqual(at_receipt["announcement"], dated["announcement"])
                 self.assertEqual(dated["sources"], early["sources"])
                 self.assertEqual(dated["decision_rationale"], early["decision_rationale"])
                 shown = dated["announcement"]
@@ -212,8 +221,17 @@ class WcagFocusReplayTests(unittest.TestCase):
                 with patch.object(Path, "open", side_effect=AssertionError("ineligible file opened")):
                     early = wcag.decision_history(path, as_of="2023-03-28", with_discussion=True)
                 self.assertNotIn("discussion", early)
+                reply_file = path / "0399.html"
+                reply_bytes = reply_file.read_bytes()
+                reply_file.unlink()
+                before_reply = wcag.decision_history(path, as_of="2023-03-29T13:54:00Z", with_discussion=True)
+                self.assertEqual([row["role"] for row in before_reply["discussion"]], ["attributed-proposal-rationale"])
+                self.assertNotIn("0399.html", str(before_reply))
+                reply_file.write_bytes(reply_bytes)
                 dated = wcag.decision_history(path, as_of="2023-03-29", with_discussion=True)
-                proposal, reply = dated["discussion"]
+                at_reply = wcag.decision_history(path, as_of="2023-03-29T13:54:01Z", with_discussion=True)
+                self.assertEqual(at_reply["discussion"], dated["discussion"])
+                proposal, reply = at_reply["discussion"]
                 self.assertEqual(proposal["role"], "attributed-proposal-rationale")
                 self.assertEqual(reply["role"], "individual-agreement")
                 self.assertEqual(reply["reply_to"], proposal["citations"]["statement"]["anchor"])

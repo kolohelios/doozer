@@ -368,6 +368,13 @@ reply link and receipt times. It cites the technical passages without printing
 message headers, contact details, or signatures. The group rationale remains
 unestablished in the dated view.
 
+For an intraday snapshot, pass an exact UTC timestamp to `--decision-as-of`,
+for example `2023-03-29T12:00:00Z`. At that time the first message is eligible
+but the reply is not; the reply enters at its recorded receipt, `13:54:01Z`.
+An exact cutoff excludes drafts dated that same day when their publication time
+is unknown. A day-only cutoff still includes publications through that day.
+Neither mode uses the undated minutes.
+
 Use `--partial-obscuration-example` with the pinned Recommendation to see
 one cited application: a fixed author-created overlay hides part, but not
 all, of a focused component. Under the stated assumptions, this meets

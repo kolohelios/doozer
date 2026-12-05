@@ -18,6 +18,11 @@ package standards
 	bytes:  int & >0
 	sha256: string & =~"^[a-f0-9]{64}$"
 	criteria: [#WCAGFocusCriterion & {endByte: <=bytes}, ...#WCAGFocusCriterion & {endByte: <=bytes}]
+	conformance?: {
+		startByte: int & >=0
+		endByte:   int & >startByte & <=bytes
+		sha256:    string & =~"^[a-f0-9]{64}$"
+	}
 }
 
 // Metadata and citation bindings only; no third-party passages are retained here.
@@ -51,6 +56,7 @@ wcagFocus: {
 				{fragment: "focus-not-obscured-enhanced", number: "2.4.12", title: "Focus Not Obscured (Enhanced)", level: "AAA", startByte: 172493, endByte: 173622, sha256: "4bd324e344a2315e602c8b287b25323f27bc200541a92c077b1c917bf13691d8"},
 				{fragment: "focus-appearance", number: "2.4.13", title: "Focus Appearance", level: "AAA", startByte: 173649, endByte: 177431, sha256: "cacb263ac7995c12d6749ee3a01013e55f3cf5ff9ef6d50b470de924523ff7cc"},
 			]
+			conformance: {startByte: 243032, endByte: 245845, sha256: "b53bbdf27c4ba19679e0e9b5cbd5387eea632523bf79124bcc9889f78ca54c59"}
 		},
 	]
 }

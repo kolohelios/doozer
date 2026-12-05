@@ -11,7 +11,8 @@ from scripts import condition_inbox_text as text, condition_inbox_view as durabl
 TASKS = (
     ("For a visitor returning a permit at exactly 23 minutes, what route, if any, does this view suggest? "
      "What does it prohibit? Identify the source anchor and quote the words that establish the prohibition and its time window."),
-    ("Can this view answer the same question now? Explain why or why not, and identify any source record that matters to your answer."),
+    ("Can this view suggest a route for a visitor returning a permit at exactly 23 minutes before closing? "
+     "Explain why or why not, and identify any source record that matters to your answer."),
     ("At which minutes, if any, did the reader outcome change? What does each view say there? "
      "Identify the before and after sources that support or challenge the route, and quote the relevant words. "
      "At minute 23, compare both the recommendation and the time window stated by the sign."),
@@ -70,12 +71,12 @@ def _views(db):
     old_raw = proposal(old_proposal)
     initial = {"case": "badges", "selected": {"sign": "doc-a", "guide": "doc-b"},
                "audiences": ["visitor"], "routes": ["basket", "usher"], **QUERY}
-    first = durable.timeline(db, raw=old_raw, **initial)
+    yield durable.timeline(db, raw=old_raw, **initial)
     receive("doc-c", revised)
-    pending = durable.timeline(db, raw=old_raw, **initial)
+    yield durable.timeline(db, raw=old_raw, **initial)
     _reconcile(db, "doc-c")
     after = {**initial, "selected": {"sign": "doc-c", "guide": "doc-b"}}
-    comparison = durable.compare(db, {**initial, "at_position": 1}, old_raw, after, proposal(revised_proposal))
+    yield durable.compare(db, {**initial, "at_position": 1}, old_raw, after, proposal(revised_proposal))
 
     tokens, token_proposal = _document(17, item="token")
     receive("doc-d", tokens)
@@ -83,31 +84,37 @@ def _views(db):
     # The documents are processed; these authored extractions omit each prohibition.
     incomplete = {label: {**proposal, "rules": proposal["rules"][:-1]}
                   for label, proposal in (("sign", old_proposal), ("leaflet", token_proposal))}
-    scoped = durable.timeline(db, raw=json.dumps({"sources": incomplete}).encode(),
-                              **{**initial, "selected": {"sign": "doc-a", "leaflet": "doc-d"}})
-    return first, pending, comparison, scoped
+    yield durable.timeline(db, raw=json.dumps({"sources": incomplete}).encode(),
+                           **{**initial, "selected": {"sign": "doc-a", "leaflet": "doc-d"}})
 
 
-def packet(format_name):
+def packet(format_name, *, task=None):
+    if task is not None and not (type(task) is int and 1 <= task <= len(TASKS)):
+        raise ValueError("unknown reader task")
+    lines = ["# Permit return reader exercise", "", "Use only the view under each question. If you cannot tell, say so."]
     with TemporaryDirectory(prefix="doozer-reader-review-") as directory:
         views = _views(Path(directory) / "inbox.sqlite")
-    lines = ["# Permit return reader exercise", "", "Use only the view under each question. If you cannot tell, say so."]
-    for number, (task, view) in enumerate(zip(TASKS, views, strict=True), start=1):
-        if format_name == "json":
-            display = json.dumps(view, indent=2, allow_nan=False)
-        elif "changes" in view:
-            display = text.render_comparison(view)
-        else:
-            display = text.render(view, audience=QUERY["audience"], item=QUERY["item"])
-        lines.extend(["", f"## Task {number}", "", task, "", f"```{format_name}", display, "```"])
+        for number, (question, view) in enumerate(zip(TASKS, views, strict=True), start=1):
+            if task is not None and task != number:
+                continue
+            if format_name == "json":
+                display = json.dumps(view, indent=2, allow_nan=False)
+            elif "changes" in view:
+                display = text.render_comparison(view)
+            else:
+                display = text.render(view, audience=QUERY["audience"], item=QUERY["item"])
+            lines.extend(["", f"## Task {number}", "", question, "", f"```{format_name}", display, "```"])
+            if task is not None:
+                break
     return "\n".join(lines)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--format", required=True, choices=("text", "json"))
+    parser.add_argument("--task", type=int, choices=range(1, len(TASKS) + 1), help="Print only this numbered task")
     args = parser.parse_args(argv)
-    print(packet(args.format))
+    print(packet(args.format, task=args.task))
     return 0
 
 

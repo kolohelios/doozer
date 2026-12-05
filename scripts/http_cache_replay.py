@@ -159,7 +159,7 @@ def _read(db, record, raw, key, position):
     return {"source": key, "kind": record["origin"]["kind"], "answer": evidence["claim"]["text"], "citations": verified}
 
 
-def replay(input_dir, *, history_dir=None, as_of=None):
+def _prepare(input_dir, history_dir, as_of):
     if as_of in (EDITORIAL_CUTOFF, UPLOAD_CUTOFF) and history_dir is None:
         raise ValueError("January checkpoints require --history-dir")
     if as_of is not None and as_of not in {EDITORIAL_CUTOFF, UPLOAD_CUTOFF, *(cut for cut, _ in CUTS.values())}:
@@ -173,6 +173,35 @@ def replay(input_dir, *, history_dir=None, as_of=None):
             artifacts.insert(2, artifact)
             records[DRAFT_14] = draft
             records = {row["id"]: records[row["id"]] for row in artifacts}
+    return questions, artifacts, originals, records, editorial
+
+
+def originals_packet(input_dir, *, as_of, history_dir=None):
+    """Show the same selected passages as the authored view, without answers."""
+    if as_of is None:
+        raise ValueError("the originals packet requires --as-of")
+    _, _, _, records, editorial = _prepare(input_dir, history_dir, as_of)
+    selected = next(reversed(records))
+    # The reader sees the latest selected artifact and the applicable published
+    # reference, not additional sections from versions the view does not cite.
+    keys = ["rfc7234", selected] if selected not in {"rfc7234", "rfc9111"} else [selected]
+    sources = []
+    for key in keys:
+        record = records[key]
+        origin = record["origin"]
+        sources.append({"source": key, "kind": origin["kind"], "anchor": record["anchor"],
+                        "original_sha256": origin["bodySHA256"], "available_at_checkpoint": origin["versionNotBefore"],
+                        "attribution": origin["attribution"], "rights": origin["rights"],
+                        "notice": origin["legalNotice"], "excerpts": record["excerpts"]})
+    result = {"status": "originals-reader-packet", "cutoff": as_of, "questions": list(READER_QUESTIONS),
+              "sources": sources, "boundary": "Selected original passages only; no implementation evidence or reconstructed discussion."}
+    if editorial is not None:
+        result["editorial_locator"] = {key: value for key, value in editorial.items() if key != "answer"}
+    return result
+
+
+def replay(input_dir, *, history_dir=None, as_of=None):
+    questions, artifacts, originals, records, editorial = _prepare(input_dir, history_dir, as_of)
     checkpoints = []
     with TemporaryDirectory(prefix="doozer-http-cache-") as directory:
         db = Path(directory) / "inbox.sqlite"
@@ -214,9 +243,11 @@ def main(argv=None):
     parser.add_argument("--input-dir", required=True, type=Path)
     parser.add_argument("--history-dir", type=Path, help="Also check the January edit and draft 14 from pinned local inputs")
     parser.add_argument("--as-of", help="Print only the reader packet for the given recorded UTC checkpoint")
+    parser.add_argument("--originals-only", action="store_true", help="With --as-of, print selected unmodified excerpts instead of the view")
     args = parser.parse_args(argv)
     try:
-        result = replay(args.input_dir, history_dir=args.history_dir, as_of=args.as_of)
+        render = originals_packet if args.originals_only else replay
+        result = render(args.input_dir, history_dir=args.history_dir, as_of=args.as_of)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

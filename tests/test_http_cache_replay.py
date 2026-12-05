@@ -76,8 +76,29 @@ class HttpCacheReplayTests(unittest.TestCase):
                 packet = pilot.replay(inputs, history_dir=inputs, as_of=pilot.EDITORIAL_CUTOFF)
                 self.assertEqual(packet["checkpoint"], merged)
                 self.assertEqual([row["id"] for row in packet["originals"]], ["rfc7234", "draft-cache-13"])
+                with patch.object(pilot.inbox, "receive", side_effect=AssertionError("originals entered an inbox")):
+                    baseline = pilot.originals_packet(inputs, history_dir=inputs, as_of=pilot.EDITORIAL_CUTOFF)
+                self.assertEqual(baseline["cutoff"], packet["checkpoint"]["cutoff"])
+                self.assertEqual(baseline["questions"], packet["questions"])
+                self.assertNotIn("answer", str(baseline))
+                self.assertNotIn("Metadata (do not emit)", str(baseline))
+                self.assertNotIn("Technical passage", str(baseline))
+                self.assertEqual(baseline["editorial_locator"], {k: v for k, v in merged["editorial_edit"].items() if k != "answer"})
+                for source, view in zip(baseline["sources"], (merged["published_view"], merged["selected"]), strict=True):
+                    self.assertEqual(source["source"], view["source"])
+                    self.assertIn("Copyright Notice", source["notice"])
+                    self.assertEqual(source["rights"], pilot.RIGHTS)
+                    raw = (inputs / f"{source['source']}.txt").read_bytes()
+                    for excerpt, cite in zip(source["excerpts"], view["citations"], strict=True):
+                        start, end = cite["startByte"], cite["endByte"]
+                        self.assertEqual((excerpt["startByte"], excerpt["endByte"], excerpt["sha256"]), (start, end, cite["sha256"]))
+                        self.assertEqual(excerpt["text"].encode(), raw[start:end])
+                        self.assertEqual(source["anchor"], cite["anchor"])
                 for later_id in (pilot.DRAFT_14, "draft-cache-19", "rfc9111", "RFC 9111"):
                     self.assertNotIn(later_id, str(packet))
+                    self.assertNotIn(later_id, str(baseline))
+                with self.assertRaisesRegex(ValueError, "originals packet requires --as-of"):
+                    pilot.originals_packet(inputs, as_of=None)
                 with self.assertRaisesRegex(ValueError, "January checkpoints require --history-dir"):
                     pilot.replay(inputs, as_of=pilot.EDITORIAL_CUTOFF)
                 with self.assertRaisesRegex(ValueError, "select a recorded UTC checkpoint"):
@@ -105,6 +126,11 @@ class HttpCacheReplayTests(unittest.TestCase):
             with patch.object(pilot.wb, "export_cue", return_value={"webStandardsScout": {"candidates": [arc]}}):
                 replay = pilot.replay(inputs)
                 self.assertEqual(replay, pilot.replay(inputs))
+                final = replay["checkpoints"][-1]
+                baseline = pilot.originals_packet(inputs, as_of=final["cutoff"])
+                self.assertEqual([source["source"] for source in baseline["sources"]], ["rfc9111"])
+                self.assertNotIn("editorial_locator", baseline)
+                self.assertNotIn(final["deployment_answer"], str(baseline))
                 self.assertEqual([c["published_source"] for c in replay["checkpoints"]], ["rfc7234"] * 3 + ["rfc9111"])
                 for checkpoint in replay["checkpoints"]:
                     self.assertEqual(checkpoint["deployment_answer"], "Not established by the selected standards.")

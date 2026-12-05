@@ -22,6 +22,7 @@ ANSWERS = {
     "wcag22-cr-20220906": {
         "focus-appearance": "The at-risk draft criterion gives two ways to meet focus-indicator size and contrast requirements, with exceptions for certain user-agent or unmodified indicators.",
         "focus-not-obscured-minimum": "The draft separately requires that author-created content not entirely hide a component when it receives keyboard focus.",
+        "focus-not-obscured-enhanced": "The draft says that when a component receives keyboard focus, author-created content must not hide any part of the focus indicator.",
     },
     "wcag22-rec-20231005": {
         "focus-not-obscured-minimum": (
@@ -29,6 +30,7 @@ ANSWERS = {
             "interface, test only the initial positions of content the user can move. User-opened content does not count as "
             "author-created obscuration if the user can reveal the focused component without advancing focus."
         ),
+        "focus-not-obscured-enhanced": "When a component receives keyboard focus, author-created content must not hide any part of the component.",
         "focus-appearance": (
             "The visible indicator needs an area at least equivalent to a two-CSS-pixel perimeter of the unfocused "
             "component or sub-component and 3:1 contrast between the same pixels in the two states. Exceptions apply "
@@ -43,6 +45,7 @@ ANSWERS = {
 TOPICS = {
     "focus appearance": ("focus-appearance-minimum", "focus-appearance", "focus-appearance"),
     "minimum obscuration": ("focus-appearance-minimum", "focus-not-obscured-minimum", "focus-not-obscured-minimum"),
+    "enhanced obscuration": (None, "focus-not-obscured-enhanced", "focus-not-obscured-enhanced"),
 }
 
 
@@ -79,23 +82,28 @@ def _check(raw, artifact):
 
 
 def _comparison(views):
-    before, after = views
     indexes = [list(ANSWERS).index(view["source"]) for view in views]
     criteria = [{row["fragment"]: row for row in view["criteria"]} for view in views]
     topics, owners = {}, [{}, {}]
     for topic, fragments in TOPICS.items():
-        left, right = (side[fragments[index]] for side, index in zip(criteria, indexes, strict=True))
-        topics[topic] = {"before": left["fragment"], "after": right["fragment"],
-                         "number_changed": left["number"] != right["number"],
-                         "level_changed": left["level"] != right["level"]}
+        left, right = (side[fragment] if (fragment := fragments[index]) is not None else None
+                       for side, index in zip(criteria, indexes, strict=True))
+        if left is None and right is None:
+            continue
+        comparable = left is not None and right is not None
+        topics[topic] = {"before": left["fragment"] if left is not None else None,
+                         "after": right["fragment"] if right is not None else None,
+                         "number_changed": left["number"] != right["number"] if comparable else None,
+                         "level_changed": left["level"] != right["level"] if comparable else None}
         for side, row in zip(owners, (left, right), strict=True):
-            side.setdefault(row["number"], []).append(topic)
+            if row is not None:
+                side.setdefault(row["number"], []).append(topic)
     old_topics, new_topics = owners
     changed_coverage = [{"number": number, "before_topics": old_topics[number], "after_topics": new_topics[number]}
                         for number in sorted(old_topics.keys() & new_topics.keys())
                         if old_topics[number] != new_topics[number]]
     return {"topics": topics, "numbers_with_changed_topic_coverage": changed_coverage,
-            "boundary": "Authored links between topics in the selected publications, not equivalent requirements or inferred supersession."}
+            "boundary": "Authored links between selected criteria, not equivalence or supersession. Null means no selected criterion or no comparison, not universal absence."}
 
 
 def replay(input_dir, *, publication=None, compare=None):

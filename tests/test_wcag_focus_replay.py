@@ -10,9 +10,12 @@ from scripts import wcag_focus_replay as wcag
 
 
 def fixture(directory):
+    enhanced = "Focus Not Obscured (Enhanced)"
     variants = [(("2.4.11", "Focus Appearance (Minimum)", "AA"),),
-                (("2.4.11", "Focus Appearance", "AA"), ("2.4.12", "Focus Not Obscured (Minimum)", "AA")),
-                (("2.4.11", "Focus Not Obscured (Minimum)", "AA"), ("2.4.13", "Focus Appearance", "AAA"))]
+                (("2.4.11", "Focus Appearance", "AA"), ("2.4.12", "Focus Not Obscured (Minimum)", "AA"),
+                 ("2.4.13", enhanced, "AAA")),
+                (("2.4.11", "Focus Not Obscured (Minimum)", "AA"), ("2.4.12", enhanced, "AAA"),
+                 ("2.4.13", "Focus Appearance", "AAA"))]
     artifacts = []
     for key, headings, stage in zip(wcag.ANSWERS, variants, ("working-draft", "candidate-recommendation", "recommendation"), strict=True):
         raw, criteria = b"<!-- Fixture -->\n", []
@@ -38,7 +41,10 @@ class WcagFocusReplayTests(unittest.TestCase):
             first, second, final = result["views"]
             self.assertEqual([view["criteria"][0]["number"] for view in result["views"]], ["2.4.11"] * 3)
             self.assertNotEqual(second["criteria"][0]["title"], final["criteria"][0]["title"])
-            self.assertEqual((final["criteria"][1]["number"], final["criteria"][1]["level"]), ("2.4.13", "AAA"))
+            self.assertEqual([(row["number"], row["level"]) for row in final["criteria"]],
+                             [("2.4.11", "AA"), ("2.4.12", "AAA"), ("2.4.13", "AAA")])
+            self.assertIn("any part of the focus indicator", second["criteria"][2]["answer"])
+            self.assertIn("any part of the component", final["criteria"][1]["answer"])
             self.assertIn("do not establish", result["organization_answer"])
             for view in (first, second, final):
                 raw = (path / (view["source"] + ".html")).read_bytes()
@@ -56,13 +62,20 @@ class WcagFocusReplayTests(unittest.TestCase):
                 initial = wcag.replay(path, compare=(first, second))["comparison"]
                 self.assertTrue(initial["topics"]["minimum obscuration"]["number_changed"])
                 self.assertFalse(initial["topics"]["focus appearance"]["number_changed"])
+                self.assertEqual(initial["topics"]["enhanced obscuration"],
+                                 {"before": None, "after": "focus-not-obscured-enhanced",
+                                  "number_changed": None, "level_changed": None})
                 (path / (first + ".html")).unlink()
                 result = wcag.replay(path, compare=(second, final))
                 self.assertEqual([view["source"] for view in result["views"]], [second, final])
                 transition = result["comparison"]
                 self.assertEqual(transition["numbers_with_changed_topic_coverage"], [
                     {"number": "2.4.11", "before_topics": ["focus appearance"], "after_topics": ["minimum obscuration"]},
+                    {"number": "2.4.12", "before_topics": ["minimum obscuration"], "after_topics": ["enhanced obscuration"]},
+                    {"number": "2.4.13", "before_topics": ["enhanced obscuration"], "after_topics": ["focus appearance"]},
                 ])
+                self.assertTrue(transition["topics"]["enhanced obscuration"]["number_changed"])
+                self.assertFalse(transition["topics"]["enhanced obscuration"]["level_changed"])
                 self.assertTrue(transition["topics"]["focus appearance"]["level_changed"])
                 self.assertFalse(transition["topics"]["minimum obscuration"]["level_changed"])
                 for topic, link in transition["topics"].items():

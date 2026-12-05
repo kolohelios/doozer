@@ -2489,8 +2489,11 @@ guard, or rejected proposal makes the comparison unavailable; no partial diff
 is returned. In the cutoff test, comparing prefix 1 to the current view after
 the sign is processed shows a new conflict only at minutes 24–26.
 
-With `--format text`, comparisons separate reader outcomes from changes to
-applicable rules, evidence, or coverage. When the same route and instruction
+With `--format text`, comparisons start with the minute ranges where the
+reader outcome changed. Adjacent ranges with the same before and after
+outcomes can share a summary line; the detailed ranges keep their own rules,
+evidence, and coverage. The summary does not join across an unchanged minute.
+When the same route and instruction
 apply on both sides but their stated time windows differ, the text flags that
 separately from quote-only changes. The text also lists changed source
 records even when the rendered timelines match. Evidence references identify

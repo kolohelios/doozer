@@ -267,13 +267,16 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
 
             held = run(code=2)
             self.assertIn("Comparison unavailable; no diff", held)
+            self.assertNotIn("Reader outcome changes", held)
             self.assertIn('Pending intake: "sign-new"', held)
             self.assertIn("sign: not-processed", held)
             self.assertNotIn("Candidate route", held)
             self.assertNotIn("Literal evidence", held)
             reconcile(db, "sign-new")
             output = run()
-            self.assertEqual(re.findall(r"^([\d–]+): Changed .*reader outcome.*$", output, re.MULTILINE), ["24–26"])
+            summary, details = output.split("\nChange details", 1)
+            self.assertIn("  24–26: Candidate route: basket → Conflicting guidance; no route recommended", summary)
+            self.assertEqual(re.findall(r"^([\d–]+): Changed .*reader outcome.*$", details, re.MULTILINE), ["24–26"])
             self.assertIn("Before: Candidate route: basket", output)
             self.assertIn("After: Conflicting guidance; no route recommended", output)
             self.assertIn("Selected source records changed: sign", output)
@@ -312,6 +315,41 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertEqual(separate["before"].keys(), shared["both"].keys())
             self.assertEqual(separate["after"].keys(), shared["both"].keys())
             self.assertTrue(set(separate["before"].values()).isdisjoint(separate["after"].values()))
+
+    def test_compact_comparison_groups_adjacent_outcomes_but_keeps_evidence_windows(self):
+        old, sign, middle = (block("permit", "basket", "usher", cutoff) for cutoff in (23, 26, 25))
+        value, before = packet(sign=old, guide=old, notice=old)
+        revised, after = packet(sign=sign, guide=old, notice=middle)
+        request = {"case": "badges", **QUERY, **{key: value[key] for key in ("audiences", "routes")}}
+        selected = {label: f"{label}-old" for label in value["sources"]}
+        updated = {**selected, "sign": "sign-new", "notice": "notice-new"}
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "inbox.sqlite"
+            for label, key in selected.items():
+                receive(db, key, value["sources"][label])
+            reconcile(db, *selected.values())
+            for label in ("sign", "notice"):
+                receive(db, updated[label], revised["sources"][label])
+            reconcile(db, "sign-new", "notice-new")
+            result = durable.compare(db, {**request, "selected": selected, "at_position": 1}, before,
+                                     {**request, "selected": updated}, after)
+        output = condition_inbox_text.render_comparison(result)
+        summary, details = output.split("\nChange details", 1)
+        self.assertEqual(re.findall(r"^  (\d+–\d+): Candidate route: basket → Conflicting guidance", summary, re.MULTILINE),
+                         ["24–26"])
+        self.assertIn("24–25: Changed reader outcome", details)
+        self.assertIn("26: Changed reader outcome", details)
+        self.assertIn("after/notice", details)
+
+    def test_compact_summary_does_not_join_across_an_unchanged_outcome(self):
+        basket = {"status": "candidate-guidance", "candidate_route": "basket"}
+        conflict = {"status": "contested", "candidate_route": None}
+        changes = [{"first": 24, "last": 24, "kinds": ["outcome"], "before": basket, "after": conflict},
+                   {"first": 25, "last": 25, "kinds": ["citations"], "before": basket, "after": basket},
+                   {"first": 26, "last": 26, "kinds": ["outcome"], "before": basket, "after": conflict},
+                   {"first": 27, "last": 27, "kinds": ["outcome"], "before": conflict, "after": basket}]
+        windows = condition_inbox_text._outcome_windows(changes)
+        self.assertEqual([window[:2] for window in windows], [(24, 24), (26, 26), (27, 27)])
 
     def test_compact_comparison_keeps_quote_only_changes_distinct(self):
         document, rules = block("permit", "basket", "usher", 23)

@@ -25,9 +25,15 @@ def fixture(directory):
             criteria.append({"fragment": fragment, "number": number, "title": title, "level": level,
                              "startByte": len(raw), "endByte": len(raw) + len(section), "sha256": sha256(section).hexdigest()})
             raw += section
+        extra = {}
+        if key == wcag.RECOMMENDATION:
+            conformance = b'<section id="cc1"><p>Synthetic conformance passage.</p></section>'
+            extra["conformance"] = {"startByte": len(raw), "endByte": len(raw) + len(conformance),
+                                    "sha256": sha256(conformance).hexdigest()}
+            raw += conformance
         (directory / (key + ".html")).write_bytes(raw)
         artifacts.append({"id": key, "stage": stage, "date": key[-8:], "url": f"https://example.invalid/{key}/",
-                          "bytes": len(raw), "sha256": sha256(raw).hexdigest(), "criteria": criteria})
+                          "bytes": len(raw), "sha256": sha256(raw).hexdigest(), "criteria": criteria, **extra})
     return {"wcagFocus": {"publications": artifacts, "questions": ["Q1", "Q2"], "terms": "https://example.invalid/terms"}}
 
 
@@ -84,6 +90,36 @@ class WcagFocusReplayTests(unittest.TestCase):
                         self.assertTrue(criterion["citation"]["anchor"].endswith("#" + link[side]), topic)
                 with self.assertRaisesRegex(ValueError, "two distinct WCAG publications in chronological order"):
                     wcag.replay(path, compare=(final, second))
+
+    def test_partial_obscuration_distinguishes_criterion_from_conformance(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            plan = fixture(path)
+            for key in wcag.ANSWERS:
+                if key != wcag.RECOMMENDATION:
+                    (path / (key + ".html")).unlink()
+            with patch.object(wcag.wb, "export_cue", return_value=plan):
+                result = wcag.replay(path, partial_obscuration_example=True)
+                view, = result["views"]
+                self.assertEqual(view["source"], wcag.RECOMMENDATION)
+                example = result["example"]
+                minimum, enhanced = example["criteria"]
+                self.assertEqual((minimum["number"], minimum["level"], minimum["assessment"]),
+                                 ("2.4.11", "AA", "met-in-this-example"))
+                self.assertEqual((enhanced["number"], enhanced["level"], enhanced["assessment"]),
+                                 ("2.4.12", "AAA", "not-met-in-this-example"))
+                self.assertTrue(example["conformance"]["AA"].startswith("Not established."))
+                self.assertIn("no conforming alternate version", example["conformance"]["AAA"])
+                raw = (path / (wcag.RECOMMENDATION + ".html")).read_bytes()
+                for row, fragment in zip((minimum, enhanced, example["conformance"]),
+                                         ("focus-not-obscured-minimum", "focus-not-obscured-enhanced", "cc1"), strict=True):
+                    cite = row["citation"]
+                    self.assertTrue(cite["anchor"].endswith("#" + fragment))
+                    self.assertEqual(cite["sha256"], sha256(raw[cite["startByte"]:cite["endByte"]]).hexdigest())
+                self.assertNotIn("example", wcag.replay(path, publication=wcag.RECOMMENDATION))
+                plan["wcagFocus"]["publications"][-1]["conformance"]["startByte"] += 1
+                with self.assertRaisesRegex(ValueError, "conformance range mismatch"):
+                    wcag.replay(path, partial_obscuration_example=True)
 
     def test_reads_one_publication_without_opening_the_others(self):
         with TemporaryDirectory() as directory:

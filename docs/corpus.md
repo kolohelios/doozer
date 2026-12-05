@@ -325,6 +325,14 @@ authored links for the selected publications, not a finding that the requirement
 are equivalent. Committee discussion, legal obligations, and conformance
 audits are outside this source check.
 
+Use `--partial-obscuration-example` with the pinned Recommendation to see
+one cited application: a fixed author-created overlay hides part, but not
+all, of a focused component. Under the stated assumptions, this meets
+2.4.11 but fails 2.4.12. A separate citation to the conformance-level section
+explains why passing one AA criterion does not establish AA conformance and
+why the example fails AAA without a conforming alternate version. This is an
+authored example, not an audit of a deployed page.
+
 ## Initial cases
 
 | Scenario | Main probes |

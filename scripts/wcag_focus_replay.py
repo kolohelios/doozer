@@ -11,6 +11,7 @@ from scripts import workbench as wb
 
 
 INVENTORY = wb.ROOT / "corpus/standards/wcag-focus.cue"
+RECOMMENDATION = "wcag22-rec-20231005"
 ANSWERS = {
     "wcag22-wd-20210521": {
         "focus-appearance-minimum": (
@@ -24,7 +25,7 @@ ANSWERS = {
         "focus-not-obscured-minimum": "The draft separately requires that author-created content not entirely hide a component when it receives keyboard focus.",
         "focus-not-obscured-enhanced": "The draft says that when a component receives keyboard focus, author-created content must not hide any part of the focus indicator.",
     },
-    "wcag22-rec-20231005": {
+    RECOMMENDATION: {
         "focus-not-obscured-minimum": (
             "Author-created content must not entirely hide a component when it receives keyboard focus. In a configurable "
             "interface, test only the initial positions of content the user can move. User-opened content does not count as "
@@ -106,7 +107,38 @@ def _comparison(views):
             "boundary": "Authored links between selected criteria, not equivalence or supersession. Null means no selected criterion or no comparison, not universal absence."}
 
 
-def replay(input_dir, *, publication=None, compare=None):
+def _obscuration_example(raw, artifact, view):
+    """One authored application of the cited criteria, not a page audit."""
+    section = artifact.get("conformance")
+    if section is None:
+        raise ValueError("missing conformance evidence")
+    start, end = section["startByte"], section["endByte"]
+    passage = raw[start:end]
+    if (not 0 <= start < end <= len(raw) or sha256(passage).hexdigest() != section["sha256"]
+            or not passage.startswith(b'<section id="cc1">') or not passage.endswith(b"</section>")):
+        raise ValueError("conformance range mismatch")
+    rows = {row["fragment"]: row for row in view["criteria"]}
+    minimum = rows["focus-not-obscured-minimum"]
+    enhanced = rows["focus-not-obscured-enhanced"]
+    return {
+        "scenario": "A fixed author-created overlay hides part, but not all, of a keyboard-focused component. "
+                    "The user did not open the overlay, and there is no conforming alternate version.",
+        "criteria": [
+            {"number": minimum["number"], "level": minimum["level"], "assessment": "met-in-this-example",
+             "reason": "The component is not entirely hidden.", "citation": minimum["citation"]},
+            {"number": enhanced["number"], "level": enhanced["level"], "assessment": "not-met-in-this-example",
+             "reason": "Author-created content hides part of the component.", "citation": enhanced["citation"]},
+        ],
+        "conformance": {
+            "AA": "Not established. Meeting 2.4.11 does not show that the page meets all A and AA criteria and the other conformance requirements.",
+            "AAA": "Not met under the stated assumptions: 2.4.12 is a required AAA criterion and there is no conforming alternate version.",
+            "citation": {"anchor": artifact["url"] + "#cc1", **section},
+        },
+        "boundary": "Authored example only; the publications do not establish how any particular page behaves or what an organization committed to.",
+    }
+
+
+def replay(input_dir, *, publication=None, compare=None, partial_obscuration_example=False):
     plan = wb.export_cue([INVENTORY])["wcagFocus"]
     if [row["id"] for row in plan["publications"]] != list(ANSWERS):
         raise ValueError("WCAG publication selection changed")
@@ -117,21 +149,33 @@ def replay(input_dir, *, publication=None, compare=None):
         if (publication is not None or len(compare) != 2 or any(key not in ANSWERS for key in compare)
                 or order.index(compare[0]) >= order.index(compare[1])):
             raise ValueError("select two distinct WCAG publications in chronological order")
+    if partial_obscuration_example and (publication is not None or compare is not None):
+        raise ValueError("the partial obscuration example uses only the pinned Recommendation")
     selected = compare if compare is not None else ((publication,) if publication is not None else ANSWERS)
+    if partial_obscuration_example:
+        selected = (RECOMMENDATION,)
     views = []
+    example = None
     for artifact in plan["publications"]:
         key = artifact["id"]
         if key not in selected:
             continue
         with (input_dir / (key + ".html")).open("rb") as stream:
             raw = stream.read(artifact["bytes"] + 1)
-        views.append(_check(raw, artifact))
+        view = _check(raw, artifact)
+        views.append(view)
+        if partial_obscuration_example:
+            example = _obscuration_example(raw, artifact, view)
     result = {"status": "authored-source-check", "questions": plan["questions"], "views": views,
               "organization_answer": "The selected publications do not establish any particular organization's conformance commitment.",
               "boundary": "Selected publications and criteria only; no committee discussion, organization policy, or conformance audit.",
               "rights_reference": plan["terms"]}
     if compare is not None:
         result["comparison"] = _comparison(views)
+    if example is not None:
+        result["questions"] = ["Does partial obscuration meet the minimum and enhanced criteria?",
+                               "What does that establish about AA and AAA conformance?"]
+        result["example"] = example
     return result
 
 
@@ -141,9 +185,12 @@ def main(argv=None):
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--publication", choices=ANSWERS, help="Read just one publication without opening the others")
     selection.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"), help="Compare topics in two selected publications")
+    selection.add_argument("--partial-obscuration-example", action="store_true",
+                           help="Show the scoped example and its conformance limits from the Recommendation")
     args = parser.parse_args(argv)
     try:
-        result = replay(args.input_dir, publication=args.publication, compare=args.compare)
+        result = replay(args.input_dir, publication=args.publication, compare=args.compare,
+                        partial_obscuration_example=args.partial_obscuration_example)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

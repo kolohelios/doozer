@@ -15,18 +15,20 @@ TASKS = (
     ("At which minutes, if any, did the reader outcome change? What does each view say there? "
      "Identify the before and after sources that support or challenge the route, and quote the relevant words. "
      "At minute 23, compare both the recommendation and the time window stated by the sign."),
+    ("Can this view suggest a route for a visitor returning a permit at minute 23? At minute 24? "
+     "Explain any difference using the view's coverage notes, and cite the exact words and anchors that justify setting a rule or source aside."),
 )
 QUERY = {"audience": "visitor", "item": "permit", "first": 0, "last": 35}
 
 
-def _document(cutoff):
-    heading = "The return instructions below are for visitor permits."
+def _document(cutoff, *, item="permit"):
+    heading = f"The return instructions below are for visitor {item}s."
     earlier = f"more than {cutoff} minutes before closing"
     later = f"Once the clock reaches the {cutoff}-minute mark"
     rules = [
-        (f"If there are {earlier}, put the permit in the basket.", earlier, "gt", "use", "basket"),
+        (f"If there are {earlier}, put the {item} in the basket.", earlier, "gt", "use", "basket"),
         (f"{later}, hand it to the usher instead; the usher stays until closing itself.", later, "le", "use", "usher"),
-        ("Keep permits out of the basket during that stretch.", "during that stretch", "le", "do-not-use", "basket"),
+        (f"Keep {item}s out of the basket during that stretch.", "during that stretch", "le", "do-not-use", "basket"),
     ]
     text = " ".join([heading, *(sentence for sentence, *_ in rules)])
     proposal = {"disposition": "rules", "rules": [
@@ -74,7 +76,16 @@ def _views(db):
     _reconcile(db, "doc-c")
     after = {**initial, "selected": {"sign": "doc-c", "guide": "doc-b"}}
     comparison = durable.compare(db, {**initial, "at_position": 1}, old_raw, after, proposal(revised_proposal))
-    return first, pending, comparison
+
+    tokens, token_proposal = _document(17, item="token")
+    receive("doc-d", tokens)
+    _reconcile(db, "doc-d")
+    # The documents are processed; these authored extractions omit each prohibition.
+    incomplete = {label: {**proposal, "rules": proposal["rules"][:-1]}
+                  for label, proposal in (("sign", old_proposal), ("leaflet", token_proposal))}
+    scoped = durable.timeline(db, raw=json.dumps({"sources": incomplete}).encode(),
+                              **{**initial, "selected": {"sign": "doc-a", "leaflet": "doc-d"}})
+    return first, pending, comparison, scoped
 
 
 def packet(format_name):

@@ -127,6 +127,16 @@ class HttpCacheReplayTests(unittest.TestCase):
                 replay = pilot.replay(inputs)
                 self.assertEqual(replay, pilot.replay(inputs))
                 final = replay["checkpoints"][-1]
+                packet = pilot.replay(inputs, as_of=final["cutoff"])
+                self.assertEqual(packet["checkpoint"], final)
+                answer = final["selected"]["answer"]
+                self.assertIn("both private and shared caches", answer)
+                self.assertIn("storing any part of the immediate request or response", answer)
+                self.assertIn("using the response to satisfy another request", answer)
+                self.assertIn("When both are present", answer)
+                self.assertIn("implements must-understand should ignore no-store if it understands and implements", answer)
+                self.assertIn("does not itself make the response cacheable", answer)
+                self.assertIn("not a reliable or sufficient privacy guarantee", answer)
                 baseline = pilot.originals_packet(inputs, as_of=final["cutoff"])
                 self.assertEqual([source["source"] for source in baseline["sources"]], ["rfc9111"])
                 self.assertNotIn("editorial_locator", baseline)

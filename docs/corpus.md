@@ -191,6 +191,27 @@ This tests the authored views and evidence path, not model extraction or
 reader effort. Other draft revisions and the committee discussion are not
 included, so it does not establish when the idea first appeared or why.
 
+#### CSS cascade layers: no-change control
+
+The [offline CSS check](../scripts/css_cascade_replay.py) reads the two pinned
+publications as local HTML files named by their inventory IDs, with `.html`
+suffixes. It prints a compact authored rule only when both Layers steps match
+one another after removing inline markup and normalizing whitespace, and that
+wording matches the reviewed passage hash. It reports the two source versions
+and keeps separate byte-range citations into the unmodified HTML. It does not
+print or commit W3C excerpts or modify a knowledge store.
+
+```sh
+nix develop --command python -m scripts.css_cascade_replay --input-dir LOCAL_ORIGINALS
+```
+
+The selected step stayed the same: for competing declarations in different
+layers at the same origin and context, the later layer wins for normal
+declarations and the earlier layer wins for important declarations. The
+Working Draft and Candidate Recommendation retain their own publication
+status. This is a no-change control for that rule only, not an assertion
+that the rest of the publications match or that a browser implements them.
+
 ## Initial cases
 
 | Scenario | Main probes |

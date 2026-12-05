@@ -196,14 +196,27 @@ DECISION_STEPS = (
 
 
 def _calendar_day(value):
-    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         raise ValueError("expected a calendar date in YYYY-MM-DD form")
     return date.fromisoformat(value)
 
 
+def _utc_instant(value):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", value):
+        raise ValueError("expected a UTC timestamp in YYYY-MM-DDTHH:MM:SSZ form")
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def _draft_eligible(published, cutoff):
+    day = _calendar_day(published)
+    # A publication day does not establish visibility at any instant that day.
+    return day < cutoff.date() if isinstance(cutoff, datetime) else day <= cutoff
+
+
 def _archive_evidence(input_dir, source, cutoff, filename, keys):
-    received = datetime.strptime(source["receivedAt"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    if received.date() > cutoff:
+    received = _utc_instant(source["receivedAt"])
+    visible_by = received if isinstance(cutoff, datetime) else received.date()
+    if visible_by > cutoff:
         return None
     with (input_dir / filename).open("rb") as stream:
         raw = stream.read(source["bytes"] + 1)
@@ -241,7 +254,7 @@ def _focus_discussion(input_dir, sources, cutoff):
     if [row["filename"] for row in sources] != ["0390.html", "0399.html"]:
         raise ValueError("reviewed discussion selection changed")
     proposal, reply = sources
-    if proposal["receivedAt"] >= reply["receivedAt"]:
+    if _utc_instant(proposal["receivedAt"]) >= _utc_instant(reply["receivedAt"]):
         raise ValueError("discussion receipt order changed")
     entries = []
     for source, role, answer in (
@@ -267,13 +280,15 @@ def decision_history(input_dir, *, as_of=None, with_announcement=False, with_dis
     """Report the retrospective trail or evidence eligible by publication day."""
     if (with_announcement or with_discussion) and as_of is None:
         raise ValueError("archive evidence requires --decision-as-of")
-    cutoff = _calendar_day(as_of) if as_of is not None else None
+    cutoff = None
+    if as_of is not None:
+        cutoff = _utc_instant(as_of) if "T" in as_of else _calendar_day(as_of)
     inventory = wb.export_cue([INVENTORY])
     plan = inventory["wcagFocusDecision"]
     sources = []
     for key, filename, kind, statements in DECISION_STEPS:
         source = plan[key]
-        if cutoff is not None and (key == "meeting" or _calendar_day(source["date"]) > cutoff):
+        if cutoff is not None and (key == "meeting" or not _draft_eligible(source["date"], cutoff)):
             continue
         if source["kind"] != kind or source["spans"].keys() != statements.keys():
             raise ValueError(f"reviewed decision selection changed: {key}")
@@ -299,10 +314,13 @@ def decision_history(input_dir, *, as_of=None, with_announcement=False, with_dis
             reader["publication_date"] = source["date"]
         sources.append(reader)
     if cutoff is not None:
+        exact = isinstance(cutoff, datetime)
+        boundary = ("Selected drafts from earlier publication days only; their time of publication is unknown. Archive evidence uses recorded UTC receipt times."
+                    if exact else "Selected drafts through the stated publication day only.")
         result = {"status": "authored-dated-draft-view" if sources else "no-eligible-drafts",
-                  "through_date": as_of, "sources": sources,
+                  "through_utc" if exact else "through_date": as_of, "sources": sources,
                   "decision_rationale": "Not established by the eligible draft passages.",
-                  "boundary": "Selected drafts through the stated publication day only. Records with unverified public availability are excluded; absence here does not establish what had been decided."}
+                  "boundary": boundary + " Records with unverified public availability are excluded; absence here does not establish what had been decided."}
         if with_announcement and (announcement := _minutes_announcement(input_dir, inventory["wcagMinutesAnnouncement"], cutoff)):
             result["announcement"] = announcement
             result["boundary"] += " The archive announcement is separate evidence; its target was not opened."
@@ -323,7 +341,8 @@ def main(argv=None):
     selection.add_argument("--partial-obscuration-example", action="store_true",
                            help="Show the scoped example and its conformance limits from the Recommendation")
     selection.add_argument("--decision-history", action="store_true", help="Verify and report the January–May decision trail")
-    selection.add_argument("--decision-as-of", metavar="YYYY-MM-DD", help="Show eligible drafts through that day, excluding undated minutes")
+    selection.add_argument("--decision-as-of", metavar="DAY_OR_UTC_TIMESTAMP",
+                           help="Show eligible evidence through a day or exact UTC time, excluding undated minutes")
     parser.add_argument("--with-announcement", action="store_true", help="Include the pinned March archive notice in a dated read")
     parser.add_argument("--with-discussion", action="store_true", help="Include the pinned March 29 exchange in a dated read")
     args = parser.parse_args(argv)

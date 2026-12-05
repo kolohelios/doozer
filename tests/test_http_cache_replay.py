@@ -1,0 +1,50 @@
+"""Synthetic guards for the authored public-source replay; no network inputs in CI."""
+
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from scripts import http_cache_replay as pilot
+
+
+class HttpCacheReplayTests(unittest.TestCase):
+    def test_exact_sections_and_duplicate_headings(self):
+        original = "é\n   5.2.2.3.  no-store\n5.2.2.3.  no-store\n\n   Example.\n\n5.2.2.4.  next\n".encode()
+        excerpt = pilot._section(original, b"5.2.2.3.  no-store", rb"^5\.2\.2\.4\.")
+        self.assertEqual(excerpt["text"], "5.2.2.3.  no-store\n\n   Example.")
+        literal = original[excerpt["startByte"]:excerpt["endByte"]]
+        self.assertEqual(excerpt["sha256"], sha256(literal).hexdigest())
+        self.assertEqual(literal.decode(), excerpt["text"])
+        with self.assertRaisesRegex(ValueError, "one exact heading"):
+            pilot._section(original + b"5.2.2.3.  no-store\n", b"5.2.2.3.  no-store", rb"^5\.2\.2\.4\.")
+
+    def test_replay_preserves_selected_and_published_scope_and_rejects_changed_inputs(self):
+        with TemporaryDirectory() as directory:
+            inputs = Path(directory)
+            artifacts = []
+            for key, sections in pilot.SECTIONS.items():
+                raw = ("Copyright Notice\n\n   Synthetic fixture.\n\nTable of Contents\n\n"
+                       + "\n\n".join(f"{number}.  {title}\n\n   Synthetic section {number}." for number, title in sections)
+                       + "\n\n7.  End\n").encode()
+                (inputs / f"{key}.txt").write_bytes(raw)
+                artifacts.append({"id": key, "url": f"https://example.invalid/{key}", "bytes": len(raw),
+                                  "sha256": sha256(raw).hexdigest(), "kind": "internet-draft" if key.startswith("draft") else "published-rfc"})
+            arc = {"id": "http-cache-must-understand", "artifacts": artifacts, "questions": ["Q1", "Q2"]}
+            with patch.object(pilot.wb, "export_cue", return_value={"webStandardsScout": {"candidates": [arc]}}):
+                replay = pilot.replay(inputs)
+                self.assertEqual(replay, pilot.replay(inputs))
+                self.assertEqual([c["published_source"] for c in replay["checkpoints"]], ["rfc7234"] * 3 + ["rfc9111"])
+                for checkpoint in replay["checkpoints"]:
+                    self.assertEqual(checkpoint["deployment_answer"], "Not established by the selected standards.")
+                    for view in [checkpoint["selected"], *([checkpoint["published_view"]] if "published_view" in checkpoint else [])]:
+                        source = (inputs / f"{view['source']}.txt").read_bytes()
+                        for span in view["citations"]:
+                            self.assertEqual(sha256(source[span["startByte"]:span["endByte"]]).hexdigest(), span["sha256"])
+                            self.assertNotIn("quote", span)
+                file = inputs / "rfc9111.txt"
+                file.write_bytes(file.read_bytes().replace(b"fixture", b"changed"))
+                with patch.object(pilot.inbox, "receive", side_effect=AssertionError("changed input reached inbox")):
+                    with self.assertRaisesRegex(ValueError, "pinned original mismatch: rfc9111"):
+                        pilot.replay(inputs)

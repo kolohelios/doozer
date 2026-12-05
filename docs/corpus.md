@@ -162,7 +162,34 @@ control where the scoped answer should stay stable. Treat the HTML artifacts as
 merged source snapshots, not dated browser releases. Before retaining excerpts,
 review the linked terms per artifact, select the necessary ranges, and record
 notices. Do not use draft header dates, RFC publication months, or current
-issue bodies as precise historical visibility timestamps. No replay has been run.
+issue bodies as precise historical visibility timestamps.
+
+#### HTTP caching: authored replay against the originals
+
+The [offline runner](../scripts/http_cache_replay.py) checks the four pinned
+originals before creating a disposable inbox. Keep the official files in a
+new local directory, named `rfc7234.txt`, `draft-cache-13.txt`,
+`draft-cache-19.txt`, and `rfc9111.txt`. The replay stages only unmodified
+sections with their source anchors and copyright notices, using the IETF
+Trust Legal Provisions for excerpts. It prints authored interpretations and
+byte-range citations, not third-party text. No excerpts are committed here.
+
+```sh
+nix develop --command python -m scripts.http_cache_replay --input-dir LOCAL_ORIGINALS
+```
+
+The run found that draft 13's selected sections lack the `no-store`
+exception. Draft 19 proposes it while RFC 7234 remains the published
+reference among the selected sources. RFC 9111 publishes the conditional
+exception; removing that one storage barrier does not establish cacheability.
+None of the four snapshots establishes what a particular deployed intermediary
+will do. The draft checkpoints use the day after the upload dates listed in
+Datatracker; the RFC checkpoints use the first day after the publication
+months. The runner checks that future artifacts and claims are absent from
+older prefixes and that each citation resolves to the exact original bytes.
+This tests the authored views and evidence path, not model extraction or
+reader effort. Other draft revisions and the committee discussion are not
+included, so it does not establish when the idea first appeared or why.
 
 ## Initial cases
 

@@ -64,6 +64,8 @@ def _sources(view):
     for source, key in sorted(view.get("source_ids", {}).items()):
         anchor = view.get("source_anchors", {}).get(source)
         yield f"  {source}: {_literal(key)}" + (f" at {_literal(anchor)}" if anchor is not None else "")
+        if view["status"] == "timeline" and (digest := view.get("source_record_sha256", {}).get(source)):
+            yield f"    Record SHA-256: {digest}"
 
 
 class _Evidence:

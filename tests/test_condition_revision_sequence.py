@@ -294,6 +294,7 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertIn("sign: not-processed", held)
             self.assertNotIn("Candidate route", held)
             self.assertNotIn("Literal evidence", held)
+            self.assertNotIn("Record SHA-256", held)
             reconcile(db, "sign-new")
             output = run()
             summary, details = output.split("\nChange details", 1)
@@ -304,14 +305,27 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertIn("Selected source records changed: sign", output)
             self.assertIn("Historical intake and pending coverage are not reconstructed", output)
             self.assertIn('sign: "sign-new" at "fixture://permit/sign"', output)
+
             def check_evidence(rendered):
                 details, evidence = rendered.split("\nLiteral evidence ", 1)
                 spans = re.findall(r"^  \[E(\d+)\] (before|after|both)/(\S+) \[(\d+):(\d+)\] (.*)$", evidence, re.MULTILINE)
                 self.assertEqual(set(re.findall(r"\[E(\d+)\]", details)), {number for number, *_ in spans})
+                selections = re.split(r"\n(?:Before|After) selection\n", details)[1:]
+                metadata = {}
+                for side, selection in zip(("before", "after"), selections, strict=True):
+                    position = int(re.search(r"^Reconciliation position: (\d+);", selection, re.MULTILINE)[1])
+                    records = re.findall(r"^  (\S+): (.+) at (.+)\n    Record SHA-256: ([0-9a-f]{64})$", selection, re.MULTILINE)
+                    self.assertEqual({label for label, *_ in records}, {"guide", "sign"})
+                    metadata[side] = {label: (json.loads(key), json.loads(anchor), digest, position)
+                                      for label, key, anchor, digest in records}
                 guides = {}
                 for number, side, source, first, end, quote in spans:
-                    for value in {"before": [old[0]], "after": [revised[0]], "both": [old[0], revised[0]]}[side]:
-                        self.assertEqual(json.loads(quote).encode(), value["sources"][source].encode()[int(first):int(end)])
+                    for owner in ("before", "after") if side == "both" else (side,):
+                        key, anchor, digest, position = metadata[owner][source]
+                        checked = inbox.source_span(db, key, start=int(first), end=int(end),
+                                                    expected_source_record_sha256=digest, at_position=position)
+                        self.assertEqual((checked["status"], checked["anchor"], checked["quote"]),
+                                         ("source-span", anchor, json.loads(quote)))
                     if source == "guide":
                         self.assertNotIn((first, end, quote), guides.setdefault(side, {}))
                         guides[side][first, end, quote] = number

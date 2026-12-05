@@ -2514,6 +2514,50 @@ Run the durable regression cases with:
 nix develop --command python -m unittest discover -s tests -p test_condition_revision_sequence.py -v
 ```
 
+#### Reader exercise: text versus JSON
+
+Use the same three questions to check both presentations of the permit-return
+fixture. The commands print shareable packets to standard output, build only
+synthetic data in temporary inboxes, and make no model calls.
+
+```sh
+nix develop --command python -m scripts.condition_reader_review --format text > reader-text.md
+nix develop --command python -m scripts.condition_reader_review --format json > reader-json.md
+```
+
+Give each reader just one format and show one task at a time. Alternate
+formats across readers; do not show the same reader the other packet before
+recording their answers. Keep reading conditions the same. Record their
+answer, the evidence or diagnostic they found, and any place where they got
+stuck. Check correctness and evidence before using time as a tie-breaker.
+Don't count a guessed route as verified, or treat an unwarranted recommendation
+as equivalent to a missing citation. Compare results by task, not by output
+length. This is a review setup, not a completed reader study.
+
+<details>
+<summary>Reviewer key (do not send with the packet)</summary>
+
+1. At 23 minutes, the candidate route is the usher and the basket is
+   prohibited. Accept either `fixture://reader-review/doc-a` or
+   `fixture://reader-review/doc-b` with “Keep permits out of the basket during
+   that stretch” and the antecedent beginning “Once the clock reaches the
+   23-minute mark.” The prohibition covers 0–23 inclusive; it does not ban
+   the basket for the entire displayed range.
+2. No current answer: `doc-c` is pending even though the query still selects
+   the two processed records. This is an intake hold, not a prohibition,
+   conflict, or finding that no guidance exists. The view does not reveal
+   what the pending document says.
+3. Only 24–26 inclusive changes the reader outcome. Before, both `doc-a`
+   and `doc-b` support the basket (“more than 23 minutes before closing”).
+   After, `doc-b` still supports it, but `doc-c` specifies the usher at the
+   “26-minute mark” and prohibits the basket “during that stretch.” No
+   route is recommended in the conflict. At 23 the outcome is still the
+   usher, with the basket prohibited, but the sign's supporting wording and
+   record changed. Accept literal passages traceable to the corresponding
+   before or after source anchors; recency is not a reason to choose a route.
+
+</details>
+
 ### Local SQLite backup
 
 ```sh

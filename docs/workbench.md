@@ -2413,8 +2413,10 @@ omit the compiler's synthetic anchors. A record change is reported separately
 from changes to rendered guidance and quoted evidence.
 To verify a quote against the inbox, copy the citation's `startByte` and
 `endByte`, and take `source_ids` and `source_record_sha256` for its label from
-the same timeline or comparison side. Pin that side's observed reconciliation
-position to check what was processed there:
+the same timeline or comparison side. In the text view, use the byte range
+from the evidence appendix and the ID and **Record SHA-256** in that side's
+source list. A `both/` reference can be checked against either side. Pin the
+chosen side's reconciliation position to check what was processed there:
 
 ```sh
 nix develop --command python -m scripts.source_inbox --db INBOX.sqlite \

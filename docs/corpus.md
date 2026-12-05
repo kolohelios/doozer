@@ -214,6 +214,19 @@ locally, but its body is neither staged in the inbox nor printed. This is a
 retrospective check against the recorded merge and upload dates, not a
 reconstruction of what every participant could see at those instants.
 
+Use `--as-of` with a recorded UTC checkpoint for a standalone reader packet.
+It lists only eligible originals, uses questions that do not name later
+revisions, and never opens later source files. For example, this January 9
+packet needs RFC 7234, draft 13, and the pinned patch, but not draft 14:
+
+```sh
+nix develop --command python -m scripts.http_cache_replay \
+  --input-dir LOCAL_ORIGINALS --history-dir LOCAL_HISTORY \
+  --as-of 2021-01-09T00:00:00Z
+```
+
+The full replay remains available for reviewing all checkpoints together.
+
 #### CSS cascade layers: no-change control
 
 The [offline CSS check](../scripts/css_cascade_replay.py) reads the two pinned

@@ -70,10 +70,25 @@ class HttpCacheReplayTests(unittest.TestCase):
                 self.assertNotIn("Change log.", str(result))
                 for cite in uploaded["selected"]["citations"]:
                     self.assertEqual(cite["sha256"], sha256(draft_bytes[cite["startByte"]:cite["endByte"]]).hexdigest())
+                # The isolated January packet needs only files visible at that cutoff.
+                for name in ("draft-cache-19.txt", "rfc9111.txt", "draft-ietf-httpbis-cache-14.txt"):
+                    (inputs / name).unlink()
+                packet = pilot.replay(inputs, history_dir=inputs, as_of=pilot.EDITORIAL_CUTOFF)
+                self.assertEqual(packet["checkpoint"], merged)
+                self.assertEqual([row["id"] for row in packet["originals"]], ["rfc7234", "draft-cache-13"])
+                for later_id in (pilot.DRAFT_14, "draft-cache-19", "rfc9111", "RFC 9111"):
+                    self.assertNotIn(later_id, str(packet))
+                with self.assertRaisesRegex(ValueError, "January checkpoints require --history-dir"):
+                    pilot.replay(inputs, as_of=pilot.EDITORIAL_CUTOFF)
+                with self.assertRaisesRegex(ValueError, "select a recorded UTC checkpoint"):
+                    pilot.replay(inputs, as_of="2021-01-10T00:00:00Z")
                 patch_file.write_bytes(patch_bytes.replace(b"Technical", b"Different"))
                 with patch.object(pilot.inbox, "receive", side_effect=AssertionError("changed patch reached inbox")):
                     with self.assertRaisesRegex(ValueError, "pinned original mismatch: editorial patch"):
-                        pilot.replay(inputs, history_dir=inputs)
+                        pilot.replay(inputs, history_dir=inputs, as_of=pilot.EDITORIAL_CUTOFF)
+                early = pilot.replay(inputs, history_dir=inputs, as_of=before["cutoff"])
+                self.assertEqual(early["checkpoint"], before)
+                self.assertNotIn("editorial_edit", str(early))
 
     def test_replay_preserves_selected_and_published_scope_and_rejects_changed_inputs(self):
         with TemporaryDirectory() as directory:

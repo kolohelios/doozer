@@ -25,6 +25,10 @@ CUTS = {
     "draft-cache-19": ("2021-09-13T00:00:00Z", f"After the revision 19 upload date listed in {HISTORY}"),
     "rfc9111": ("2022-07-01T00:00:00Z", "After the RFC Editor's June 2022 publication month"),
 }
+READER_QUESTIONS = (
+    "What guidance do the selected sources establish about no-store? Distinguish a published rule from an edit or draft.",
+    "Do these sources establish what a particular deployed intermediary will do?",
+)
 SECTIONS = {
     "rfc7234": (("5.2.2.3", "no-store"),),
     "draft-cache-13": (("5.2.2.2", "must-understand"), ("5.2.2.4", "no-store")),
@@ -80,7 +84,7 @@ def _record(artifact, excerpts, notice, cutoff, basis, inventory_sha):
                        "rights": RIGHTS, "legalNotice": notice}}
 
 
-def _transition(history_dir):
+def _transition(history_dir, *, include_draft=True):
     history = wb.export_cue([HISTORY_INVENTORY])["httpCacheHistory"]
     draft, = (row for row in history["revisions"] if row["revision"] == 14)
     edit = history["editorialRecord"]
@@ -89,6 +93,12 @@ def _transition(history_dir):
         raise ValueError("reviewed January transition changed")
     patch = _pinned(history_dir / "commit-b9ad0d2.patch", edit["patchBytes"], edit["patchSHA256"], "editorial patch")
     _verified_span(patch, edit["technicalSpan"])
+    # The patch may contain contact metadata; only its technical locator is returned.
+    editorial = {"pull": edit["pull"], "merge_at": edit["mergeAt"], "anchor": edit["patch"],
+                 "original_sha256": edit["patchSHA256"], **edit["technicalSpan"],
+                 "answer": "The merged edit adds a conditional no-store exception. This is an editorial change, not a draft upload or RFC publication."}
+    if not include_draft:
+        return None, editorial
     raw = _pinned(history_dir / "draft-ietf-httpbis-cache-14.txt", draft["bytes"], draft["sha256"], DRAFT_14)
     excerpts = [_verified_span(raw, draft[label]) for label in ("mustUnderstand", "changeLog")]
     notice = _section(raw, b"Copyright Notice", rb"^Table of Contents[ \t]*$")["text"]
@@ -97,30 +107,30 @@ def _transition(history_dir):
     record = _record(artifact, excerpts, notice, UPLOAD_CUTOFF,
                      f"After the revision 14 upload date listed in {history['draftHistory']}",
                      sha256(HISTORY_INVENTORY.read_bytes()).hexdigest())
-    # The patch representation may contain contact metadata; only its technical locator leaves this function.
-    editorial = {"pull": edit["pull"], "merge_at": edit["mergeAt"], "anchor": edit["patch"],
-                 "original_sha256": edit["patchSHA256"], **edit["technicalSpan"],
-                 "answer": "The merged edit adds a conditional no-store exception. This is an editorial change, not a draft upload or RFC publication."}
-    return artifact, raw, record, editorial
+    return (artifact, raw, record), editorial
 
 
-def _load(input_dir):
+def _load(input_dir, as_of):
     scout = wb.export_cue([INVENTORY])["webStandardsScout"]
     arc, = (row for row in scout["candidates"] if row["id"] == "http-cache-must-understand")
     if [row["id"] for row in arc["artifacts"]] != list(CUTS):
         raise ValueError("HTTP caching source selection changed")
     inventory_sha = sha256(INVENTORY.read_bytes()).hexdigest()
     originals, records = {}, {}
+    artifacts = []
     for artifact in arc["artifacts"]:
         key = artifact["id"]
+        availability, basis = CUTS[key]
+        if as_of is not None and availability > as_of:
+            continue
+        artifacts.append(artifact)
         raw = _pinned(input_dir / (key + ".txt"), artifact["bytes"], artifact["sha256"], key)
         originals[key] = raw
         excerpts = [_section(raw, f"{number}.  {title}".encode(), rb"^\d+(?:\.\d+)*\.  [A-Za-z]")
                     for number, title in SECTIONS[key]]
         notice = _section(raw, b"Copyright Notice", rb"^Table of Contents[ \t]*$")["text"]
-        availability, basis = CUTS[key]
         records[key] = _record(artifact, excerpts, notice, availability, basis, inventory_sha)
-    return arc, originals, records
+    return arc["questions"], artifacts, originals, records
 
 
 def _commit(db, position, key, record):
@@ -149,15 +159,20 @@ def _read(db, record, raw, key, position):
     return {"source": key, "kind": record["origin"]["kind"], "answer": evidence["claim"]["text"], "citations": verified}
 
 
-def replay(input_dir, *, history_dir=None):
-    arc, originals, records = _load(input_dir)
-    artifacts = arc["artifacts"]
+def replay(input_dir, *, history_dir=None, as_of=None):
+    if as_of in (EDITORIAL_CUTOFF, UPLOAD_CUTOFF) and history_dir is None:
+        raise ValueError("January checkpoints require --history-dir")
+    if as_of is not None and as_of not in {EDITORIAL_CUTOFF, UPLOAD_CUTOFF, *(cut for cut, _ in CUTS.values())}:
+        raise ValueError("select a recorded UTC checkpoint")
+    questions, artifacts, originals, records = _load(input_dir, as_of)
     editorial = None
-    if history_dir is not None:
-        artifact, originals[DRAFT_14], draft, editorial = _transition(history_dir)
-        artifacts = [*artifacts[:2], artifact, *artifacts[2:]]
-        records = {**records, DRAFT_14: draft}
-        records = {row["id"]: records[row["id"]] for row in artifacts}
+    if history_dir is not None and (as_of is None or as_of >= EDITORIAL_CUTOFF):
+        transition, editorial = _transition(history_dir, include_draft=as_of is None or as_of >= UPLOAD_CUTOFF)
+        if transition is not None:
+            artifact, originals[DRAFT_14], draft = transition
+            artifacts.insert(2, artifact)
+            records[DRAFT_14] = draft
+            records = {row["id"]: records[row["id"]] for row in artifacts}
     checkpoints = []
     with TemporaryDirectory(prefix="doozer-http-cache-") as directory:
         db = Path(directory) / "inbox.sqlite"
@@ -186,7 +201,11 @@ def replay(input_dir, *, history_dir=None):
     boundary = ("Selected versions and one verified editorial edit only; no discussion bodies, implementation evidence or model calls."
                 if editorial is not None else
                 "Selected versions only; no intervening versions, discussion, implementation evidence or model calls.")
-    return {"status": "authored-replay-not-semantic-evaluation", "questions": arc["questions"],
+    if as_of is not None:
+        checkpoint, = (row for row in checkpoints if row["cutoff"] == as_of)
+        return {"status": "authored-reader-packet", "questions": list(READER_QUESTIONS),
+                "originals": artifacts, "checkpoint": checkpoint, "boundary": boundary}
+    return {"status": "authored-replay-not-semantic-evaluation", "questions": questions,
             "originals": artifacts, "checkpoints": checkpoints, "boundary": boundary}
 
 
@@ -194,8 +213,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", required=True, type=Path)
     parser.add_argument("--history-dir", type=Path, help="Also check the January edit and draft 14 from pinned local inputs")
+    parser.add_argument("--as-of", help="Print only the reader packet for the given recorded UTC checkpoint")
     args = parser.parse_args(argv)
-    print(json.dumps(replay(args.input_dir, history_dir=args.history_dir), indent=2))
+    try:
+        result = replay(args.input_dir, history_dir=args.history_dir, as_of=args.as_of)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(json.dumps(result, indent=2))
     return 0
 
 

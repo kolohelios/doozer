@@ -2471,6 +2471,15 @@ A position or record mismatch, whole-view hold, or rejected extraction returns J
 with exit status 2; malformed requests fail on standard error. This command
 never creates or updates an inbox.
 
+To compare two selections in the same inbox, add `--before-request PATH` and
+`--before-proposal PATH` alongside the after request and proposal. Both sides
+use one database snapshot and must use the same case, reader query, and label
+lists. Each side can select its own source IDs and reconciliation prefix, and
+its positions and source hashes appear in `sides`. A pending selection, failed
+guard, or rejected proposal makes the comparison unavailable; no partial diff
+is returned. In the cutoff test, comparing prefix 1 to the current view after
+the sign is processed shows a new conflict only at minutes 24–26.
+
 Run the durable regression cases with:
 
 ```sh

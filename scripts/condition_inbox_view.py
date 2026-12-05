@@ -9,7 +9,7 @@ import sqlite3
 
 from scripts import condition_context, condition_item_view as reader, condition_trial as trial
 from scripts import maintenance_proposer as proposer
-from scripts import source_inbox as inbox
+from scripts import source_inbox as inbox, workbench as wb
 
 
 def _validate_positions(at_position, expected):
@@ -38,6 +38,14 @@ def _validate_source_hashes(selected, expected):
 def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, expected_positions=None,
              expected_source_record_sha256=None, **query):
     """Use one read snapshot; selection is not a supersession decision."""
+    state, positions = inbox._reader_state(path)
+    base, value = _select(state, positions, selected, audiences=audiences, routes=routes, at_position=at_position,
+                          expected_positions=expected_positions, expected_source_record_sha256=expected_source_record_sha256)
+    return _render(case, base, value, raw, query)
+
+
+def _select(state, positions, selected, *, audiences, routes, at_position=None, expected_positions=None,
+            expected_source_record_sha256=None):
     if (not isinstance(selected, dict) or not selected
             or any(not isinstance(label, str) or not re.fullmatch(condition_context.LABEL, label)
                    or not isinstance(key, str) or not key for label, key in selected.items())
@@ -45,10 +53,12 @@ def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, 
         raise ValueError("select distinct durable source IDs under exact source labels")
     _validate_positions(at_position, expected_positions)
     _validate_source_hashes(selected, expected_source_record_sha256)
-    state, positions = inbox._reader_state(path, at_position)
+    if at_position is not None:
+        state = wb.reconciliation_prefix(state, at_position)
+        positions = {"reconciliation": at_position, "intake": None}
     if expected_positions is not None and expected_positions != positions:
         return {"status": "position-mismatch", "positions": positions,
-                "expected_positions": dict(expected_positions), "segments": []}
+                "expected_positions": dict(expected_positions), "segments": []}, None
     processed = set(state["processed"])
     pending = sorted(state["received"].keys() - processed) if positions["intake"] is not None else None
     base = {"positions": positions, "reconciliation_position": positions["reconciliation"],
@@ -63,28 +73,62 @@ def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, 
     # pending text to the compiler, even when it was not explicitly selected.
     if unavailable or pending:
         return {**base, "status": "source-selection-unavailable" if unavailable else "pending-intake",
-                "unavailable_sources": unavailable, "segments": []}
+                "unavailable_sources": unavailable, "segments": []}, None
     records = {label: state["received"][key] for label, key in selected.items()}
     unsupported = {label: "unsupported-source-context" for label, record in records.items()
                    if record["kind"] != "document" or record.keys() & {"excerpts", "replyTo", "derivedFrom"}}
     if unsupported:
-        return {**base, "status": "source-selection-unavailable", "unavailable_sources": unsupported, "segments": []}
+        return {**base, "status": "source-selection-unavailable", "unavailable_sources": unsupported, "segments": []}, None
     record_hashes = {label: inbox.state_digest({"source_id": selected[label], "source": record})
                      for label, record in records.items()}
     if expected_source_record_sha256 is not None and expected_source_record_sha256 != record_hashes:
         return {**base, "status": "source-record-mismatch", "source_record_sha256": record_hashes,
                 "mismatched_sources": sorted(label for label in records
                                              if record_hashes[label] != expected_source_record_sha256[label]),
-                "segments": []}
+                "segments": []}, None
     value = {"audiences": audiences, "routes": routes,
              "sources": {label: record["text"] for label, record in records.items()}}
-    return {**reader.timeline(case, value, raw, **query), **base, "source_record_sha256": record_hashes,
+    return {**base, "source_record_sha256": record_hashes,
             "source_anchors": {label: record["anchor"] for label, record in records.items()},
-            "source_sha256": {label: sha256(record["text"].encode()).hexdigest() for label, record in records.items()}}
+            "source_sha256": {label: sha256(record["text"].encode()).hexdigest() for label, record in records.items()}}, value
+
+
+def _render(case, base, value, raw, query):
+    return base if value is None else {**reader.timeline(case, value, raw, **query), **base}
+
+
+def _query(request):
+    return {"audience": request["audience"], "item": request["item"], "first": request.get("first", 0),
+            "last": request.get("last", trial.MAX_MINUTES)}
+
+
+def compare(path, before, before_raw, after, after_raw):
+    """Compare explicit requests against one read-only snapshot of the inbox."""
+    before, after = _validate_request(before), _validate_request(after)
+    query = _query(before)
+    if query != _query(after) or any(before[k] != after[k] for k in ("case", "audiences", "routes")):
+        raise ValueError("comparison requires the same case, query, and label lists")
+    state, positions = inbox._reader_state(path)
+    sides = {}
+    for side, request in (("before", before), ("after", after)):
+        options = {key: value for key, value in request.items() if key not in {*query, "case"}}
+        sides[side] = _select(state, positions, **options)
+    if any(value is None for _, value in sides.values()):
+        return {**query, "status": "comparison-unavailable", "changes": [],
+                "sides": {side: {**base, "status": base.get("status", "not-rendered")}
+                          for side, (base, _) in sides.items()}}
+    left, right = (_render(before["case"], *sides[side], raw, query)
+                   for side, raw in (("before", before_raw), ("after", after_raw)))
+    return {**reader._diff_timelines(left, right, **query),
+            "sides": {side: {key: value for key, value in view.items() if key != "segments"}
+                      for side, view in (("before", left), ("after", right))}}
 
 
 def _read_request(path):
-    request = proposer.parse_proposal(reader._read_comparison_input(path), max_depth=3)
+    return _validate_request(proposer.parse_proposal(reader._read_comparison_input(path), max_depth=3))
+
+
+def _validate_request(request):
     required = {"case", "selected", "audiences", "routes", "audience", "item"}
     optional = {"first", "last", "at_position", "expected_positions", "expected_source_record_sha256"}
     if not isinstance(request, dict) or not required <= request.keys() <= required | optional:
@@ -119,15 +163,23 @@ def main(argv=None):
     parser.add_argument("--db", required=True, type=Path, help="Existing SQLite inbox")
     parser.add_argument("--request", required=True, type=Path, help="JSON timeline query and source ID selection")
     parser.add_argument("--proposal", required=True, type=Path, help="Saved comparison-extraction JSON")
+    parser.add_argument("--before-request", type=Path, help="Optional earlier query and source selection for comparison")
+    parser.add_argument("--before-proposal", type=Path, help="Saved comparison-extraction JSON for the earlier request")
     args = parser.parse_args(argv)
+    if (args.before_request is None) != (args.before_proposal is None):
+        parser.error("--before-request and --before-proposal must be supplied together")
     try:
         request = _read_request(args.request)
         raw = reader._read_comparison_input(args.proposal)
-        result = timeline(args.db, raw=raw, **request)
+        if args.before_request is None:
+            result = timeline(args.db, raw=raw, **request)
+        else:
+            result = compare(args.db, _read_request(args.before_request), reader._read_comparison_input(args.before_proposal),
+                             request, raw)
     except (OSError, ValueError, RecursionError, sqlite3.Error) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, allow_nan=False))
-    return 0 if result["status"] == "timeline" else 2
+    return 0 if result["status"] in {"timeline", "changed", "unchanged"} else 2
 
 
 if __name__ == "__main__":

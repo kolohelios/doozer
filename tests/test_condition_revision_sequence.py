@@ -137,6 +137,63 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertEqual(inbox.activity(path)["positions"], (5, 4))
             self.assertEqual(inbox.check_inbox(path, audit_journal=True)["journal_audit"], "rebuilt-in-memory")
 
+    def test_durable_cli_compares_two_checked_views_from_one_snapshot(self):
+        old, revised, _ = sequence()
+        selection = {"sign": "sign-old", "guide": "guide-old"}
+        before = {"case": "badges", "selected": selection, "at_position": 1, **QUERY,
+                  **{key: old[0][key] for key in ("audiences", "routes")}}
+        after = {key: value for key, value in before.items() if key != "at_position"}
+        after["selected"] = {**selection, "sign": "sign-new"}
+        with TemporaryDirectory() as directory:
+            db, left, left_raw, right, right_raw = (Path(directory) / name for name in
+                                                    ("inbox.sqlite", "before.json", "before-proposal.json",
+                                                     "after.json", "after-proposal.json"))
+            for label, key in selection.items():
+                receive(db, key, old[0]["sources"][label])
+            reconcile(db, *selection.values())
+            receive(db, "sign-new", revised[0]["sources"]["sign"])
+            with patch.object(durable.reader, "timeline", side_effect=AssertionError("rendered an unavailable comparison")):
+                unavailable = durable.compare(db, before, old[1], after, revised[1])
+            self.assertEqual((unavailable["status"], unavailable["changes"]), ("comparison-unavailable", []))
+            self.assertEqual(unavailable["sides"]["before"]["status"], "not-rendered")
+            self.assertEqual(unavailable["sides"]["after"]["unavailable_sources"], {"sign": "not-processed"})
+            self.assertNotIn(revised[0]["sources"]["sign"], json.dumps(unavailable))
+
+            reconcile(db, "sign-new")
+            after["expected_positions"] = {"reconciliation": 2, "intake": 3}
+            with patch.object(inbox, "_reader_state", wraps=inbox._reader_state) as snapshot:
+                result = durable.compare(db, before, old[1], after, revised[1])
+            snapshot.assert_called_once_with(db)
+            self.assertEqual(result["status"], "changed")
+            self.assertEqual(result["sides"]["before"]["positions"], {"reconciliation": 1, "intake": None})
+            self.assertEqual(result["sides"]["after"]["positions"], after["expected_positions"])
+            self.assertEqual(result["sides"]["after"]["source_ids"], after["selected"])
+            changes = [row for row in result["changes"] if "outcome" in row["kinds"]]
+            change, = changes
+            self.assertEqual((change["first"], change["last"], change["after"]["status"]), (24, 26, "contested"))
+            self.assertIsNone(change["after"]["candidate_route"])
+            with patch.object(durable.reader, "timeline", side_effect=AssertionError("rendered a stale comparison")):
+                stale = durable.compare(db, before, old[1], {**after, "expected_positions": {"reconciliation": 1, "intake": 3}},
+                                        revised[1])
+            self.assertEqual((stale["sides"]["after"]["status"], stale["changes"]), ("position-mismatch", []))
+            invalid = durable.compare(db, before, old[1], after, old[1])
+            self.assertEqual((invalid["sides"]["after"]["status"], invalid["changes"]), ("rejected-extraction", []))
+            with self.assertRaisesRegex(ValueError, "same case, query, and label lists"):
+                durable.compare(db, before, old[1], {**after, "last": 36}, revised[1])
+
+            left.write_text(json.dumps(before))
+            left_raw.write_bytes(old[1])
+            right.write_text(json.dumps(after))
+            right_raw.write_bytes(revised[1])
+            paths = (db, left, left_raw, right, right_raw)
+            originals = [path.read_bytes() for path in paths]
+            command = [sys.executable, "-m", "scripts.condition_inbox_view", "--db", str(db), "--request", str(right),
+                       "--proposal", str(right_raw), "--before-request", str(left), "--before-proposal", str(left_raw)]
+            replay = subprocess.run(command, capture_output=True, text=True, timeout=15)
+            self.assertEqual(replay.returncode, 0, replay.stderr)
+            self.assertEqual(json.loads(replay.stdout), result)
+            self.assertEqual([path.read_bytes() for path in paths], originals)
+
     def test_durable_cli_reads_current_hold_and_historical_view_from_saved_files(self):
         snapshots = sequence()
         value, proposal = snapshots[0]

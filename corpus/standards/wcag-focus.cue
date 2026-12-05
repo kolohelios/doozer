@@ -38,6 +38,20 @@ package standards
 	}
 }
 
+// Bind the public archive notice separately from the target it links to.
+wcagMinutesAnnouncement: {
+	url:        "https://lists.w3.org/Archives/Public/w3c-wai-gl/2023JanMar/0310.html"
+	kind:       "mailing-list-announcement"
+	receivedAt: "2023-03-21T17:06:20Z"
+	target:     "https://www.w3.org/2023/03/21-ag-minutes.html"
+	bytes:      7274
+	sha256:     "3c53b2cad37985832184621bff5330f7205535ddfaca65851b67b3f426f01693"
+	spans: {
+		announcement: {startByte: 4966, endByte: 5141, sha256: "aca1c3c3d7eb28c27699644e6b72fe562c4f3b0b5b194263aa7a9423779edf6f"}
+		receipt: {startByte: 5181, endByte: 5281, sha256: "477f6040a91111801804961fa51909070dcb9db8c9d80a375d226646d49ff955"}
+	}
+}
+
 // The meeting date is not a verified availability timestamp for the captured minutes.
 wcagFocusDecision: {
 	status: "metadata-only-retrospective-source-check"

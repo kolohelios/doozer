@@ -1,7 +1,7 @@
 """Check authored WCAG focus summaries against pinned W3C publications."""
 
 import argparse
-from datetime import date
+from datetime import date, datetime, timezone
 from hashlib import sha256
 import html
 import json
@@ -201,10 +201,41 @@ def _calendar_day(value):
     return date.fromisoformat(value)
 
 
-def decision_history(input_dir, *, as_of=None):
-    """Report the retrospective trail or only drafts eligible by publication day."""
+def _minutes_announcement(input_dir, source, cutoff):
+    received = datetime.strptime(source["receivedAt"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    if received.date() > cutoff:
+        return None
+    with (input_dir / "0310.html").open("rb") as stream:
+        raw = stream.read(source["bytes"] + 1)
+    if (len(raw), sha256(raw).hexdigest()) != (source["bytes"], source["sha256"]):
+        raise ValueError("pinned original mismatch: 0310.html")
+    evidence = {}
+    for key in ("announcement", "receipt"):
+        span = source["spans"][key]
+        start, end = span["startByte"], span["endByte"]
+        passage = raw[start:end]
+        if not 0 <= start < end <= len(raw) or sha256(passage).hexdigest() != span["sha256"]:
+            raise ValueError(f"announcement passage mismatch: {key}")
+        evidence[key] = {"anchor": source["url"], **span}
+        if key == "announcement" and f'href="{source["target"]}"'.encode() not in passage:
+            raise ValueError("minutes announcement target mismatch")
+        if key == "receipt":
+            notice = _visible(passage)
+            stamp = datetime.strptime(notice, "Received on %A, %d %B %Y %H:%M:%S UTC").replace(tzinfo=timezone.utc)
+            if stamp != received:
+                raise ValueError("minutes announcement receipt mismatch")
+    return {"kind": source["kind"], "archive_received_at": source["receivedAt"], "target": source["target"],
+            "source_sha256": source["sha256"], "citations": evidence,
+            "answer": "The archive records an announcement linking to the minutes. It does not establish which wording the link served at the time."}
+
+
+def decision_history(input_dir, *, as_of=None, with_announcement=False):
+    """Report the retrospective trail or evidence eligible by publication day."""
+    if with_announcement and as_of is None:
+        raise ValueError("--with-announcement requires --decision-as-of")
     cutoff = _calendar_day(as_of) if as_of is not None else None
-    plan = wb.export_cue([INVENTORY])["wcagFocusDecision"]
+    inventory = wb.export_cue([INVENTORY])
+    plan = inventory["wcagFocusDecision"]
     sources = []
     for key, filename, kind, statements in DECISION_STEPS:
         source = plan[key]
@@ -234,10 +265,14 @@ def decision_history(input_dir, *, as_of=None):
             reader["publication_date"] = source["date"]
         sources.append(reader)
     if cutoff is not None:
-        return {"status": "authored-dated-draft-view" if sources else "no-eligible-drafts",
-                "through_date": as_of, "sources": sources,
-                "decision_rationale": "Not established by the eligible draft passages.",
-                "boundary": "Selected drafts through the stated publication day only. Records with unverified public availability are excluded; absence here does not establish what had been decided."}
+        result = {"status": "authored-dated-draft-view" if sources else "no-eligible-drafts",
+                  "through_date": as_of, "sources": sources,
+                  "decision_rationale": "Not established by the eligible draft passages.",
+                  "boundary": "Selected drafts through the stated publication day only. Records with unverified public availability are excluded; absence here does not establish what had been decided."}
+        if with_announcement and (announcement := _minutes_announcement(input_dir, inventory["wcagMinutesAnnouncement"], cutoff)):
+            result["announcement"] = announcement
+            result["boundary"] += " The archive announcement is separate evidence; its target was not opened."
+        return result
     return {"status": "authored-retrospective-decision-history", "sources": sources,
             "boundary": "Selected drafts and retrospective minutes. The meeting date does not establish when these minutes became public. No final Recommendation, complete rationale, or historical visibility is inferred."}
 
@@ -252,10 +287,13 @@ def main(argv=None):
                            help="Show the scoped example and its conformance limits from the Recommendation")
     selection.add_argument("--decision-history", action="store_true", help="Verify and report the January–May decision trail")
     selection.add_argument("--decision-as-of", metavar="YYYY-MM-DD", help="Show eligible drafts through that day, excluding undated minutes")
+    parser.add_argument("--with-announcement", action="store_true", help="Include the pinned March archive notice in a dated read")
     args = parser.parse_args(argv)
+    if args.with_announcement and args.decision_as_of is None:
+        parser.error("--with-announcement requires --decision-as-of")
     try:
         if args.decision_history or args.decision_as_of is not None:
-            result = decision_history(args.input_dir, as_of=args.decision_as_of)
+            result = decision_history(args.input_dir, as_of=args.decision_as_of, with_announcement=args.with_announcement)
         else:
             result = replay(args.input_dir, publication=args.publication, compare=args.compare,
                             partial_obscuration_example=args.partial_obscuration_example)

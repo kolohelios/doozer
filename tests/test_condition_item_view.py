@@ -109,6 +109,7 @@ class ConditionItemViewTests(unittest.TestCase):
         result = view(args, "permit", 24)
         self.assertEqual((result["status"], result["candidate_route"]), ("candidate-guidance", "basket"))
         self.assertEqual(result["unresolved_sources"], [])
+        self.assertNotIn("overlapping_omitted_rules", result)
         notice, = result["nonapplicable_omitted_rules"]["notice"]
         self.assertEqual((notice["reason"], notice["first"], notice["last"]), ("outside-window", 0, 23))
         for span in (notice["rule"], notice["heading"], *notice["context_spans"].values()):
@@ -121,6 +122,9 @@ class ConditionItemViewTests(unittest.TestCase):
                 self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
                 self.assertEqual(result["unresolved_sources"], ["notice"])
                 self.assertEqual(result["nonapplicable_omitted_rules"], {})
+                omitted, = result["overlapping_omitted_rules"]["notice"]
+                self.assertEqual(omitted, {**notice, "reason": "overlaps-window"})
+                self.assertFalse(any(row["effect"] == "do-not-use" for row in result["rows"]))
 
     def test_all_omissions_must_be_disjoint_and_other_diagnostics_keep_the_hold(self):
         document, rules = block("permit", "basket", "usher", 23)
@@ -137,6 +141,7 @@ class ConditionItemViewTests(unittest.TestCase):
         result = view(packet(notice=(document, [rules[0], wrong_late])), "permit", 24)
         self.assertEqual((result["status"], result["candidate_route"]), ("unresolved-interpretation", None))
         self.assertEqual(result["nonapplicable_omitted_rules"], {})
+        self.assertNotIn("overlapping_omitted_rules", result)
 
     def test_timeline_partitions_inclusive_minutes_and_inspects_once(self):
         _, document, rules, _, _, _ = next(row for row in cases() if row[0] == "new-cutoff-exact")

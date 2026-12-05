@@ -141,12 +141,21 @@ def _prepare(case, value, raw, *, audience, item):
 def _at(prepared, minutes):
     if "fixed" in prepared:
         return prepared["fixed"]
-    omitted = {source: rules for source, rules in prepared["omissions"].items()
-               if all(rule["reason"] == "different-scope" or minutes < rule["first"]
-                      or (rule["last"] is not None and minutes > rule["last"]) for rule in rules)}
-    relevant = {source: status for source, status in prepared["dispositions"].items() if source not in omitted}
+    outside, overlapping = {}, {}
+    for source, rules in prepared["omissions"].items():
+        active = [{**rule, "reason": "overlaps-window"} for rule in rules
+                  if rule["reason"] == "outside-window" and rule["first"] <= minutes
+                  and (rule["last"] is None or minutes <= rule["last"])]
+        if active:
+            overlapping[source] = active
+        else:
+            outside[source] = rules
+    relevant = {source: status for source, status in prepared["dispositions"].items() if source not in outside}
     view = trial.project(prepared["rows"], relevant, audience=prepared["audience"], minutes=minutes)
-    return {**view, **prepared["common"], "nonapplicable_omitted_rules": omitted}
+    result = {**view, **prepared["common"], "nonapplicable_omitted_rules": outside}
+    if overlapping:
+        result["overlapping_omitted_rules"] = overlapping
+    return result
 
 
 def read(case, value, raw, *, audience, minutes, item=None):
@@ -197,8 +206,9 @@ def _change_kinds(before, after):
         kinds.append("applicable-rules")
     if evidence(before) != evidence(after):
         kinds.append("citations")
-    if any(before[key] != after[key] for key in ("unresolved_sources", "unscoped_sources", "available_items",
-                                                  "disjoint_unresolved_sources", "nonapplicable_omitted_rules")):
+    if any(before.get(key) != after.get(key) for key in ("unresolved_sources", "unscoped_sources", "available_items",
+                                                        "disjoint_unresolved_sources", "nonapplicable_omitted_rules",
+                                                        "overlapping_omitted_rules")):
         kinds.append("coverage")
     return kinds or ["presentation"]
 

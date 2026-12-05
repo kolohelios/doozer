@@ -322,8 +322,17 @@ remain entirely visible: the focus indicator in the 2022 draft, the component
 in the Recommendation. The minimum criterion only prohibits entirely hiding
 the component. Each side keeps its own citation and conformance level. These are
 authored links for the selected publications, not a finding that the requirements
-are equivalent. Committee discussion, legal obligations, and conformance
-audits are outside this source check.
+are equivalent. Legal obligations and conformance audits are outside this source check.
+
+The same inventory records a separate decision trail. The [January 25 draft](https://www.w3.org/TR/2023/CRD-WCAG22-20230125/#focus-appearance)
+still lists Focus Appearance at AA. The [March 21 working-group minutes](https://www.w3.org/2023/03/21-ag-minutes#r01)
+record a resolution to move it to AAA, and [a separate resolution](https://www.w3.org/2023/03/21-ag-minutes#r02)
+to explore removing the first part and strengthening the second. The [survey discussion](https://www.w3.org/2023/03/21-ag-minutes#x223)
+raises complexity, but the resolutions do not establish a single agreed reason
+or settle the replacement wording. The [May 17 draft](https://www.w3.org/TR/2023/CRD-WCAG22-20230517/#focus-appearance)
+shows 2.4.13 at AAA before the October Recommendation. The minutes are a
+retrospective record of the meeting, not proof that those exact bytes were
+public on March 21. No minutes text or issue bodies are included in the replay.
 
 Use `--partial-obscuration-example` with the pinned Recommendation to see
 one cited application: a fixed author-created overlay hides part, but not

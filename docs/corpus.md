@@ -314,9 +314,13 @@ nix develop --command python -m scripts.wcag_focus_replay \
   --input-dir LOCAL_ORIGINALS --compare wcag22-cr-20220906 wcag22-rec-20231005
 ```
 
-The comparison follows appearance and minimum obscuration as separate topics
-rather than matching by criterion number. It flags when a reused number covers
-a different topic and keeps each side's own citation and level. These are
+The comparison follows appearance, minimum obscuration, and enhanced
+obscuration as separate topics rather than matching by criterion number.
+Between the 2022 draft and the 2023 Recommendation, all three numbers
+(2.4.11–2.4.13) change topics. The enhanced criterion also changes what must
+remain entirely visible: the focus indicator in the 2022 draft, the component
+in the Recommendation. The minimum criterion only prohibits entirely hiding
+the component. Each side keeps its own citation and conformance level. These are
 authored links for the selected publications, not a finding that the requirements
 are equivalent. Committee discussion, legal obligations, and conformance
 audits are outside this source check.

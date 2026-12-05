@@ -47,6 +47,31 @@ class WcagFocusReplayTests(unittest.TestCase):
                     self.assertEqual(cite["sha256"], sha256(raw[cite["startByte"]:cite["endByte"]]).hexdigest())
                     self.assertNotIn("quote", cite)
 
+    def test_follows_topics_instead_of_matching_criterion_numbers(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            plan = fixture(path)
+            first, second, final = wcag.ANSWERS
+            with patch.object(wcag.wb, "export_cue", return_value=plan):
+                initial = wcag.replay(path, compare=(first, second))["comparison"]
+                self.assertTrue(initial["topics"]["minimum obscuration"]["number_changed"])
+                self.assertFalse(initial["topics"]["focus appearance"]["number_changed"])
+                (path / (first + ".html")).unlink()
+                result = wcag.replay(path, compare=(second, final))
+                self.assertEqual([view["source"] for view in result["views"]], [second, final])
+                transition = result["comparison"]
+                self.assertEqual(transition["numbers_with_changed_topic_coverage"], [
+                    {"number": "2.4.11", "before_topics": ["focus appearance"], "after_topics": ["minimum obscuration"]},
+                ])
+                self.assertTrue(transition["topics"]["focus appearance"]["level_changed"])
+                self.assertFalse(transition["topics"]["minimum obscuration"]["level_changed"])
+                for topic, link in transition["topics"].items():
+                    for side, view in zip(("before", "after"), result["views"], strict=True):
+                        criterion, = (row for row in view["criteria"] if row["fragment"] == link[side])
+                        self.assertTrue(criterion["citation"]["anchor"].endswith("#" + link[side]), topic)
+                with self.assertRaisesRegex(ValueError, "two distinct WCAG publications in chronological order"):
+                    wcag.replay(path, compare=(final, second))
+
     def test_reads_one_publication_without_opening_the_others(self):
         with TemporaryDirectory() as directory:
             path = Path(directory)

@@ -308,8 +308,18 @@ and was marked at risk; minimum obscuration had its own criterion, 2.4.12
 (Minimum), and Focus Appearance is 2.4.13 (AAA). None of these publications
 establishes an organization's conformance commitment. Use `--publication`
 with an inventory ID to inspect one publication without reading later files.
-Committee discussion, legal obligations, and conformance audits are outside
-this source check.
+
+```sh
+nix develop --command python -m scripts.wcag_focus_replay \
+  --input-dir LOCAL_ORIGINALS --compare wcag22-cr-20220906 wcag22-rec-20231005
+```
+
+The comparison follows appearance and minimum obscuration as separate topics
+rather than matching by criterion number. It flags when a reused number covers
+a different topic and keeps each side's own citation and level. These are
+authored links for the selected publications, not a finding that the requirements
+are equivalent. Committee discussion, legal obligations, and conformance
+audits are outside this source check.
 
 ## Initial cases
 

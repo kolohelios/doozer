@@ -2,15 +2,16 @@
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from scripts import condition_inbox_view as durable, condition_item_view as reader, source_inbox as inbox
+from scripts import condition_inbox_text, condition_inbox_view as durable, condition_item_view as reader, source_inbox as inbox
 from test_condition_item_view import packet
-from test_condition_transfer import block
+from test_condition_transfer import block, cases
 
 
 QUERY = {"audience": "visitor", "item": "permit", "first": 0, "last": 35}
@@ -258,6 +259,84 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
                 self.assertEqual((changed_view["status"], changed_view["changes"]), ("unchanged", []))
                 mismatch = durable.compare(db, request, raw, request, raw, expected_receipt=saved)
             self.assertEqual((mismatch["reason"], mismatch["changes"]), ("receipt-view-mismatch", []))
+
+    def test_compact_cli_preserves_conflict_windows_and_literal_evidence(self):
+        value, raw = sequence()[1]
+        selected = {"sign": "sign-new", "guide": "guide-old"}
+        request = {"case": "badges", "selected": selected, **QUERY,
+                   **{key: value[key] for key in ("audiences", "routes")}}
+        with TemporaryDirectory() as directory:
+            db, query, proposal = (Path(directory) / name for name in ("inbox.sqlite", "query.json", "proposal.json"))
+            for label, key in selected.items():
+                receive(db, key, value["sources"][label])
+            reconcile(db, *selected.values())
+            query.write_text(json.dumps(request))
+            proposal.write_bytes(raw)
+            paths = (db, query, proposal)
+            originals = [path.read_bytes() for path in paths]
+            command = [sys.executable, "-m", "scripts.condition_inbox_view", "--db", str(db), "--request", str(query),
+                       "--proposal", str(proposal), "--format", "text"]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual([path.read_bytes() for path in paths], originals)
+            findings, evidence = result.stdout.split("\nLiteral evidence ", 1)
+            self.assertTrue(findings.startswith("permit / visitor — whole minutes before closing (inclusive)"))
+            early, conflict, late = re.split(r"\n(?=24–26:|27–35:)", findings)
+            self.assertIn("0–23: Candidate route: usher", early)
+            self.assertTrue(conflict.startswith("24–26: Conflicting guidance; no route recommended"))
+            self.assertIn("Source rule: Use basket", conflict)
+            self.assertIn("Source rule: Use usher", conflict)
+            self.assertNotIn("Candidate route", conflict)
+            self.assertTrue(late.startswith("27–35: Candidate route: basket"))
+            self.assertIn('sign: "sign-new" at "fixture://permit/sign"', findings)
+            refs = re.findall(r"\[E(\d+)\]", findings)
+            spans = re.findall(r"^  \[E(\d+)\] (\S+) \[(\d+):(\d+)\] (.*)$", evidence, re.MULTILINE)
+            self.assertEqual(set(refs), {number for number, *_ in spans})
+            self.assertGreater(len(refs), len(spans))
+            self.assertEqual(len(spans), len({tuple(span[1:]) for span in spans}))
+            for _, source, first, end, quote in spans:
+                literal = value["sources"][source].encode()[int(first):int(end)]
+                self.assertEqual(json.loads(quote).encode(), literal)
+
+            receive(db, "guide-new", sequence()[2][0]["sources"]["guide"])
+            held = subprocess.run(command, capture_output=True, text=True, timeout=15)
+            self.assertEqual(held.returncode, 2, held.stderr)
+            self.assertIn('Pending intake: "guide-new"', held.stdout)
+            self.assertIn("No timeline: pending-intake", held.stdout)
+            self.assertNotIn("Candidate route", held.stdout)
+            self.assertNotIn("Literal evidence", held.stdout)
+
+    def test_compact_view_keeps_query_specific_omissions_and_scope(self):
+        _, text, rules, _, _, _ = next(case for case in cases() if case[0] == "new-cutoff-exact")
+        tokens, token_rules = block("token", "tray", "steward", 17)
+        value, raw = packet(sign=(text, rules[:-1]), guide=(tokens, token_rules[1:]))
+        selected = {"sign": "sign-old", "guide": "guide-old"}
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "inbox.sqlite"
+            for label, key in selected.items():
+                receive(db, key, value["sources"][label])
+            reconcile(db, *selected.values())
+            view = durable.timeline(db, "badges", selected, raw, audiences=value["audiences"], routes=value["routes"],
+                                    **QUERY, at_position=1)
+            rendered = condition_inbox_text.render(view, audience="visitor", item="permit")
+            self.assertIn("Historical intake and pending coverage are not reconstructed", rendered)
+            blocked, answered = rendered.split("\n24–35: ")
+            self.assertIn("0–23: Unresolved interpretation; no route recommended", blocked)
+            self.assertIn("Unresolved sources: sign", blocked)
+            self.assertRegex(blocked, r"guide: unresolved, but for different scopes: token / visitor \[E\d+\]")
+            self.assertTrue(answered.startswith("Candidate route: basket"))
+            self.assertRegex(answered, r"sign: omitted rule \[E\d+\] does not block this window \(outside window; permit / visitor")
+            self.assertIn("window-antecedent", answered)
+            self.assertNotIn("Unresolved sources: sign", answered)
+
+            _, complete = packet(sign=(text, rules), guide=(tokens, token_rules[1:]))
+            view = durable.timeline(db, "badges", selected, complete, audiences=value["audiences"], routes=value["routes"], **QUERY)
+            rendered = condition_inbox_text.render(view, audience="visitor", item="permit")
+            early, late = rendered.split("\n24–35: ")
+            self.assertIn("0–23: Candidate route: usher", early)
+            self.assertIn("Source rule: Do not use basket", early)
+            self.assertTrue(late.startswith("Candidate route: basket"))
+            self.assertNotIn("Source rule: Do not use basket", late)
 
     def test_durable_cli_reads_current_hold_and_historical_view_from_saved_files(self):
         snapshots = sequence()

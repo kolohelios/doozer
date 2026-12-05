@@ -2471,6 +2471,15 @@ A position or record mismatch, whole-view hold, or rejected extraction returns J
 with exit status 2; malformed requests fail on standard error. This command
 never creates or updates an inbox.
 
+Add `--format text` for a compact single timeline. It puts the inclusive
+minute windows and their outcomes first, followed by source rules, coverage
+notes, and references to a shared evidence list. Each reference gives the
+source label, exact quote (JSON escaped), and byte range; the selected source
+list gives the durable ID and anchor. Identical spans within one source are
+shown once, but quotes from distinct sources stay distinct. A source rule in
+a contested or unresolved window is not a recommendation. Text preserves the
+same holds and exit status; comparisons and receipts still use JSON.
+
 To compare two selections in the same inbox, add `--before-request PATH` and
 `--before-proposal PATH` alongside the after request and proposal. Both sides
 use one database snapshot and must use the same case, reader query, and label

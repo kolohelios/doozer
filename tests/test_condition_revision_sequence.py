@@ -279,17 +279,39 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertIn("Selected source records changed: sign", output)
             self.assertIn("Historical intake and pending coverage are not reconstructed", output)
             self.assertIn('sign: "sign-new" at "fixture://permit/sign"', output)
-            details, evidence = output.split("\nLiteral evidence ", 1)
-            spans = re.findall(r"^  \[E(\d+)\] (before|after)/(\S+) \[(\d+):(\d+)\] (.*)$", evidence, re.MULTILINE)
-            self.assertEqual(set(re.findall(r"\[E(\d+)\]", details)), {number for number, *_ in spans})
-            for _, side, source, first, end, quote in spans:
-                value = old[0] if side == "before" else revised[0]
-                self.assertEqual(json.loads(quote).encode(), value["sources"][source].encode()[int(first):int(end)])
+            def check_evidence(rendered):
+                details, evidence = rendered.split("\nLiteral evidence ", 1)
+                spans = re.findall(r"^  \[E(\d+)\] (before|after|both)/(\S+) \[(\d+):(\d+)\] (.*)$", evidence, re.MULTILINE)
+                self.assertEqual(set(re.findall(r"\[E(\d+)\]", details)), {number for number, *_ in spans})
+                guides = {}
+                for number, side, source, first, end, quote in spans:
+                    for value in {"before": [old[0]], "after": [revised[0]], "both": [old[0], revised[0]]}[side]:
+                        self.assertEqual(json.loads(quote).encode(), value["sources"][source].encode()[int(first):int(end)])
+                    if source == "guide":
+                        self.assertNotIn((first, end, quote), guides.setdefault(side, {}))
+                        guides[side][first, end, quote] = number
+                return guides
+
+            shared = check_evidence(output)
+            self.assertEqual(set(shared), {"both"})
+            self.assertTrue(shared["both"])
             same_outcome = run(last=23)
             self.assertIn("Reader outcomes unchanged; see other changes below", same_outcome)
             self.assertIn("0–23: Changed source rule windows, evidence", same_outcome)
             self.assertIn("Source rule: Use usher (minutes 0–26)", same_outcome)
             self.assertNotIn("Changed reader outcome", same_outcome)
+
+            inbox.receive(db, "guide-copy", {"kind": "document", "text": revised[0]["sources"]["guide"],
+                                              "anchor": "fixture://reissued/guide", "scope": "permit returns"})
+            reconcile(db, "guide-copy")
+            after["selected"]["guide"] = "guide-copy"
+            reissued = run()
+            self.assertIn("Selected source records changed: guide, sign", reissued)
+            separate = check_evidence(reissued)
+            self.assertEqual(set(separate), {"before", "after"})
+            self.assertEqual(separate["before"].keys(), shared["both"].keys())
+            self.assertEqual(separate["after"].keys(), shared["both"].keys())
+            self.assertTrue(set(separate["before"].values()).isdisjoint(separate["after"].values()))
 
     def test_compact_comparison_keeps_quote_only_changes_distinct(self):
         document, rules = block("permit", "basket", "usher", 23)
@@ -307,6 +329,9 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
         output = condition_inbox_text.render_comparison(result)
         self.assertIn("24–35: Changed evidence", output)
         self.assertNotIn("source rule windows", output)
+        self.assertIn("before/sign", output)
+        self.assertIn("after/sign", output)
+        self.assertIn("both/sign", output)
 
     def test_compact_comparison_reports_replaced_record_without_a_guidance_change(self):
         (value, raw), _, _ = sequence()

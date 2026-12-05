@@ -147,6 +147,46 @@ class WcagFocusReplayTests(unittest.TestCase):
                     with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                         wcag.decision_history(path, as_of=invalid)
 
+    def test_archive_announcement_does_not_make_target_text_eligible(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            key, filename, kind, _ = wcag.DECISION_STEPS[0]
+            draft = b'<section id="focus-appearance">Draft fixture.</section>'
+            (path / filename).write_bytes(draft)
+            plan = {key: {"kind": kind, "date": "2023-01-25", "url": "https://example.invalid/draft",
+                          "bytes": len(draft), "sha256": sha256(draft).hexdigest(),
+                          "spans": {"focus-appearance": {"startByte": 0, "endByte": len(draft), "sha256": sha256(draft).hexdigest()}}},
+                    "meeting": {}, "after": {"date": "2023-05-17"}}
+            target = "https://example.invalid/minutes"
+            link = f'<a href="{target}">Meeting minutes</a>'.encode()
+            receipt = b"<p>Received on Tuesday, 21 March 2023 17:06:20 UTC</p>"
+            raw = link + receipt
+            announcement = {"kind": "mailing-list-announcement", "url": "https://example.invalid/archive", "target": target,
+                            "receivedAt": "2023-03-21T17:06:20Z", "bytes": len(raw), "sha256": sha256(raw).hexdigest(),
+                            "spans": {"announcement": {"startByte": 0, "endByte": len(link), "sha256": sha256(link).hexdigest()},
+                                      "receipt": {"startByte": len(link), "endByte": len(raw), "sha256": sha256(receipt).hexdigest()}}}
+            with patch.object(wcag.wb, "export_cue", return_value={"wcagFocusDecision": plan,
+                                                                   "wcagMinutesAnnouncement": announcement}):
+                early = wcag.decision_history(path, as_of="2023-03-20", with_announcement=True)
+                self.assertNotIn("announcement", early)
+                self.assertNotIn(target, str(early))
+                (path / "0310.html").write_bytes(raw)
+                dated = wcag.decision_history(path, as_of="2023-03-21", with_announcement=True)
+                self.assertEqual(dated["sources"], early["sources"])
+                self.assertEqual(dated["decision_rationale"], early["decision_rationale"])
+                shown = dated["announcement"]
+                self.assertEqual((shown["kind"], shown["archive_received_at"], shown["target"]),
+                                 ("mailing-list-announcement", "2023-03-21T17:06:20Z", target))
+                self.assertNotIn("Level AAA", str(dated))
+                for cite in shown["citations"].values():
+                    self.assertEqual(cite["sha256"], sha256(raw[cite["startByte"]:cite["endByte"]]).hexdigest())
+                announcement["receivedAt"] = "2023-03-21T17:06:21Z"
+                with self.assertRaisesRegex(ValueError, "announcement receipt mismatch"):
+                    wcag.decision_history(path, as_of="2023-03-21", with_announcement=True)
+                (path / "0310.html").write_bytes(raw + b" ")
+                with self.assertRaisesRegex(ValueError, "pinned original mismatch: 0310.html"):
+                    wcag.decision_history(path, as_of="2023-03-21", with_announcement=True)
+
     def test_partial_obscuration_distinguishes_criterion_from_conformance(self):
         with TemporaryDirectory() as directory:
             path = Path(directory)

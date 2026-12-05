@@ -351,6 +351,14 @@ March 21 read shows the January AA draft alone; a May 17 read also shows the
 May AAA draft. Neither read supplies a rationale or claims that no decision
 had been made. Use `--decision-history` for the separate retrospective record.
 
+A [public archive announcement](https://lists.w3.org/Archives/Public/w3c-wai-gl/2023JanMar/0310.html)
+links to the minutes and records receipt on March 21 at 17:06:20 UTC. Save
+that pinned archive page as `0310.html` and add `--with-announcement` to a
+`--decision-as-of` read to show this separate evidence. The reader checks the
+link and receipt as byte ranges in the archive page. It does not open the
+minutes or infer which wording the link served then. The announcement is
+also withheld on earlier days.
+
 Use `--partial-obscuration-example` with the pinned Recommendation to see
 one cited application: a fixed author-created overlay hides part, but not
 all, of a focused component. Under the stated assumptions, this meets

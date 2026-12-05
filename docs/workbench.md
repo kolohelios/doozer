@@ -2458,8 +2458,16 @@ positions and no timeline. For a historical read the expectation must match
 `at_position` and use `null` intake. A match does not clear pending intake or
 prove that source content is identical across different inboxes.
 
+To check the selected records too, copy `source_record_sha256` from a prior
+result into the request as `expected_source_record_sha256`. These hashes
+include the immutable source ID and its full stored record, including anchor
+and scope. They differ from `source_sha256`, which hashes only the text.
+A mismatch identifies the affected proposal labels and returns no timeline.
+Pending or unavailable sources are handled first; their records are not
+hashed for the response. This does not bind the entire inbox or the proposal.
+
 A rendered timeline exits zero, including timelines with contested segments.
-A position mismatch, whole-view hold, or rejected extraction returns JSON
+A position or record mismatch, whole-view hold, or rejected extraction returns JSON
 with exit status 2; malformed requests fail on standard error. This command
 never creates or updates an inbox.
 

@@ -212,6 +212,26 @@ Working Draft and Candidate Recommendation retain their own publication
 status. This is a no-change control for that rule only, not an assertion
 that the rest of the publications match or that a browser implements them.
 
+#### HTML dialogs: getter changes, state algorithm stays the same
+
+The [offline dialog comparison](../scripts/html_dialog_replay.py) reads the
+three pinned WHATWG source snapshots as local files named by their inventory
+IDs, with `.html` suffixes. It checks each source hash and both cited byte
+ranges before printing an authored answer. The output cites source bytes
+without reproducing the original passages.
+
+```sh
+nix develop --command python -m scripts.html_dialog_replay --input-dir LOCAL_ORIGINALS
+```
+
+The January merge made `closedBy` reflect the content attribute, limited to
+known values. The February merge made the getter return the computed state's
+keyword, and the August merge kept that getter passage. The selected state
+algorithm is byte-identical across all three snapshots. That supports a
+specific getter change, not a claim that all dismissal behavior stayed the
+same or that any browser shipped the change at merge time. The comparison
+uses no browser tests or committee discussion and makes no model calls.
+
 ## Initial cases
 
 | Scenario | Main probes |

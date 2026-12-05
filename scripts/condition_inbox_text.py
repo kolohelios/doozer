@@ -67,13 +67,18 @@ def _sources(view):
 
 
 class _Evidence:
-    def __init__(self):
+    def __init__(self, shared_sources=()):
+        self.shared_sources = shared_sources
         self.spans = {}
 
     def details(self, view, *, side=None):
         def ref(source, span):
-            key = (side, source, span["startByte"], span["endByte"], span["quote"])
-            return f"[E{self.spans.setdefault(key, len(self.spans) + 1)}]"
+            # Only ignore the side when the full selected record is the same.
+            key = (None if source in self.shared_sources else side, source,
+                   span["startByte"], span["endByte"], span["quote"])
+            number, uses = self.spans.setdefault(key, (len(self.spans) + 1, set()))
+            uses.add(side)
+            return f"[E{number}]"
 
         def contexts(source, links):
             return "; ".join(f"{kind} {ref(source, span)}" for kind, span in sorted(links.items()))
@@ -109,7 +114,8 @@ class _Evidence:
     def appendix(self):
         if self.spans:
             yield "\nLiteral evidence (byte ranges are start inclusive, end exclusive)"
-        for (side, source, first, end, quote), number in self.spans.items():
+        for (_, source, first, end, quote), (number, uses) in self.spans.items():
+            side = "both" if len(uses) > 1 else next(iter(uses))
             label = f"{side}/{source}" if side else source
             yield f"  [E{number}] {label} [{first}:{end}] {_literal(quote)}"
 
@@ -129,9 +135,10 @@ def render(result, *, audience, item):
     return "\n".join([*lines, *evidence.appendix()])
 
 
-def _changed_records(sides):
+def _compare_records(sides):
     before, after = (sides[side]["source_record_sha256"] for side in ("before", "after"))
-    return [label for label in sorted(before.keys() | after.keys()) if before.get(label) != after.get(label)]
+    shared = {label for label in before.keys() & after.keys() if before[label] == after[label]}
+    return shared, sorted((before.keys() | after.keys()) - shared)
 
 
 def _change_labels(change):
@@ -156,8 +163,10 @@ def render_comparison(result):
     lines = [_heading(result["audience"], result["item"]),
              f"Compared window: {_minutes(result['first'], result['last'])} minutes"]
     sides = result.get("sides", {})
-    evidence = _Evidence()
-    if result["status"] == "comparison-unavailable":
+    unavailable = result["status"] == "comparison-unavailable"
+    shared, changed = ((), []) if unavailable else _compare_records(sides)
+    evidence = _Evidence(shared)
+    if unavailable:
         lines.append("Comparison unavailable; no diff")
         if "reason" in result:
             lines.append(f"  {result['reason']}")
@@ -167,8 +176,8 @@ def render_comparison(result):
             lines.append("No rendered timeline changes in this window")
         elif not any("outcome" in change["kinds"] for change in changes):
             lines.append("Reader outcomes unchanged; see other changes below")
-        if labels := _changed_records(sides):
-            lines.append("Selected source records changed: " + ", ".join(labels))
+        if changed:
+            lines.append("Selected source records changed: " + ", ".join(changed))
         if result.get("comparison_receipt") == "matched":
             lines.append("Comparison receipt matched")
         for change in changes:

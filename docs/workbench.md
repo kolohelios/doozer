@@ -2494,8 +2494,10 @@ applicable rules, evidence, or coverage. When the same route and instruction
 apply on both sides but their stated time windows differ, the text flags that
 separately from quote-only changes. The text also lists changed source
 records even when the rendered timelines match. Evidence references identify
-which side supplied the quote, so the same source label can point to different
-records. An unavailable comparison shows why it is blocked, not a partial diff.
+which side supplied the quote. The appendix uses `both/` only when both sides
+cite the same byte span from the same stored record under the same label. A
+reissued record keeps its own reference even if the text is identical. An
+unavailable comparison shows why it is blocked, not a partial diff.
 
 Add `--emit-comparison-receipt` in JSON mode to print a receipt instead of the diff. Save
 that JSON and pass it back with `--comparison-receipt PATH` to verify a replay.

@@ -79,7 +79,7 @@ def _select(state, positions, selected, *, audiences, routes, at_position=None, 
                    if record["kind"] != "document" or record.keys() & {"excerpts", "replyTo", "derivedFrom"}}
     if unsupported:
         return {**base, "status": "source-selection-unavailable", "unavailable_sources": unsupported, "segments": []}, None
-    record_hashes = {label: inbox.state_digest({"source_id": selected[label], "source": record})
+    record_hashes = {label: inbox.source_record_digest(selected[label], record)
                      for label, record in records.items()}
     if expected_source_record_sha256 is not None and expected_source_record_sha256 != record_hashes:
         return {**base, "status": "source-record-mismatch", "source_record_sha256": record_hashes,

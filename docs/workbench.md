@@ -2411,6 +2411,23 @@ In JSON, resolve each citation's `source` label through `source_ids` and
 `source_anchors` for the same timeline or comparison side. Durable citations
 omit the compiler's synthetic anchors. A record change is reported separately
 from changes to rendered guidance and quoted evidence.
+To verify a quote against the inbox, copy the citation's `startByte` and
+`endByte`, and take `source_ids` and `source_record_sha256` for its label from
+the same timeline or comparison side. Pin that side's observed reconciliation
+position to check what was processed there:
+
+```sh
+nix develop --command python -m scripts.source_inbox --db INBOX.sqlite \
+  source-span --source-id ID --expected-source-record-sha256 HASH \
+  --byte-range START END --at-position POSITION
+```
+
+`source-span` returns only the selected quote and its provenance. The range is
+half-open and measured in UTF-8 bytes. A record mismatch, unprocessed source,
+excerpt set, or out-of-bounds or split UTF-8 range returns no quote and exits 2.
+This is a literal check of one source, not a replay of the full timeline or
+its intake coverage.
+
 The adapter does not choose the newest version or infer that it supersedes another.
 The current view withholds while intake is pending, even if the query still
 selects the old documents. Pending text never enters the compiler. After

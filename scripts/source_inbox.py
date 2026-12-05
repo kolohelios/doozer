@@ -233,6 +233,10 @@ def state_digest(state):
     return hashlib.sha256(provenance.encoded(state).encode()).hexdigest()
 
 
+def source_record_digest(source_id, record):
+    return state_digest({"source_id": source_id, "source": record})
+
+
 def _recovery_operands(kind, payload, expected_state_sha256):
     operands = {kind: payload}
     if expected_state_sha256 is not None:
@@ -1078,6 +1082,36 @@ def show_source(path, source_id, *, at_position=None):
                            "boundary": "Retained source only; not a verdict about authority or support."}, positions)
 
 
+def source_span(path, source_id, *, start, end, expected_source_record_sha256, at_position=None):
+    """Read exact retained UTF-8 bytes from a processed whole-text source."""
+    wb.validate("#ID", source_id)
+    expected = expected_source_record_sha256
+    if not isinstance(expected, str) or len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+        raise ValueError("expected source record hash must be a lowercase SHA-256")
+    if type(start) is not int or type(end) is not int or not 0 <= start < end:
+        raise ValueError("source span requires 0 <= start < end")
+    state, positions = _reader_state(path, at_position)
+    status = _source_status(state, source_id, at_position)
+    result = {"source_id": source_id, "status": status, "startByte": start, "endByte": end,
+              "boundary": "Literal retained text only; not a verdict about authority or support."}
+    if status != "processed":
+        return _reader_result(result, positions)
+    record = state["received"][source_id]
+    if "excerpts" in record:
+        return _reader_result({**result, "status": "unsupported-excerpts"}, positions)
+    if source_record_digest(source_id, record) != expected:
+        return _reader_result({**result, "status": "source-record-mismatch"}, positions)
+    raw = record["text"].encode()
+    if end > len(raw):
+        return _reader_result({**result, "status": "invalid-byte-range"}, positions)
+    try:
+        quote = raw[start:end].decode()
+    except UnicodeDecodeError:
+        return _reader_result({**result, "status": "invalid-byte-range"}, positions)
+    return _reader_result({**result, "status": "source-span", "anchor": record["anchor"],
+                           "source_record_sha256": expected, "quote": quote}, positions)
+
+
 def _source_processing_history(state, source_id):
     events = []
     for position, entry in enumerate(state["journal"], 1):
@@ -1349,10 +1383,14 @@ def main(argv=None):
     source_diff.add_argument("--check-citations", action="store_true", help="Check whether active before-source quotes occur in the after text")
     source_view = modes.add_parser("show-source", help="Show one processed source and its retained metadata")
     source_view.add_argument("--source-id", required=True)
+    span = modes.add_parser("source-span", help="Read exact bytes from a hash-checked processed source")
+    span.add_argument("--source-id", required=True)
+    span.add_argument("--expected-source-record-sha256", required=True)
+    span.add_argument("--byte-range", type=int, nargs=2, required=True, metavar=("START", "END"))
     source_search = modes.add_parser("search-sources", help="Find processed sources by words in their retained text")
     source_search.add_argument("--query", required=True)
     source_search.add_argument("--limit", type=int, default=10)
-    for reader in (trail, search, browse_mode, scope_list, usage, versions, source_view, source_search, source_diff):
+    for reader in (trail, search, browse_mode, scope_list, usage, versions, source_view, span, source_search, source_diff):
         reader.add_argument("--at-position", type=int, help="Read a recorded reconciliation prefix, not historical intake")
     comparison = modes.add_parser("compare", help="Compare lexical search or exact scope at two reconciliation positions")
     comparison.add_argument("--query", help="Lexical query; omit to compare all claims under --scope")
@@ -1490,6 +1528,14 @@ def main(argv=None):
                                          pending_after=args.pending_after, check_citations=args.check_citations), indent=2))
     elif args.mode == "show-source":
         print(json.dumps(show_source(args.db, args.source_id, at_position=args.at_position), indent=2))
+    elif args.mode == "source-span":
+        try:
+            result = source_span(args.db, args.source_id, start=args.byte_range[0], end=args.byte_range[1],
+                                 expected_source_record_sha256=args.expected_source_record_sha256, at_position=args.at_position)
+        except (ValueError, OSError, sqlite3.Error) as error:
+            parser.error(str(error))
+        print(json.dumps(result, indent=2))
+        return 0 if result["status"] == "source-span" else 2
     elif args.mode == "source-usage":
         print(json.dumps(source_usage(args.db, args.source_id, at_position=args.at_position,
                                       processing_history=args.processing_history), indent=2))

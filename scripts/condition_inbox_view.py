@@ -94,7 +94,18 @@ def _select(state, positions, selected, *, audiences, routes, at_position=None, 
 
 
 def _render(case, base, value, raw, query):
-    return base if value is None else {**reader.timeline(case, value, raw, **query), **base}
+    if value is None:
+        return base
+    rendered = reader.timeline(case, value, raw, **query)
+    segments = []
+    for segment in rendered["segments"]:
+        view = segment["view"]
+        # The compiler uses fixture anchors. Durable citations resolve their
+        # source label through this side's source_ids and source_anchors instead.
+        rows = [{**row, "citations": [{key: value for key, value in cite.items() if key != "anchor"}
+                                     for cite in row["citations"]]} for row in view["rows"]]
+        segments.append({**segment, "view": {**view, "rows": rows}})
+    return {**rendered, **base, "segments": segments}
 
 
 def _query(request):

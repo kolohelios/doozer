@@ -2407,7 +2407,11 @@ not automatic extraction or an inference that the later source has authority.
 The same sequence also runs through a disposable SQLite inbox. The read-only
 [adapter](../scripts/condition_inbox_view.py) maps proposal labels to exact
 caller-selected source IDs and exposes their recorded anchors and text hashes.
-It does not choose the newest version or infer that it supersedes another.
+In JSON, resolve each citation's `source` label through `source_ids` and
+`source_anchors` for the same timeline or comparison side. Durable citations
+omit the compiler's synthetic anchors. A record change is reported separately
+from changes to rendered guidance and quoted evidence.
+The adapter does not choose the newest version or infer that it supersedes another.
 The current view withholds while intake is pending, even if the query still
 selects the old documents. Pending text never enters the compiler. After
 processing, the selected sources reproduce the explicit-snapshot timelines.
@@ -2514,7 +2518,8 @@ An input or view mismatch exits 2 with no diff. Pending or unavailable sides
 still block the comparison before verification. Receipts verify the structured
 comparison, not its text rendering. Receipts saved before the reader exposed
 omissions that overlap the requested window may fail view verification there,
-even when the recommendation is unchanged.
+even when the recommendation is unchanged. Receipts for views that included
+synthetic citation anchors also detect their removal as a view change.
 
 A receipt for two pinned prefixes can still match after restore and replay.
 A receipt for a current view will not match after its positions advance, even

@@ -1,0 +1,68 @@
+package standards
+
+#WebScoutArtifact: {
+	id:        string
+	kind:      "working-draft" | "candidate-recommendation" | "published-rfc" | "internet-draft" | "merged-source"
+	dateLabel: string
+	url:       string & =~"^https://"
+	bytes:     int & >0
+	sha256:    string & =~"^[a-f0-9]{64}$"
+}
+
+#WebScoutCandidate: {
+	id: string
+	artifacts: [#WebScoutArtifact, #WebScoutArtifact, ...#WebScoutArtifact]
+	locators: [string & =~"^https://", ...string & =~"^https://"]
+	reuseReference: string & =~"^https://"
+	questions: [string, string]
+}
+
+// External metadata only. Date labels identify artifacts, not proven visibility cutoffs.
+webStandardsScout: {
+	status:      "metadata-only-not-a-replay-or-reuse-approval"
+	inspectedOn: "2026-12-05"
+	candidates: [...#WebScoutCandidate] & [
+		{
+			id: "css-cascade-layer-order"
+			artifacts: [
+				{id: "css-cascade-5-wd-20210119", kind: "working-draft", dateLabel: "19 January 2021", url: "https://www.w3.org/TR/2021/WD-css-cascade-5-20210119/", bytes: 241943, sha256: "e397aa958eea75ea4063b7af7e9e0edb198538a2cb33f6cbc189accf369b0d26"},
+				{id: "css-cascade-5-cr-20220113", kind: "candidate-recommendation", dateLabel: "13 January 2022", url: "https://www.w3.org/TR/2022/CR-css-cascade-5-20220113/", bytes: 328235, sha256: "1fe27cdb69e4990a801bdad630d4bea755b4d472ff9aa23bf07f743056a3a2a1"},
+			]
+			locators: ["https://www.w3.org/TR/2022/CR-css-cascade-5-20220113/#cascade-layering", "https://github.com/w3c/csswg-drafts/issues/4971"]
+			reuseReference: "https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document"
+			questions: [
+				"For declarations in the same origin and context, which of two layers wins for normal declarations? Which wins if both are important? Did this change between the selected publications?",
+				"Do the selected publications establish which deployed browser versions follow that layer ordering?",
+			]
+		},
+		{
+			id: "http-cache-must-understand"
+			artifacts: [
+				{id: "rfc7234", kind: "published-rfc", dateLabel: "June 2014", url: "https://www.rfc-editor.org/rfc/rfc7234.txt", bytes: 90647, sha256: "1d084238ae6692d1e3322fa0850dbb9596812332d92b76d9a815c5ed9b600dea"},
+				{id: "draft-cache-13", kind: "internet-draft", dateLabel: "14 December 2020 (header)", url: "https://www.ietf.org/archive/id/draft-ietf-httpbis-cache-13.txt", bytes: 99331, sha256: "9f26db833689d94b437f3d93a6f58760837701e4207f766b4eff970b978d0ab8"},
+				{id: "draft-cache-19", kind: "internet-draft", dateLabel: "10 September 2021 (header)", url: "https://www.ietf.org/archive/id/draft-ietf-httpbis-cache-19.txt", bytes: 108946, sha256: "2f1f8e6602d9b9c599325ba467f2a5cbefc81155c7b2316671d64c157cc3907d"},
+				{id: "rfc9111", kind: "published-rfc", dateLabel: "June 2022", url: "https://www.rfc-editor.org/rfc/rfc9111.txt", bytes: 84477, sha256: "aeb52adb3279d5f23dae34f68af11bd5cef0a0aff7ffcd014c9ca93c5302cf3e"},
+			]
+			locators: ["https://www.rfc-editor.org/rfc/rfc9111.html#name-must-understand", "https://datatracker.ietf.org/doc/draft-ietf-httpbis-cache/history/"]
+			reuseReference: "https://trustee.ietf.org/license-info"
+			questions: [
+				"What does RFC 9111 say about ignoring no-store when must-understand is also present, and is the same exception stated in the selected earlier draft?",
+				"Do the selected standards establish that a particular deployed intermediary will apply the exception?",
+			]
+		},
+		{
+			id: "html-dialog-closedby"
+			artifacts: [
+				{id: "html-10737-merge", kind: "merged-source", dateLabel: "15 January 2025 (merge)", url: "https://raw.githubusercontent.com/whatwg/html/8029d4f2782f78fd23540484d960f8ba25798600/source", bytes: 7313709, sha256: "039d9b00da83bf6fc50d5232aed24b761def44587a5c0e3e88b2dc67e9e4e5c4"},
+				{id: "html-11015-merge", kind: "merged-source", dateLabel: "27 February 2025 (merge)", url: "https://raw.githubusercontent.com/whatwg/html/ec17802cdff3122c9a0e20a393d134ab61c98763/source", bytes: 7335962, sha256: "643f27b655f9bb07c1bf270987f0a344b95bb8e0c41e88f788bea13d75058c68"},
+				{id: "html-11326-merge", kind: "merged-source", dateLabel: "27 August 2025 (merge)", url: "https://raw.githubusercontent.com/whatwg/html/4e71f6ea6f042afec2f1be6408cba46d0fdfc2a4/source", bytes: 7423920, sha256: "019e8ce1c72f1b90b3bf994367047fb89ec89794ce1bab4c33bb1c9cbce5dd31"},
+			]
+			locators: ["https://github.com/whatwg/html/pull/10737", "https://github.com/whatwg/html/pull/11015", "https://github.com/whatwg/html/pull/11326"]
+			reuseReference: "https://whatwg.org/ipr-policy"
+			questions: [
+				"What does the closedBy IDL getter return in the selected January and February source versions? Distinguish the getter from the attribute and the actual dismissal behavior.",
+				"Do the merge snapshots establish when a named browser shipped the changed getter?",
+			]
+		},
+	]
+}

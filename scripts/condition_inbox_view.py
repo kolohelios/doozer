@@ -102,8 +102,10 @@ def _query(request):
             "last": request.get("last", trial.MAX_MINUTES)}
 
 
-def compare(path, before, before_raw, after, after_raw):
+def compare(path, before, before_raw, after, after_raw, *, emit_receipt=False, expected_receipt=None):
     """Compare explicit requests against one read-only snapshot of the inbox."""
+    if emit_receipt and expected_receipt is not None:
+        raise ValueError("choose either receipt emission or verification")
     before, after = _validate_request(before), _validate_request(after)
     query = _query(before)
     if query != _query(after) or any(before[k] != after[k] for k in ("case", "audiences", "routes")):
@@ -117,11 +119,33 @@ def compare(path, before, before_raw, after, after_raw):
         return {**query, "status": "comparison-unavailable", "changes": [],
                 "sides": {side: {**base, "status": base.get("status", "not-rendered")}
                           for side, (base, _) in sides.items()}}
+    inputs = None
+    if emit_receipt or expected_receipt is not None:
+        bindings = {side: {"request": request, "proposal_sha256": sha256(raw).hexdigest(), "selection": sides[side][0]}
+                    for side, request, raw in (("before", before, before_raw), ("after", after, after_raw))}
+        inputs = {"status": "receipt", "version": "conditional-inbox-comparison-v1",
+                  "inputs_sha256": proposer.digest(bindings)}
+        if expected_receipt is not None and (not isinstance(expected_receipt, dict)
+                                             or set(expected_receipt) != {*inputs, "view_sha256"}
+                                             or any(expected_receipt[key] != value for key, value in inputs.items())):
+            return _receipt_mismatch(query, "receipt-input-mismatch")
     left, right = (_render(before["case"], *sides[side], raw, query)
                    for side, raw in (("before", before_raw), ("after", after_raw)))
-    return {**reader._diff_timelines(left, right, **query),
-            "sides": {side: {key: value for key, value in view.items() if key != "segments"}
-                      for side, view in (("before", left), ("after", right))}}
+    result = {**reader._diff_timelines(left, right, **query),
+              "sides": {side: {key: value for key, value in view.items() if key != "segments"}
+                        for side, view in (("before", left), ("after", right))}}
+    if inputs is None or result["status"] == "comparison-unavailable":
+        return result
+    receipt = {**inputs, "view_sha256": proposer.digest({"before": left, "after": right, "comparison": result})}
+    if emit_receipt:
+        return receipt
+    if receipt != expected_receipt:
+        return _receipt_mismatch(query, "receipt-view-mismatch")
+    return {**result, "comparison_receipt": "matched"}
+
+
+def _receipt_mismatch(query, reason):
+    return {**query, "status": "comparison-unavailable", "changes": [], "reason": reason}
 
 
 def _read_request(path):
@@ -165,21 +189,31 @@ def main(argv=None):
     parser.add_argument("--proposal", required=True, type=Path, help="Saved comparison-extraction JSON")
     parser.add_argument("--before-request", type=Path, help="Optional earlier query and source selection for comparison")
     parser.add_argument("--before-proposal", type=Path, help="Saved comparison-extraction JSON for the earlier request")
+    receipts = parser.add_mutually_exclusive_group()
+    receipts.add_argument("--emit-comparison-receipt", action="store_true", help="Print a receipt instead of the diff")
+    receipts.add_argument("--comparison-receipt", type=Path, help="Verify a saved inbox comparison receipt")
     args = parser.parse_args(argv)
     if (args.before_request is None) != (args.before_proposal is None):
         parser.error("--before-request and --before-proposal must be supplied together")
+    if args.before_request is None and (args.emit_comparison_receipt or args.comparison_receipt is not None):
+        parser.error("comparison receipts require both before inputs")
     try:
         request = _read_request(args.request)
         raw = reader._read_comparison_input(args.proposal)
         if args.before_request is None:
             result = timeline(args.db, raw=raw, **request)
         else:
+            expected = None
+            if args.comparison_receipt is not None:
+                expected = proposer.parse_proposal(reader._read_comparison_input(args.comparison_receipt), max_depth=2)
+                if not isinstance(expected, dict):
+                    raise ValueError("comparison receipt must be a JSON object")
             result = compare(args.db, _read_request(args.before_request), reader._read_comparison_input(args.before_proposal),
-                             request, raw)
+                             request, raw, emit_receipt=args.emit_comparison_receipt, expected_receipt=expected)
     except (OSError, ValueError, RecursionError, sqlite3.Error) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, allow_nan=False))
-    return 0 if result["status"] in {"timeline", "changed", "unchanged"} else 2
+    return 0 if result["status"] in {"timeline", "changed", "unchanged", "receipt"} else 2
 
 
 if __name__ == "__main__":

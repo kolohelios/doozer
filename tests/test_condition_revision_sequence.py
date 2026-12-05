@@ -101,6 +101,17 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             # Restore the conflict without deleting the guide's later receipt.
             conflict = render(1, at_position=2)
             agreed = render(2)
+            common = {"case": "badges", **QUERY, **{key: snapshots[0][0][key] for key in ("audiences", "routes")}}
+            before = {**common, "selected": selections[1], "at_position": 2}
+            after = {**common, "selected": selections[2]}
+
+            def compare(after_request, **options):
+                return durable.compare(path, before, snapshots[1][1], after_request, snapshots[2][1], **options)
+
+            pinned = {**after, "at_position": 3}
+            historical_receipt = compare(pinned, emit_receipt=True)
+            current_receipt = compare(after, emit_receipt=True)
+            self.assertEqual(compare(after, expected_receipt=current_receipt)["comparison_receipt"], "matched")
             saved = inbox.snapshot(path)
             request = {"baseRevision": saved["state"]["revision"], "targetPosition": 2,
                        "reason": "Restore the contested cutoff for recovery testing."}
@@ -113,6 +124,9 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
                                  ("source-selection-unavailable", ["guide-new"], {"guide": "not-processed"}, []))
                 self.assertEqual(pending["positions"], {"reconciliation": 4, "intake": 4})
                 self.assertEqual(render(1)["status"], "pending-intake")
+                held = compare(after, expected_receipt=current_receipt)
+                self.assertEqual((held["status"], held["changes"]), ("comparison-unavailable", []))
+                self.assertEqual(held["sides"]["after"]["pending"], ["guide-new"])
                 stale = render(2, expected_positions=agreed["positions"])
                 self.assertEqual(stale, {"status": "position-mismatch", "positions": {"reconciliation": 4, "intake": 4},
                                          "expected_positions": agreed["positions"], "segments": []})
@@ -134,6 +148,9 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertEqual(render(2, expected_positions=current["positions"]), current)
             self.assertEqual(render(2, at_position=3, expected_positions={"reconciliation": 3, "intake": None})["segments"],
                              agreed["segments"])
+            self.assertEqual(compare(pinned, expected_receipt=historical_receipt)["comparison_receipt"], "matched")
+            mismatch = compare(after, expected_receipt=current_receipt)
+            self.assertEqual((mismatch["reason"], mismatch["changes"]), ("receipt-input-mismatch", []))
             self.assertEqual(inbox.activity(path)["positions"], (5, 4))
             self.assertEqual(inbox.check_inbox(path, audit_journal=True)["journal_audit"], "rebuilt-in-memory")
 
@@ -176,7 +193,7 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
                 stale = durable.compare(db, before, old[1], {**after, "expected_positions": {"reconciliation": 1, "intake": 3}},
                                         revised[1])
             self.assertEqual((stale["sides"]["after"]["status"], stale["changes"]), ("position-mismatch", []))
-            invalid = durable.compare(db, before, old[1], after, old[1])
+            invalid = durable.compare(db, before, old[1], after, old[1], emit_receipt=True)
             self.assertEqual((invalid["sides"]["after"]["status"], invalid["changes"]), ("rejected-extraction", []))
             with self.assertRaisesRegex(ValueError, "same case, query, and label lists"):
                 durable.compare(db, before, old[1], {**after, "last": 36}, revised[1])
@@ -192,7 +209,55 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             replay = subprocess.run(command, capture_output=True, text=True, timeout=15)
             self.assertEqual(replay.returncode, 0, replay.stderr)
             self.assertEqual(json.loads(replay.stdout), result)
+            emitted = subprocess.run([*command, "--emit-comparison-receipt"], capture_output=True, text=True, timeout=15)
+            self.assertEqual(emitted.returncode, 0, emitted.stderr)
+            receipt = Path(directory) / "receipt.json"
+            receipt.write_text(emitted.stdout)
+            verified = subprocess.run([*command, "--comparison-receipt", str(receipt)],
+                                      capture_output=True, text=True, timeout=15)
+            self.assertEqual(verified.returncode, 0, verified.stderr)
+            self.assertEqual(json.loads(verified.stdout), {**result, "comparison_receipt": "matched"})
+            self.assertEqual(receipt.read_text(), emitted.stdout)
             self.assertEqual([path.read_bytes() for path in paths], originals)
+            right_raw.write_bytes(revised[1] + b"\n")
+            mismatch = subprocess.run([*command, "--comparison-receipt", str(receipt)],
+                                      capture_output=True, text=True, timeout=15)
+            self.assertEqual(mismatch.returncode, 2, mismatch.stderr)
+            self.assertEqual(json.loads(mismatch.stdout), {**QUERY, "status": "comparison-unavailable", "changes": [],
+                                                          "reason": "receipt-input-mismatch"})
+
+    def test_durable_receipt_detects_drift_when_diff_stays_empty(self):
+        (value, raw), _, _ = sequence()
+        selected = {"sign": "sign-old", "guide": "guide-old"}
+        request = {"case": "badges", "selected": selected, **QUERY,
+                   **{key: value[key] for key in ("audiences", "routes")}}
+        with TemporaryDirectory() as directory:
+            db, other = (Path(directory) / name for name in ("inbox.sqlite", "other.sqlite"))
+            for path, anchor in ((db, "fixture://permit/"), (other, "fixture://different/")):
+                for label, key in selected.items():
+                    inbox.receive(path, key, {"kind": "document", "text": value["sources"][label],
+                                              "anchor": anchor + label, "scope": "permit returns"})
+                reconcile(path, *selected.values())
+                view = durable.compare(path, request, raw, request, raw)
+                self.assertEqual((view["status"], view["changes"]), ("unchanged", []))
+            saved = durable.compare(db, request, raw, request, raw, emit_receipt=True)
+            with patch.object(durable.reader, "timeline", side_effect=AssertionError("mismatched inputs reached renderer")):
+                mismatch = durable.compare(other, request, raw, request, raw, expected_receipt=saved)
+            self.assertEqual((mismatch["reason"], mismatch["changes"]), ("receipt-input-mismatch", []))
+
+            original = durable.reader.timeline
+
+            def drift(*args, **kwargs):
+                view = original(*args, **kwargs)
+                for segment in view["segments"]:
+                    segment["view"]["notice"] = "Different rendering on both sides."
+                return view
+
+            with patch.object(durable.reader, "timeline", side_effect=drift):
+                changed_view = durable.compare(db, request, raw, request, raw)
+                self.assertEqual((changed_view["status"], changed_view["changes"]), ("unchanged", []))
+                mismatch = durable.compare(db, request, raw, request, raw, expected_receipt=saved)
+            self.assertEqual((mismatch["reason"], mismatch["changes"]), ("receipt-view-mismatch", []))
 
     def test_durable_cli_reads_current_hold_and_historical_view_from_saved_files(self):
         snapshots = sequence()

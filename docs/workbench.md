@@ -2478,7 +2478,7 @@ source label, exact quote (JSON escaped), and byte range; the selected source
 list gives the durable ID and anchor. Identical spans within one source are
 shown once, but quotes from distinct sources stay distinct. A source rule in
 a contested or unresolved window is not a recommendation. Text preserves the
-same holds and exit status; comparisons and receipts still use JSON.
+same holds and exit status.
 
 To compare two selections in the same inbox, add `--before-request PATH` and
 `--before-proposal PATH` alongside the after request and proposal. Both sides
@@ -2489,7 +2489,13 @@ guard, or rejected proposal makes the comparison unavailable; no partial diff
 is returned. In the cutoff test, comparing prefix 1 to the current view after
 the sign is processed shows a new conflict only at minutes 24–26.
 
-Add `--emit-comparison-receipt` to print a receipt instead of the diff. Save
+With `--format text`, comparisons separate reader outcomes from changes to
+applicable rules, evidence, or coverage. The text also lists changed source
+records even when the rendered timelines match. Evidence references identify
+which side supplied the quote, so the same source label can point to different
+records. An unavailable comparison shows why it is blocked, not a partial diff.
+
+Add `--emit-comparison-receipt` in JSON mode to print a receipt instead of the diff. Save
 that JSON and pass it back with `--comparison-receipt PATH` to verify a replay.
 The receipt binds the parsed requests, exact proposal bytes, observed positions,
 and selected source records. It also hashes both full timelines and their diff,

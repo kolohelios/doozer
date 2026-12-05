@@ -187,7 +187,7 @@ def main(argv=None):
     parser.add_argument("--db", required=True, type=Path, help="Existing SQLite inbox")
     parser.add_argument("--request", required=True, type=Path, help="JSON timeline query and source ID selection")
     parser.add_argument("--proposal", required=True, type=Path, help="Saved comparison-extraction JSON")
-    parser.add_argument("--format", choices=("json", "text"), default="json", help="Use text for a compact single timeline")
+    parser.add_argument("--format", choices=("json", "text"), default="json", help="Use text for a compact timeline or comparison")
     parser.add_argument("--before-request", type=Path, help="Optional earlier query and source selection for comparison")
     parser.add_argument("--before-proposal", type=Path, help="Saved comparison-extraction JSON for the earlier request")
     receipts = parser.add_mutually_exclusive_group()
@@ -196,8 +196,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if (args.before_request is None) != (args.before_proposal is None):
         parser.error("--before-request and --before-proposal must be supplied together")
-    if args.format == "text" and args.before_request is not None:
-        parser.error("text format is only available for a single timeline")
+    if args.format == "text" and args.emit_comparison_receipt:
+        parser.error("receipt emission requires JSON format")
     if args.before_request is None and (args.emit_comparison_receipt or args.comparison_receipt is not None):
         parser.error("comparison receipts require both before inputs")
     try:
@@ -216,7 +216,10 @@ def main(argv=None):
     except (OSError, ValueError, RecursionError, sqlite3.Error) as error:
         parser.error(str(error))
     if args.format == "text":
-        print(condition_inbox_text.render(result, audience=request["audience"], item=request["item"]))
+        if args.before_request is None:
+            print(condition_inbox_text.render(result, audience=request["audience"], item=request["item"]))
+        else:
+            print(condition_inbox_text.render_comparison(result))
     else:
         print(json.dumps(result, indent=2, allow_nan=False))
     return 0 if result["status"] in {"timeline", "changed", "unchanged", "receipt"} else 2

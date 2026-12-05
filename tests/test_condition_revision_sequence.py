@@ -218,6 +218,10 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
                                       capture_output=True, text=True, timeout=15)
             self.assertEqual(verified.returncode, 0, verified.stderr)
             self.assertEqual(json.loads(verified.stdout), {**result, "comparison_receipt": "matched"})
+            text_command = [*command, "--format", "text", "--comparison-receipt", str(receipt)]
+            text_verified = subprocess.run(text_command, capture_output=True, text=True, timeout=15)
+            self.assertEqual(text_verified.returncode, 0, text_verified.stderr)
+            self.assertIn("Comparison receipt matched", text_verified.stdout)
             self.assertEqual(receipt.read_text(), emitted.stdout)
             self.assertEqual([path.read_bytes() for path in paths], originals)
             right_raw.write_bytes(revised[1] + b"\n")
@@ -226,6 +230,88 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertEqual(mismatch.returncode, 2, mismatch.stderr)
             self.assertEqual(json.loads(mismatch.stdout), {**QUERY, "status": "comparison-unavailable", "changes": [],
                                                           "reason": "receipt-input-mismatch"})
+            text_mismatch = subprocess.run(text_command, capture_output=True, text=True, timeout=15)
+            self.assertEqual(text_mismatch.returncode, 2, text_mismatch.stderr)
+            self.assertIn("receipt-input-mismatch", text_mismatch.stdout)
+            self.assertNotIn("Literal evidence", text_mismatch.stdout)
+
+    def test_compact_comparison_separates_outcomes_evidence_and_pending_intake(self):
+        old, revised, _ = sequence()
+        with TemporaryDirectory() as directory:
+            db, left, left_raw, right, right_raw = (Path(directory) / name for name in
+                                                    ("inbox.sqlite", "before.json", "before-proposal.json",
+                                                     "after.json", "after-proposal.json"))
+            selection = {"sign": "sign-old", "guide": "guide-old"}
+            for label, key in selection.items():
+                receive(db, key, old[0]["sources"][label])
+            reconcile(db, *selection.values())
+            receive(db, "sign-new", revised[0]["sources"]["sign"])
+            before = {"case": "badges", **QUERY, "selected": selection, "at_position": 1,
+                      **{key: old[0][key] for key in ("audiences", "routes")}}
+            after = {key: value for key, value in before.items() if key != "at_position"}
+            after["selected"] = {**selection, "sign": "sign-new"}
+            left_raw.write_bytes(old[1])
+            right_raw.write_bytes(revised[1])
+            command = [sys.executable, "-m", "scripts.condition_inbox_view", "--db", str(db), "--request", str(right),
+                       "--proposal", str(right_raw), "--before-request", str(left), "--before-proposal", str(left_raw), "--format", "text"]
+
+            def run(*, last=35, code=0):
+                left.write_text(json.dumps({**before, "last": last}))
+                right.write_text(json.dumps({**after, "last": last}))
+                paths = (db, left, left_raw, right, right_raw)
+                originals = [path.read_bytes() for path in paths]
+                result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual([path.read_bytes() for path in paths], originals)
+                return result.stdout
+
+            held = run(code=2)
+            self.assertIn("Comparison unavailable; no diff", held)
+            self.assertIn('Pending intake: "sign-new"', held)
+            self.assertIn("sign: not-processed", held)
+            self.assertNotIn("Candidate route", held)
+            self.assertNotIn("Literal evidence", held)
+            reconcile(db, "sign-new")
+            output = run()
+            self.assertEqual(re.findall(r"^([\d–]+): Changed .*reader outcome.*$", output, re.MULTILINE), ["24–26"])
+            self.assertIn("Before: Candidate route: basket", output)
+            self.assertIn("After: Conflicting guidance; no route recommended", output)
+            self.assertIn("Selected source records changed: sign", output)
+            self.assertIn("Historical intake and pending coverage are not reconstructed", output)
+            self.assertIn('sign: "sign-new" at "fixture://permit/sign"', output)
+            details, evidence = output.split("\nLiteral evidence ", 1)
+            spans = re.findall(r"^  \[E(\d+)\] (before|after)/(\S+) \[(\d+):(\d+)\] (.*)$", evidence, re.MULTILINE)
+            self.assertEqual(set(re.findall(r"\[E(\d+)\]", details)), {number for number, *_ in spans})
+            for _, side, source, first, end, quote in spans:
+                value = old[0] if side == "before" else revised[0]
+                self.assertEqual(json.loads(quote).encode(), value["sources"][source].encode()[int(first):int(end)])
+            evidence_only = run(last=23)
+            self.assertIn("Reader outcomes unchanged; see other changes below", evidence_only)
+            self.assertIn("0–23: Changed evidence", evidence_only)
+            self.assertNotIn("Changed reader outcome", evidence_only)
+
+    def test_compact_comparison_reports_replaced_record_without_a_guidance_change(self):
+        (value, raw), _, _ = sequence()
+        selection = {"sign": "sign-old", "guide": "guide-old"}
+        before = {"case": "badges", "selected": selection, "at_position": 1, **QUERY,
+                  **{key: value[key] for key in ("audiences", "routes")}}
+        after = {key: option for key, option in before.items() if key != "at_position"}
+        after["selected"] = {**selection, "sign": "sign-copy"}
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "inbox.sqlite"
+            for label, key in selection.items():
+                receive(db, key, value["sources"][label])
+            reconcile(db, *selection.values())
+            inbox.receive(db, "sign-copy", {"kind": "document", "text": value["sources"]["sign"],
+                                             "anchor": "fixture://reissued/sign", "scope": "permit returns"})
+            reconcile(db, "sign-copy")
+            result = durable.compare(db, before, raw, after, raw)
+            self.assertEqual((result["status"], result["changes"]), ("unchanged", []))
+            output = condition_inbox_text.render_comparison(result)
+            self.assertIn("No rendered timeline changes in this window", output)
+            self.assertIn("Selected source records changed: sign", output)
+            self.assertIn('sign: "sign-old" at "fixture://permit/sign"', output)
+            self.assertIn('sign: "sign-copy" at "fixture://reissued/sign"', output)
 
     def test_durable_receipt_detects_drift_when_diff_stays_empty(self):
         (value, raw), _, _ = sequence()

@@ -243,7 +243,9 @@ and shared caches, then gives the conditional exception and cautions that
 it does not establish cacheability. It also preserves the privacy caveat.
 The questions and cited ranges are unchanged. Matching citations verified
 where the answer came from; they did not show that the first answer was
-complete.
+complete. Both packets now link RFC passages to their rendered sections for
+navigation. The byte ranges and hashes still refer to the pinned plain-text
+originals, not the HTML pages.
 
 #### CSS cascade layers: no-change control
 

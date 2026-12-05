@@ -151,6 +151,18 @@ def _commit(db, position, key, record):
                  analysis={"assertions": [claim]}, route={"action": "analyze"})
 
 
+def _section_link(source, anchor, excerpt):
+    """Add a reader link without changing the text representation used for offsets."""
+    if source not in {"rfc7234", "rfc9111"} or anchor != f"https://www.rfc-editor.org/rfc/{source}.txt":
+        return {}
+    heading = excerpt["text"].split("\n", 1)[0].rstrip(" \t")
+    for number, title in SECTIONS[source]:
+        if heading == f"{number}.  {title}":
+            return {"section": f"{number} {title}",
+                    "section_url": f"https://www.rfc-editor.org/rfc/{source}.html#section-{number}"}
+    return {}
+
+
 def _read(db, record, raw, key, position):
     evidence = inbox.evidence(db, key + "-view", at_position=position, locate_quotes=True)
     if evidence["status"] != "active-claim" or evidence["claim"]["scope"] != key:
@@ -162,7 +174,8 @@ def _read(db, record, raw, key, position):
         if (cite["source"] != key or cite["anchor"] != record["anchor"] or cite["coverage"] != "processed"
                 or cite["quote_locations"]["matches"] != [span] or cite["quote"].encode() != literal):
             raise ValueError(f"citation failed direct verification: {key}")
-        verified.append({**span, "anchor": cite["anchor"], "sha256": sha256(literal).hexdigest()})
+        verified.append({**span, "anchor": cite["anchor"], "sha256": sha256(literal).hexdigest(),
+                         **_section_link(key, cite["anchor"], excerpt)})
     return {"source": key, "kind": record["origin"]["kind"], "answer": evidence["claim"]["text"], "citations": verified}
 
 
@@ -199,7 +212,9 @@ def originals_packet(input_dir, *, as_of, history_dir=None):
         sources.append({"source": key, "kind": origin["kind"], "anchor": record["anchor"],
                         "original_sha256": origin["bodySHA256"], "available_at_checkpoint": origin["versionNotBefore"],
                         "attribution": origin["attribution"], "rights": origin["rights"],
-                        "notice": origin["legalNotice"], "excerpts": record["excerpts"]})
+                        "notice": origin["legalNotice"],
+                        "excerpts": [{**excerpt, **_section_link(key, record["anchor"], excerpt)}
+                                     for excerpt in record["excerpts"]]})
     result = {"status": "originals-reader-packet", "cutoff": as_of, "questions": list(READER_QUESTIONS),
               "sources": sources, "boundary": "Selected original passages only; no implementation evidence or reconstructed discussion."}
     if editorial is not None:

@@ -20,6 +20,17 @@ class HttpCacheReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "one exact heading"):
             pilot._section(original + b"5.2.2.3.  no-store\n", b"5.2.2.3.  no-store", rb"^5\.2\.2\.4\.")
 
+    def test_section_links_do_not_replace_the_byte_range_anchor(self):
+        raw = b"5.2.2.3.  must-understand\n\nSynthetic rule.\n\n5.2.2.4.  no-cache\n"
+        excerpt = pilot._section(raw, b"5.2.2.3.  must-understand", rb"^5\.2\.2\.4\.")
+        anchor = "https://www.rfc-editor.org/rfc/rfc9111.txt"
+        metadata = pilot._section_link("rfc9111", anchor, excerpt)
+        self.assertEqual(metadata, {"section": "5.2.2.3 must-understand",
+                                    "section_url": "https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2.3"})
+        self.assertEqual(pilot._section_link("rfc7234", anchor, excerpt), {})
+        self.assertEqual(pilot._section_link("rfc7234", anchor.replace("9111", "7234"), excerpt), {})
+        self.assertEqual(raw[excerpt["startByte"]:excerpt["endByte"]], excerpt["text"].encode())
+
     def test_january_transition_keeps_the_editorial_edit_out_of_older_checkpoints(self):
         with TemporaryDirectory() as directory:
             inputs = Path(directory)
@@ -120,7 +131,8 @@ class HttpCacheReplayTests(unittest.TestCase):
                        + "\n\n".join(f"{number}.  {title}\n\n   Synthetic section {number}." for number, title in sections)
                        + "\n\n7.  End\n").encode()
                 (inputs / f"{key}.txt").write_bytes(raw)
-                artifacts.append({"id": key, "url": f"https://example.invalid/{key}", "bytes": len(raw),
+                url = f"https://www.rfc-editor.org/rfc/{key}.txt" if key.startswith("rfc") else f"https://example.invalid/{key}"
+                artifacts.append({"id": key, "url": url, "bytes": len(raw),
                                   "sha256": sha256(raw).hexdigest(), "kind": "internet-draft" if key.startswith("draft") else "published-rfc"})
             arc = {"id": "http-cache-must-understand", "artifacts": artifacts, "questions": ["Q1", "Q2"]}
             with patch.object(pilot.wb, "export_cue", return_value={"webStandardsScout": {"candidates": [arc]}}):
@@ -138,7 +150,16 @@ class HttpCacheReplayTests(unittest.TestCase):
                 self.assertIn("does not itself make the response cacheable", answer)
                 self.assertIn("not a reliable or sufficient privacy guarantee", answer)
                 baseline = pilot.originals_packet(inputs, as_of=final["cutoff"])
-                self.assertEqual([source["source"] for source in baseline["sources"]], ["rfc9111"])
+                source, = baseline["sources"]
+                self.assertEqual(source["source"], "rfc9111")
+                for (number, title), cite, excerpt in zip(pilot.SECTIONS["rfc9111"], final["selected"]["citations"],
+                                                          source["excerpts"], strict=True):
+                    self.assertEqual(cite["anchor"], source["anchor"])
+                    self.assertEqual(cite["section"], f"{number} {title}")
+                    self.assertEqual(cite["section_url"], f"https://www.rfc-editor.org/rfc/rfc9111.html#section-{number}")
+                    self.assertEqual((cite["section"], cite["section_url"]), (excerpt["section"], excerpt["section_url"]))
+                    self.assertEqual(cite["sha256"], excerpt["sha256"])
+                self.assertNotIn("section_url", replay["checkpoints"][1]["selected"]["citations"][0])
                 self.assertNotIn("editorial_locator", baseline)
                 self.assertNotIn(final["deployment_answer"], str(baseline))
                 self.assertEqual([c["published_source"] for c in replay["checkpoints"]], ["rfc7234"] * 3 + ["rfc9111"])

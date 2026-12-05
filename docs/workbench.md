@@ -2480,6 +2480,19 @@ guard, or rejected proposal makes the comparison unavailable; no partial diff
 is returned. In the cutoff test, comparing prefix 1 to the current view after
 the sign is processed shows a new conflict only at minutes 24–26.
 
+Add `--emit-comparison-receipt` to print a receipt instead of the diff. Save
+that JSON and pass it back with `--comparison-receipt PATH` to verify a replay.
+The receipt binds the parsed requests, exact proposal bytes, observed positions,
+and selected source records. It also hashes both full timelines and their diff,
+so a rendering change can fail verification even when the diff stays empty.
+An input or view mismatch exits 2 with no diff. Pending or unavailable sides
+still block the comparison before verification.
+
+A receipt for two pinned prefixes can still match after restore and replay.
+A receipt for a current view will not match after its positions advance, even
+if the guidance is unchanged. The receipt does not bind the entire inbox or
+establish that the extraction is correct, complete, or authoritative.
+
 Run the durable regression cases with:
 
 ```sh

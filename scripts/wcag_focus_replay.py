@@ -179,6 +179,54 @@ def replay(input_dir, *, publication=None, compare=None, partial_obscuration_exa
     return result
 
 
+DECISION_STEPS = (
+    ("before", "CRD-WCAG22-20230125.html", "candidate-recommendation-draft", {
+        "focus-appearance": ("draft-rule", "The January draft lists Focus Appearance as 2.4.11, Level AA."),
+    }),
+    ("meeting", "march-minutes.html", "working-group-minutes", {
+        "x223": ("reported-concern", "The discussion raises complexity. It does not establish a single agreed reason for the move."),
+        "r01": ("resolution", "The working group resolves to move Focus Appearance to Level AAA."),
+        "r02": ("resolution-to-explore", "The working group resolves to explore removing the first part and strengthening the second, not to adopt final wording."),
+    }),
+    ("after", "CRD-WCAG22-20230517.html", "candidate-recommendation-draft", {
+        "focus-appearance": ("draft-rule", "The May draft lists Focus Appearance as 2.4.13, Level AAA."),
+    }),
+)
+
+
+def decision_history(input_dir):
+    """Report a retrospective decision trail, not a historical visibility replay."""
+    plan = wb.export_cue([INVENTORY])["wcagFocusDecision"]
+    sources = []
+    for key, filename, kind, statements in DECISION_STEPS:
+        source = plan[key]
+        if source["kind"] != kind or source["spans"].keys() != statements.keys():
+            raise ValueError(f"reviewed decision selection changed: {key}")
+        with (input_dir / filename).open("rb") as stream:
+            raw = stream.read(source["bytes"] + 1)
+        if (len(raw), sha256(raw).hexdigest()) != (source["bytes"], source["sha256"]):
+            raise ValueError(f"pinned original mismatch: {filename}")
+        entries = []
+        for fragment, (role, answer) in statements.items():
+            span = source["spans"][fragment]
+            start, end = span["startByte"], span["endByte"]
+            passage = raw[start:end]
+            tag = b"p" if key == "meeting" else b"section"
+            opening = rb"<" + tag + rb'\b[^>]*\bid=(?:"' + re.escape(fragment.encode()) + rb'"|' + re.escape(fragment.encode()) + rb'(?=[\s>]))[^>]*>'
+            if (not 0 <= start < end <= len(raw) or sha256(passage).hexdigest() != span["sha256"]
+                    or not re.match(opening, passage) or not passage.endswith(b"</" + tag + b">")):
+                raise ValueError(f"decision passage mismatch: {key}/{fragment}")
+            entries.append({"role": role, "answer": answer, "citation": {"anchor": source["url"] + "#" + fragment, **span}})
+        reader = {"source": source["url"], "kind": kind, "source_sha256": source["sha256"], "entries": entries}
+        if key == "meeting":
+            reader.update(meeting_date=source["date"], minutes_publication_date=None)
+        else:
+            reader["publication_date"] = source["date"]
+        sources.append(reader)
+    return {"status": "authored-retrospective-decision-history", "sources": sources,
+            "boundary": "Selected drafts and retrospective minutes. The meeting date does not establish when these minutes became public. No final Recommendation, complete rationale, or historical visibility is inferred."}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, required=True)
@@ -187,10 +235,14 @@ def main(argv=None):
     selection.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"), help="Compare topics in two selected publications")
     selection.add_argument("--partial-obscuration-example", action="store_true",
                            help="Show the scoped example and its conformance limits from the Recommendation")
+    selection.add_argument("--decision-history", action="store_true", help="Verify and report the January–May decision trail")
     args = parser.parse_args(argv)
     try:
-        result = replay(args.input_dir, publication=args.publication, compare=args.compare,
-                        partial_obscuration_example=args.partial_obscuration_example)
+        if args.decision_history:
+            result = decision_history(args.input_dir)
+        else:
+            result = replay(args.input_dir, publication=args.publication, compare=args.compare,
+                            partial_obscuration_example=args.partial_obscuration_example)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

@@ -91,6 +91,44 @@ class WcagFocusReplayTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "two distinct WCAG publications in chronological order"):
                     wcag.replay(path, compare=(final, second))
 
+    def test_decision_history_reports_evidence_roles_without_implying_visibility(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            plan, originals = {}, {}
+            for key, filename, kind, statements in wcag.DECISION_STEPS:
+                raw, spans = b"<!-- fixture -->\n", {}
+                tag = "p" if key == "meeting" else "section"
+                for fragment in statements:
+                    payload = f'<{tag} id="{fragment}">Unpublished fixture text.</{tag}>'.encode()
+                    spans[fragment] = {"startByte": len(raw), "endByte": len(raw) + len(payload),
+                                       "sha256": sha256(payload).hexdigest()}
+                    raw += payload
+                (path / filename).write_bytes(raw)
+                originals[key] = raw
+                plan[key] = {"kind": kind, "url": f"https://example.invalid/{key}", "date": "2023-03-21",
+                             "bytes": len(raw), "sha256": sha256(raw).hexdigest(), "spans": spans}
+            with patch.object(wcag.wb, "export_cue", return_value={"wcagFocusDecision": plan}):
+                result = wcag.decision_history(path)
+                before, meeting, after = result["sources"]
+                self.assertEqual(meeting["meeting_date"], "2023-03-21")
+                self.assertIsNone(meeting["minutes_publication_date"])
+                self.assertNotIn("publication_date", meeting)
+                self.assertEqual([entry["role"] for entry in meeting["entries"]],
+                                 ["reported-concern", "resolution", "resolution-to-explore"])
+                self.assertIn("Level AA.", before["entries"][0]["answer"])
+                self.assertIn("Level AAA.", after["entries"][0]["answer"])
+                self.assertNotIn("Unpublished fixture text", str(result))
+                for key, source in zip(originals, result["sources"], strict=True):
+                    for entry in source["entries"]:
+                        cite = entry["citation"]
+                        self.assertEqual(cite["sha256"], sha256(originals[key][cite["startByte"]:cite["endByte"]]).hexdigest())
+                plan["meeting"]["spans"]["r02"] = plan["meeting"]["spans"]["r01"]
+                with self.assertRaisesRegex(ValueError, "decision passage mismatch: meeting/r02"):
+                    wcag.decision_history(path)
+                (path / "march-minutes.html").write_bytes(originals["meeting"] + b" ")
+                with self.assertRaisesRegex(ValueError, "pinned original mismatch: march-minutes.html"):
+                    wcag.decision_history(path)
+
     def test_partial_obscuration_distinguishes_criterion_from_conformance(self):
         with TemporaryDirectory() as directory:
             path = Path(directory)

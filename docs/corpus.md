@@ -332,7 +332,19 @@ raises complexity, but the resolutions do not establish a single agreed reason
 or settle the replacement wording. The [May 17 draft](https://www.w3.org/TR/2023/CRD-WCAG22-20230517/#focus-appearance)
 shows 2.4.13 at AAA before the October Recommendation. The minutes are a
 retrospective record of the meeting, not proof that those exact bytes were
-public on March 21. No minutes text or issue bodies are included in the replay.
+public on March 21. The decision-history mode verifies the three local
+originals and returns separate cited entries for the reported concern, the
+level decision, and the decision to explore revised wording. It reports the
+minutes' publication date as unknown and does not print minutes text or issue
+bodies. The standard publication check is unchanged.
+
+```sh
+nix develop --command python -m scripts.wcag_focus_replay \
+  --input-dir LOCAL_ORIGINALS --decision-history
+```
+
+Name the inputs `CRD-WCAG22-20230125.html`, `march-minutes.html`, and
+`CRD-WCAG22-20230517.html`.
 
 Use `--partial-obscuration-example` with the pinned Recommendation to see
 one cited application: a fixed author-created overlay hides part, but not

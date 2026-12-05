@@ -158,8 +158,23 @@ def _change_labels(change):
     return ", ".join(labels)
 
 
+def _outcome_windows(changes):
+    """Combine adjacent changes only when their reader outcomes move the same way."""
+    windows = []
+    for change in changes:
+        if "outcome" not in change["kinds"]:
+            continue
+        transition = tuple(_outcome(change[side]) for side in ("before", "after"))
+        first, last = change["first"], change["last"]
+        if windows and windows[-1][1] + 1 == first and windows[-1][2] == transition:
+            windows[-1] = (windows[-1][0], last, transition)
+        else:
+            windows.append((first, last, transition))
+    return windows
+
+
 def render_comparison(result):
-    """Show reader changes separately from changes to the selected records."""
+    """Lead with reader outcomes, keeping the complete change details below."""
     lines = [_heading(result["audience"], result["item"]),
              f"Compared window: {_minutes(result['first'], result['last'])} minutes"]
     sides = result.get("sides", {})
@@ -172,14 +187,21 @@ def render_comparison(result):
             lines.append(f"  {result['reason']}")
     else:
         changes = result["changes"]
-        if not changes:
-            lines.append("No rendered timeline changes in this window")
-        elif not any("outcome" in change["kinds"] for change in changes):
+        outcomes = _outcome_windows(changes)
+        if outcomes:
+            lines.append("\nReader outcome changes (before → after)")
+            for first, last, (before, after) in outcomes:
+                lines.append(f"  {_minutes(first, last)}: {before} → {after}")
+        elif changes:
             lines.append("Reader outcomes unchanged; see other changes below")
+        else:
+            lines.append("No rendered timeline changes in this window")
         if changed:
             lines.append("Selected source records changed: " + ", ".join(changed))
         if result.get("comparison_receipt") == "matched":
             lines.append("Comparison receipt matched")
+        if changes:
+            lines.append("\nChange details")
         for change in changes:
             window = _minutes(change["first"], change["last"])
             lines.append(f"\n{window}: Changed {_change_labels(change)}")

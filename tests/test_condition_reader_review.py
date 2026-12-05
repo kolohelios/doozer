@@ -21,6 +21,17 @@ class ConditionReaderReviewTests(unittest.TestCase):
         self.assertEqual([section[:2] for section in machine], [section[:2] for section in rendered])
         self.assertEqual([section[0] for section in machine], ["1", "2", "3", "4"])
         timeline, hold, comparison, scoped = (json.loads(display) for _, _, display in machine)
+        for _, _, display in machine:
+            self.assertNotIn("fixture://condition-extraction/", display)
+        for change in comparison["changes"]:
+            for side in ("before", "after"):
+                sources = comparison["sides"][side]
+                for row in change[side]["rows"]:
+                    for cite in row["citations"]:
+                        label = cite["source"]
+                        expected_id = ({"before": "doc-a", "after": "doc-c"}[side] if label == "sign" else "doc-b")
+                        self.assertEqual(sources["source_ids"][label], expected_id)
+                        self.assertEqual(sources["source_anchors"][label], f"fixture://reader-review/{expected_id}")
         first, last = timeline["segments"]
         self.assertEqual((first["first"], first["last"], first["view"]["candidate_route"]), (0, 23, "usher"))
         self.assertEqual(last["view"]["candidate_route"], "basket")

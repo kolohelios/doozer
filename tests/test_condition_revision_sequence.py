@@ -44,6 +44,16 @@ def reconcile(path, *keys):
 
 
 class ConditionRevisionSequenceTests(unittest.TestCase):
+    def assert_durable_segments(self, view, value, raw):
+        expected = reader.timeline("badges", value, raw, **QUERY)["segments"]
+        for segment in expected:
+            for row in segment["view"]["rows"]:
+                for cite in row["citations"]:
+                    self.assertEqual(cite.pop("anchor"), f"fixture://condition-extraction/{cite['source']}")
+                    self.assertIn(cite["source"], view["source_ids"])
+                    self.assertIn(cite["source"], view["source_anchors"])
+        self.assertEqual(view["segments"], expected)
+
     def test_durable_revisions_distinguish_receipt_from_processing_and_keep_prefixes(self):
         snapshots = sequence()
         selections = ({"sign": "sign-old", "guide": "guide-old"}, {"sign": "sign-new", "guide": "guide-old"},
@@ -65,7 +75,7 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             old = render(0)
             self.assertEqual((old["status"], old["pending"]), ("timeline", []))
             self.assertEqual(old["positions"], {"reconciliation": 1, "intake": 2})
-            self.assertEqual(old["segments"], reader.timeline("badges", *snapshots[0], **QUERY)["segments"])
+            self.assert_durable_segments(old, *snapshots[0])
             for step, label in ((1, "sign"), (2, "guide")):
                 key = selections[step][label]
                 text = snapshots[step][0]["sources"][label]
@@ -89,14 +99,14 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
                 self.assertEqual(current["source_ids"], selections[step])
                 self.assertEqual(current["source_anchors"], {"sign": "fixture://permit/sign", "guide": "fixture://permit/guide"})
                 self.assertEqual(current["status"], "timeline", current.get("failure"))
-                self.assertEqual(current["segments"], reader.timeline("badges", *snapshots[step], **QUERY)["segments"])
+                self.assert_durable_segments(current, *snapshots[step])
                 for segment in current["segments"]:
                     self.assert_literal_citations(segment["view"], snapshots[step][0]["sources"])
             for step in range(3):
                 historical = render(step, at_position=step + 1)
                 self.assertIsNone(historical["pending"])
                 self.assertEqual(historical["positions"], {"reconciliation": step + 1, "intake": None})
-                self.assertEqual(historical["segments"], reader.timeline("badges", *snapshots[step], **QUERY)["segments"])
+                self.assert_durable_segments(historical, *snapshots[step])
             self.assertEqual(render(0, at_position=1)["source_sha256"], old["source_sha256"])
 
             # Restore the conflict without deleting the guide's later receipt.
@@ -563,7 +573,7 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertIsNone(view["pending"])
             self.assertEqual(view["positions"], {"reconciliation": 1, "intake": None})
             self.assertEqual(view["source_ids"], selection)
-            self.assertEqual(view["segments"], reader.timeline("badges", value, proposal, **QUERY)["segments"])
+            self.assert_durable_segments(view, value, proposal)
             hashes = view["source_record_sha256"]
             guarded = {**request, "at_position": 1, "expected_source_record_sha256": hashes}
             self.assertEqual(json.loads(run(json.dumps(guarded)).stdout), view)

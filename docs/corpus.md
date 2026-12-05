@@ -344,7 +344,12 @@ nix develop --command python -m scripts.wcag_focus_replay \
 ```
 
 Name the inputs `CRD-WCAG22-20230125.html`, `march-minutes.html`, and
-`CRD-WCAG22-20230517.html`.
+`CRD-WCAG22-20230517.html`. For a dated read, use `--decision-as-of YYYY-MM-DD`
+instead. It includes only selected drafts published through that day and does
+not open the minutes: their public availability date is not established. A
+March 21 read shows the January AA draft alone; a May 17 read also shows the
+May AAA draft. Neither read supplies a rationale or claims that no decision
+had been made. Use `--decision-history` for the separate retrospective record.
 
 Use `--partial-obscuration-example` with the pinned Recommendation to see
 one cited application: a fixed author-created overlay hides part, but not

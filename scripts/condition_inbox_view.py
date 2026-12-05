@@ -28,7 +28,15 @@ def _validate_positions(at_position, expected):
         raise ValueError("historical expected_positions requires the pinned reconciliation position and null intake")
 
 
-def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, expected_positions=None, **query):
+def _validate_source_hashes(selected, expected):
+    if expected is not None and (not isinstance(expected, dict) or expected.keys() != selected.keys()
+                                 or any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+                                        for value in expected.values())):
+        raise ValueError("expected_source_record_sha256 requires one lowercase SHA-256 per selected label")
+
+
+def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, expected_positions=None,
+             expected_source_record_sha256=None, **query):
     """Use one read snapshot; selection is not a supersession decision."""
     if (not isinstance(selected, dict) or not selected
             or any(not isinstance(label, str) or not re.fullmatch(condition_context.LABEL, label)
@@ -36,6 +44,7 @@ def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, 
             or len(set(selected.values())) != len(selected)):
         raise ValueError("select distinct durable source IDs under exact source labels")
     _validate_positions(at_position, expected_positions)
+    _validate_source_hashes(selected, expected_source_record_sha256)
     state, positions = inbox._reader_state(path, at_position)
     if expected_positions is not None and expected_positions != positions:
         return {"status": "position-mismatch", "positions": positions,
@@ -60,9 +69,16 @@ def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, 
                    if record["kind"] != "document" or record.keys() & {"excerpts", "replyTo", "derivedFrom"}}
     if unsupported:
         return {**base, "status": "source-selection-unavailable", "unavailable_sources": unsupported, "segments": []}
+    record_hashes = {label: inbox.state_digest({"source_id": selected[label], "source": record})
+                     for label, record in records.items()}
+    if expected_source_record_sha256 is not None and expected_source_record_sha256 != record_hashes:
+        return {**base, "status": "source-record-mismatch", "source_record_sha256": record_hashes,
+                "mismatched_sources": sorted(label for label in records
+                                             if record_hashes[label] != expected_source_record_sha256[label]),
+                "segments": []}
     value = {"audiences": audiences, "routes": routes,
              "sources": {label: record["text"] for label, record in records.items()}}
-    return {**reader.timeline(case, value, raw, **query), **base,
+    return {**reader.timeline(case, value, raw, **query), **base, "source_record_sha256": record_hashes,
             "source_anchors": {label: record["anchor"] for label, record in records.items()},
             "source_sha256": {label: sha256(record["text"].encode()).hexdigest() for label, record in records.items()}}
 
@@ -70,7 +86,7 @@ def timeline(path, case, selected, raw, *, audiences, routes, at_position=None, 
 def _read_request(path):
     request = proposer.parse_proposal(reader._read_comparison_input(path), max_depth=3)
     required = {"case", "selected", "audiences", "routes", "audience", "item"}
-    optional = {"first", "last", "at_position", "expected_positions"}
+    optional = {"first", "last", "at_position", "expected_positions", "expected_source_record_sha256"}
     if not isinstance(request, dict) or not required <= request.keys() <= required | optional:
         raise ValueError("invalid timeline request fields")
     if request["case"] not in trial.EVIDENCE_CASES:
@@ -91,8 +107,9 @@ def _read_request(path):
         raise ValueError("invalid inclusive timeline range")
     if "at_position" in request and request["at_position"] is None:
         raise ValueError("at_position must be a nonnegative reconciliation position")
-    if "expected_positions" in request and request["expected_positions"] is None:
-        raise ValueError("expected_positions must be a JSON object")
+    for field in ("expected_positions", "expected_source_record_sha256"):
+        if field in request and request[field] is None:
+            raise ValueError(f"{field} must be a JSON object")
     _validate_positions(request.get("at_position"), request.get("expected_positions"))
     return request
 

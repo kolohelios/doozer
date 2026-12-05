@@ -185,17 +185,63 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             self.assertEqual(view["positions"], {"reconciliation": 1, "intake": None})
             self.assertEqual(view["source_ids"], selection)
             self.assertEqual(view["segments"], reader.timeline("badges", value, proposal, **QUERY)["segments"])
+            hashes = view["source_record_sha256"]
+            guarded = {**request, "at_position": 1, "expected_source_record_sha256": hashes}
+            self.assertEqual(json.loads(run(json.dumps(guarded)).stdout), view)
+            wrong = {**hashes, "sign": "0" * 64}
+            mismatch = run(json.dumps({**guarded, "expected_source_record_sha256": wrong}))
+            self.assertEqual(mismatch.returncode, 2, mismatch.stderr)
+            self.assertEqual(json.loads(mismatch.stdout)["status"], "source-record-mismatch")
+            pending_guarded = run(json.dumps({**request, "expected_source_record_sha256": wrong}))
+            pending_view = json.loads(pending_guarded.stdout)
+            self.assertEqual(pending_view["status"], "pending-intake")
+            self.assertNotIn("source_record_sha256", pending_view)
             for payload, message in ((json.dumps({**request, "at_position": True}), "nonnegative reconciliation position"),
                                      (json.dumps({**request, "last": -1}), "invalid inclusive timeline range"),
                                      (json.dumps({**request, "expected_positions": {"reconciliation": True, "intake": 3}}),
                                       "expected_positions requires"),
                                      (json.dumps({**request, "at_position": 1, "expected_positions": expected}), "null intake"),
                                      (json.dumps({**request, "expected_positions": None}), "must be a JSON object"),
+                                     (json.dumps({**request, "expected_source_record_sha256": {"sign": "0" * 64}}),
+                                      "one lowercase SHA-256 per selected label"),
+                                     (json.dumps({**request, "expected_source_record_sha256": {**hashes, "sign": "Z" * 64}}),
+                                      "one lowercase SHA-256 per selected label"),
                                      ('{"case":"badges","case":"badges"}', "duplicate JSON")):
                 error = run(payload)
                 self.assertEqual(error.returncode, 2)
                 self.assertEqual(error.stdout, "")
                 self.assertIn(message, error.stderr)
+
+    def test_source_record_guard_distinguishes_same_text_and_positions_in_two_inboxes(self):
+        value, proposal = sequence()[0]
+        selection = {"sign": "sign-old", "guide": "guide-old"}
+        request = {"case": "badges", "selected": selection, **QUERY,
+                   **{key: value[key] for key in ("audiences", "routes")}}
+        with TemporaryDirectory() as directory:
+            first, second = (Path(directory) / name for name in ("first.sqlite", "second.sqlite"))
+            for path, sign_anchor in ((first, "fixture://permit/sign"), (second, "fixture://permit/other-sign")):
+                inbox.receive(path, "sign-old", {"kind": "document", "text": value["sources"]["sign"],
+                                                 "anchor": sign_anchor, "scope": "permit returns"})
+                receive(path, "guide-old", value["sources"]["guide"])
+                reconcile(path, *selection.values())
+            originals = {path: path.read_bytes() for path in (first, second)}
+            left = durable.timeline(first, raw=proposal, **request)
+            right = durable.timeline(second, raw=proposal, **request)
+            self.assertEqual(left["status"], "timeline")
+            self.assertEqual(right["status"], "timeline")
+            self.assertEqual(left["positions"], right["positions"])
+            self.assertEqual(left["source_sha256"], right["source_sha256"])
+            self.assertEqual(left["source_record_sha256"]["guide"], right["source_record_sha256"]["guide"])
+            self.assertNotEqual(left["source_record_sha256"]["sign"], right["source_record_sha256"]["sign"])
+            guarded = {**request, "expected_positions": left["positions"],
+                       "expected_source_record_sha256": left["source_record_sha256"]}
+            self.assertEqual(durable.timeline(first, raw=proposal, **guarded), left)
+            with patch.object(durable.reader, "timeline", side_effect=AssertionError("mismatched records reached the reader")):
+                mismatch = durable.timeline(second, raw=proposal, **guarded)
+            self.assertEqual((mismatch["status"], mismatch["mismatched_sources"], mismatch["segments"]),
+                             ("source-record-mismatch", ["sign"], []))
+            self.assertEqual(mismatch["source_record_sha256"], right["source_record_sha256"])
+            self.assertEqual({path: path.read_bytes() for path in (first, second)}, originals)
 
     def assert_literal_citations(self, view, sources):
         for row in view["rows"]:

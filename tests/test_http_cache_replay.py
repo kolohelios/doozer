@@ -20,6 +20,61 @@ class HttpCacheReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "one exact heading"):
             pilot._section(original + b"5.2.2.3.  no-store\n", b"5.2.2.3.  no-store", rb"^5\.2\.2\.4\.")
 
+    def test_january_transition_keeps_the_editorial_edit_out_of_older_checkpoints(self):
+        with TemporaryDirectory() as directory:
+            inputs = Path(directory)
+            artifacts = []
+            for key, sections in pilot.SECTIONS.items():
+                raw = ("Copyright Notice\n\n   Synthetic fixture.\n\nTable of Contents\n\n"
+                       + "\n\n".join(f"{number}.  {title}\n\n   Synthetic section {number}." for number, title in sections)
+                       + "\n\n7.  End\n").encode()
+                (inputs / f"{key}.txt").write_bytes(raw)
+                artifacts.append({"id": key, "url": f"https://example.invalid/{key}", "bytes": len(raw),
+                                  "sha256": sha256(raw).hexdigest(), "kind": "internet-draft" if key.startswith("draft") else "published-rfc"})
+            draft_bytes = b"Copyright Notice\n\nSynthetic fixture.\n\nTable of Contents\n\nDirective passage.\n\nChange log.\n"
+            patch_bytes = b"Metadata (do not emit).\nTechnical passage.\n"
+            (inputs / "draft-ietf-httpbis-cache-14.txt").write_bytes(draft_bytes)
+            patch_file = inputs / "commit-b9ad0d2.patch"
+            patch_file.write_bytes(patch_bytes)
+
+            def span(data, quote):
+                start = data.index(quote)
+                return {"startByte": start, "endByte": start + len(quote), "sha256": sha256(quote).hexdigest()}
+
+            history = {"firstInWindow": 14, "draftHistory": pilot.HISTORY, "archivePrefix": "https://example.invalid/draft-",
+                       "revisions": [{"revision": 14, "uploadDay": "2021-01-12", "exceptionStated": True,
+                                      "bytes": len(draft_bytes), "sha256": sha256(draft_bytes).hexdigest(),
+                                      "mustUnderstand": span(draft_bytes, b"Directive passage."),
+                                      "changeLog": span(draft_bytes, b"Change log.")}],
+                       "editorialRecord": {"pull": "https://example.invalid/pull", "patch": "https://example.invalid/patch",
+                                           "mergeAt": "2021-01-08T19:32:49Z", "patchBytes": len(patch_bytes),
+                                           "patchSHA256": sha256(patch_bytes).hexdigest(),
+                                           "technicalSpan": span(patch_bytes, b"Technical passage.")}}
+            arc = {"id": "http-cache-must-understand", "artifacts": artifacts, "questions": ["Q1", "Q2"]}
+            with patch.object(pilot.wb, "export_cue", return_value={"httpCacheHistory": history,
+                                                                    "webStandardsScout": {"candidates": [arc]}}):
+                result = pilot.replay(inputs, history_dir=inputs)
+                original, before, merged, uploaded, later, published = result["checkpoints"]
+                self.assertNotIn("editorial_edit", original)
+                self.assertNotIn("editorial_edit", before)
+                self.assertEqual(merged["cutoff"], pilot.EDITORIAL_CUTOFF)
+                self.assertEqual((merged["selected"], merged["position"]), (before["selected"], before["position"]))
+                self.assertNotIn(pilot.DRAFT_14, str(merged))
+                self.assertEqual(uploaded["selected"]["source"], pilot.DRAFT_14)
+                self.assertEqual(uploaded["selected"]["kind"], "internet-draft")
+                self.assertEqual(merged["editorial_edit"], uploaded["editorial_edit"])
+                self.assertEqual([c["published_source"] for c in (before, merged, uploaded, later, published)],
+                                 ["rfc7234"] * 4 + ["rfc9111"])
+                self.assertNotIn("Metadata", str(result))
+                self.assertNotIn("Technical passage", str(result))
+                self.assertNotIn("Change log.", str(result))
+                for cite in uploaded["selected"]["citations"]:
+                    self.assertEqual(cite["sha256"], sha256(draft_bytes[cite["startByte"]:cite["endByte"]]).hexdigest())
+                patch_file.write_bytes(patch_bytes.replace(b"Technical", b"Different"))
+                with patch.object(pilot.inbox, "receive", side_effect=AssertionError("changed patch reached inbox")):
+                    with self.assertRaisesRegex(ValueError, "pinned original mismatch: editorial patch"):
+                        pilot.replay(inputs, history_dir=inputs)
+
     def test_replay_preserves_selected_and_published_scope_and_rejects_changed_inputs(self):
         with TemporaryDirectory() as directory:
             inputs = Path(directory)

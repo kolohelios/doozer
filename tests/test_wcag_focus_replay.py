@@ -181,11 +181,47 @@ class WcagFocusReplayTests(unittest.TestCase):
                 for cite in shown["citations"].values():
                     self.assertEqual(cite["sha256"], sha256(raw[cite["startByte"]:cite["endByte"]]).hexdigest())
                 announcement["receivedAt"] = "2023-03-21T17:06:21Z"
-                with self.assertRaisesRegex(ValueError, "announcement receipt mismatch"):
+                with self.assertRaisesRegex(ValueError, "archive receipt mismatch: 0310.html"):
                     wcag.decision_history(path, as_of="2023-03-21", with_announcement=True)
                 (path / "0310.html").write_bytes(raw + b" ")
                 with self.assertRaisesRegex(ValueError, "pinned original mismatch: 0310.html"):
                     wcag.decision_history(path, as_of="2023-03-21", with_announcement=True)
+
+    def test_dated_exchange_binds_individual_agreement_to_its_parent(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            rows = []
+            when = [("08:25:36", "0390.html"), ("13:54:01", "0399.html")]
+            for index, (time, filename) in enumerate(when):
+                pieces = {"statement": b"Synthetic technical statement.",
+                          "receipt": f"<p>Received on Wednesday, 29 March 2023 {time} UTC</p>".encode()}
+                if index:
+                    pieces["reply"] = b'<li><a href="0390.html">In reply to</a></li>'
+                raw, spans = b"", {}
+                for kind, payload in pieces.items():
+                    spans[kind] = {"startByte": len(raw), "endByte": len(raw) + len(payload),
+                                   "sha256": sha256(payload).hexdigest()}
+                    raw += payload
+                rows.append({"filename": filename, "receivedAt": f"2023-03-29T{time}Z",
+                             "url": f"https://example.invalid/{filename}", "bytes": len(raw),
+                             "sha256": sha256(raw).hexdigest(), "spans": spans})
+                (path / filename).write_bytes(raw)
+            with patch.object(wcag.wb, "export_cue", return_value={"wcagFocusDecision": {
+                    "before": {"date": "2023-04-01"}, "meeting": {}, "after": {"date": "2023-05-17"}},
+                    "wcagFocusDiscussion": rows}):
+                with patch.object(Path, "open", side_effect=AssertionError("ineligible file opened")):
+                    early = wcag.decision_history(path, as_of="2023-03-28", with_discussion=True)
+                self.assertNotIn("discussion", early)
+                dated = wcag.decision_history(path, as_of="2023-03-29", with_discussion=True)
+                proposal, reply = dated["discussion"]
+                self.assertEqual(proposal["role"], "attributed-proposal-rationale")
+                self.assertEqual(reply["role"], "individual-agreement")
+                self.assertEqual(reply["reply_to"], proposal["citations"]["statement"]["anchor"])
+                self.assertEqual(dated["decision_rationale"], early["decision_rationale"])
+                self.assertNotIn("Synthetic technical statement", str(dated))
+                rows[1]["spans"]["reply"] = rows[1]["spans"]["statement"]
+                with self.assertRaisesRegex(ValueError, "archive reply target mismatch"):
+                    wcag.decision_history(path, as_of="2023-03-29", with_discussion=True)
 
     def test_partial_obscuration_distinguishes_criterion_from_conformance(self):
         with TemporaryDirectory() as directory:

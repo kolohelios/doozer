@@ -52,6 +52,33 @@ wcagMinutesAnnouncement: {
 	}
 }
 
+// Technical body and archive navigation only; no message headers or signatures.
+wcagFocusDiscussion: [
+	{
+		url:        "https://lists.w3.org/Archives/Public/w3c-wai-gl/2023JanMar/0390.html"
+		filename:   "0390.html"
+		receivedAt: "2023-03-29T08:25:36Z"
+		bytes:      8443
+		sha256:     "48c32d2bd1bf32882f3fcd07dc5a717496fe0dd76ba1e3e5dcf4bbca9cbc3491"
+		spans: {
+			statement: {startByte: 5416, endByte: 5658, sha256: "8051aba3e8eb103f1347a3d1b3a8dd43b5b0cab81827a57096657ae1f2532535"}
+			receipt: {startByte: 5872, endByte: 5974, sha256: "e5917dcad8a6b1ae7ab40ade452664feddbb4fe0748a685d7b9481db75be16e2"}
+		}
+	},
+	{
+		url:        "https://lists.w3.org/Archives/Public/w3c-wai-gl/2023JanMar/0399.html"
+		filename:   "0399.html"
+		receivedAt: "2023-03-29T13:54:01Z"
+		bytes:      9429
+		sha256:     "1de4ecd1526552db33421476f65b1b766358258ae44d9982319bef853649e3ed"
+		spans: {
+			statement: {startByte: 4891, endByte: 4904, sha256: "7f716ce9ebefbf8e2b71a1551ec8f8f701821dbf0946a2c28f766c8c8a93c898"}
+			receipt: {startByte: 6980, endByte: 7082, sha256: "f446412b0b49b6e5d47cc8036d409a7c2beacf76b5e6fae2ae7d755492f7ad02"}
+			reply: {startByte: 2665, endByte: 2709, sha256: "a2fbecd07582573ae8267356ebe8fa8c4cf5088126dfa8b710b1a94774d582d6"}
+		}
+	},
+]
+
 // The meeting date is not a verified availability timestamp for the captured minutes.
 wcagFocusDecision: {
 	status: "metadata-only-retrospective-source-check"

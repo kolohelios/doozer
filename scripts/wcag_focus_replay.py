@@ -201,38 +201,72 @@ def _calendar_day(value):
     return date.fromisoformat(value)
 
 
-def _minutes_announcement(input_dir, source, cutoff):
+def _archive_evidence(input_dir, source, cutoff, filename, keys):
     received = datetime.strptime(source["receivedAt"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     if received.date() > cutoff:
         return None
-    with (input_dir / "0310.html").open("rb") as stream:
+    with (input_dir / filename).open("rb") as stream:
         raw = stream.read(source["bytes"] + 1)
     if (len(raw), sha256(raw).hexdigest()) != (source["bytes"], source["sha256"]):
-        raise ValueError("pinned original mismatch: 0310.html")
-    evidence = {}
-    for key in ("announcement", "receipt"):
+        raise ValueError(f"pinned original mismatch: {filename}")
+    evidence, passages = {}, {}
+    for key in (*keys, "receipt"):
         span = source["spans"][key]
         start, end = span["startByte"], span["endByte"]
         passage = raw[start:end]
         if not 0 <= start < end <= len(raw) or sha256(passage).hexdigest() != span["sha256"]:
-            raise ValueError(f"announcement passage mismatch: {key}")
+            raise ValueError(f"archive passage mismatch: {filename}/{key}")
         evidence[key] = {"anchor": source["url"], **span}
-        if key == "announcement" and f'href="{source["target"]}"'.encode() not in passage:
-            raise ValueError("minutes announcement target mismatch")
-        if key == "receipt":
-            notice = _visible(passage)
-            stamp = datetime.strptime(notice, "Received on %A, %d %B %Y %H:%M:%S UTC").replace(tzinfo=timezone.utc)
-            if stamp != received:
-                raise ValueError("minutes announcement receipt mismatch")
+        passages[key] = passage
+    notice = _visible(passages["receipt"])
+    stamp = datetime.strptime(notice, "Received on %A, %d %B %Y %H:%M:%S UTC").replace(tzinfo=timezone.utc)
+    if stamp != received:
+        raise ValueError(f"archive receipt mismatch: {filename}")
+    return evidence, passages
+
+
+def _minutes_announcement(input_dir, source, cutoff):
+    checked = _archive_evidence(input_dir, source, cutoff, "0310.html", ("announcement",))
+    if checked is None:
+        return None
+    evidence, passages = checked
+    if f'href="{source["target"]}"'.encode() not in passages["announcement"]:
+        raise ValueError("minutes announcement target mismatch")
     return {"kind": source["kind"], "archive_received_at": source["receivedAt"], "target": source["target"],
             "source_sha256": source["sha256"], "citations": evidence,
             "answer": "The archive records an announcement linking to the minutes. It does not establish which wording the link served at the time."}
 
 
-def decision_history(input_dir, *, as_of=None, with_announcement=False):
+def _focus_discussion(input_dir, sources, cutoff):
+    if [row["filename"] for row in sources] != ["0390.html", "0399.html"]:
+        raise ValueError("reviewed discussion selection changed")
+    proposal, reply = sources
+    if proposal["receivedAt"] >= reply["receivedAt"]:
+        raise ValueError("discussion receipt order changed")
+    entries = []
+    for source, role, answer in (
+        (proposal, "attributed-proposal-rationale", "The sender describes the AAA proposal as simpler but less flexible and doubts that this version would have worked at AA."),
+        (reply, "individual-agreement", "The reply expresses agreement with the prior message. It is not a working-group resolution or an independent implementation result."),
+    ):
+        keys = ("statement", "reply") if source is reply else ("statement",)
+        checked = _archive_evidence(input_dir, source, cutoff, source["filename"], keys)
+        if checked is None:
+            continue
+        evidence, passages = checked
+        entry = {"role": role, "archive_received_at": source["receivedAt"], "source_sha256": source["sha256"],
+                 "answer": answer, "citations": evidence}
+        if source is reply:
+            if b'<a href="0390.html">In reply to</a>' not in passages["reply"]:
+                raise ValueError("archive reply target mismatch: 0399.html")
+            entry["reply_to"] = proposal["url"]
+        entries.append(entry)
+    return entries
+
+
+def decision_history(input_dir, *, as_of=None, with_announcement=False, with_discussion=False):
     """Report the retrospective trail or evidence eligible by publication day."""
-    if with_announcement and as_of is None:
-        raise ValueError("--with-announcement requires --decision-as-of")
+    if (with_announcement or with_discussion) and as_of is None:
+        raise ValueError("archive evidence requires --decision-as-of")
     cutoff = _calendar_day(as_of) if as_of is not None else None
     inventory = wb.export_cue([INVENTORY])
     plan = inventory["wcagFocusDecision"]
@@ -272,6 +306,9 @@ def decision_history(input_dir, *, as_of=None, with_announcement=False):
         if with_announcement and (announcement := _minutes_announcement(input_dir, inventory["wcagMinutesAnnouncement"], cutoff)):
             result["announcement"] = announcement
             result["boundary"] += " The archive announcement is separate evidence; its target was not opened."
+        if with_discussion and (entries := _focus_discussion(input_dir, inventory["wcagFocusDiscussion"], cutoff)):
+            result["discussion"] = entries
+            result["boundary"] += " The selected messages record participant positions, not an agreed rationale."
         return result
     return {"status": "authored-retrospective-decision-history", "sources": sources,
             "boundary": "Selected drafts and retrospective minutes. The meeting date does not establish when these minutes became public. No final Recommendation, complete rationale, or historical visibility is inferred."}
@@ -288,12 +325,14 @@ def main(argv=None):
     selection.add_argument("--decision-history", action="store_true", help="Verify and report the January–May decision trail")
     selection.add_argument("--decision-as-of", metavar="YYYY-MM-DD", help="Show eligible drafts through that day, excluding undated minutes")
     parser.add_argument("--with-announcement", action="store_true", help="Include the pinned March archive notice in a dated read")
+    parser.add_argument("--with-discussion", action="store_true", help="Include the pinned March 29 exchange in a dated read")
     args = parser.parse_args(argv)
-    if args.with_announcement and args.decision_as_of is None:
-        parser.error("--with-announcement requires --decision-as-of")
+    if (args.with_announcement or args.with_discussion) and args.decision_as_of is None:
+        parser.error("archive evidence requires --decision-as-of")
     try:
         if args.decision_history or args.decision_as_of is not None:
-            result = decision_history(args.input_dir, as_of=args.decision_as_of, with_announcement=args.with_announcement)
+            result = decision_history(args.input_dir, as_of=args.decision_as_of, with_announcement=args.with_announcement,
+                                      with_discussion=args.with_discussion)
         else:
             result = replay(args.input_dir, publication=args.publication, compare=args.compare,
                             partial_obscuration_example=args.partial_obscuration_example)

@@ -490,11 +490,22 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             blocked, answered = rendered.split("\n24–35: ")
             self.assertIn("0–23: Unresolved interpretation; no route recommended", blocked)
             self.assertIn("Unresolved sources: sign", blocked)
+            self.assertRegex(blocked, r"sign: omitted passage \[E\d+\] overlaps this window")
             self.assertRegex(blocked, r"guide: unresolved, but for different scopes: token / visitor \[E\d+\]")
             self.assertTrue(answered.startswith("Candidate route: basket"))
             self.assertRegex(answered, r"sign: omitted rule \[E\d+\] does not block this window \(outside window; permit / visitor")
             self.assertIn("window-antecedent", answered)
             self.assertNotIn("Unresolved sources: sign", answered)
+
+            exact = durable.timeline(db, "badges", selected, raw, audiences=value["audiences"], routes=value["routes"],
+                                     **{**QUERY, "first": 23, "last": 23}, at_position=1)
+            exact_text = condition_inbox_text.render(exact, audience="visitor", item="permit")
+            self.assertIn("23: Unresolved interpretation; no route recommended", exact_text)
+            self.assertRegex(exact_text, r"sign: omitted passage \[E\d+\] overlaps this window .*; not used as guidance")
+            self.assertIn("Keep permits out of the basket during that stretch.", exact_text)
+            self.assertIn("Once the clock reaches the 23-minute mark", exact_text)
+            self.assertNotIn("Candidate route", exact_text)
+            self.assertNotIn("Source rule: Do not use basket", exact_text)
 
             _, complete = packet(sign=(text, rules), guide=(tokens, token_rules[1:]))
             view = durable.timeline(db, "badges", selected, complete, audiences=value["audiences"], routes=value["routes"], **QUERY)

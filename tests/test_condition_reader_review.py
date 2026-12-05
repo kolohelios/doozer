@@ -40,9 +40,11 @@ class ConditionReaderReviewTests(unittest.TestCase):
         self.assertEqual((before["first"], before["last"], before["view"]["status"], before["view"]["candidate_route"]),
                          (0, 23, "unresolved-interpretation", None))
         self.assertEqual(before["view"]["unresolved_sources"], ["sign"])
+        blocking, = before["view"]["overlapping_omitted_rules"]["sign"]
         self.assertEqual((after["first"], after["last"], after["view"]["candidate_route"]), (24, 35, "basket"))
         omitted, = after["view"]["nonapplicable_omitted_rules"]["sign"]
         self.assertEqual((omitted["reason"], omitted["first"], omitted["last"]), ("outside-window", 0, 23))
+        self.assertEqual(blocking, {**omitted, "reason": "overlaps-window"})
         self.assertIn("during that stretch", omitted["rule"]["quote"])
         self.assertIn("23-minute mark", omitted["context_spans"]["window-antecedent"]["quote"])
         for segment in (before, after):
@@ -60,6 +62,7 @@ class ConditionReaderReviewTests(unittest.TestCase):
         self.assertIn('sign: "doc-c" at "fixture://reader-review/doc-c"', comparison_text)
         early_text, late_text = scoped_text.split("\n24–35: ", 1)
         self.assertIn("0–23: Unresolved interpretation; no route recommended", early_text)
+        self.assertRegex(early_text, r"sign: omitted passage \[E\d+\] overlaps this window .*; not used as guidance")
         self.assertNotIn("Candidate route", early_text)
         self.assertTrue(late_text.startswith("Candidate route: basket"))
         self.assertIn("outside window; permit / visitor", late_text)

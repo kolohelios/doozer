@@ -2347,9 +2347,12 @@ same verified sentence as the placard's comparison and preserves its byte
 range. This covers only the existing badge sentence form. A generic rule
 cannot inherit an item from another sentence, even in the same quote, and
 negated or withdrawn text still blocks guidance. In the permit test, the
-omitted late prohibition blocks minutes 0–23 but not 24 onward. This command
-reads the existing trial artifacts only; it does not call a model or write
-an inbox.
+omitted late prohibition blocks minutes 0–23 but not 24 onward. In the
+blocked window, `overlapping_omitted_rules` cites the missing passage and
+its recognized context, even for a single-minute read. These diagnostics
+explain the hold; they do not add a rule or resolve an extraction. This
+command reads the existing trial artifacts only; it does not call a model
+or write an inbox.
 
 Add `--compare-proposal PATH` to compare a local comparison-extraction JSON
 file against the saved proposal on the **same source text**. The result lists
@@ -2509,7 +2512,9 @@ and selected source records. It also hashes both full timelines and their diff,
 so a rendering change can fail verification even when the diff stays empty.
 An input or view mismatch exits 2 with no diff. Pending or unavailable sides
 still block the comparison before verification. Receipts verify the structured
-comparison, not its text rendering.
+comparison, not its text rendering. Receipts saved before the reader exposed
+omissions that overlap the requested window may fail view verification there,
+even when the recommendation is unchanged.
 
 A receipt for two pinned prefixes can still match after restore and replay.
 A receipt for a current view will not match after its positions advance, even

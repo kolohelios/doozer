@@ -101,15 +101,20 @@ class _Evidence:
         for source, headings in sorted(view["disjoint_unresolved_sources"].items()):
             scope = ", ".join(f"{h['item']} / {h['audience']} {ref(source, h)}" for h in headings)
             yield f"  {source}: unresolved, but for different scopes: {scope}"
-        for source, omissions in sorted(view["nonapplicable_omitted_rules"].items()):
-            for rule in omissions:
-                heading = rule["heading"]
-                reason = rule["reason"].replace("-", " ")
-                scope = f"{heading['item']} / {heading['audience']} {ref(source, heading)}"
-                window = _minutes(rule["first"], rule["last"])
-                links = contexts(source, rule["context_spans"])
-                yield (f"  {source}: omitted rule {ref(source, rule['rule'])} does not block this window ({reason}; {scope}; minutes {window})"
-                       + (f"; {links}" if links else ""))
+        for field in ("overlapping_omitted_rules", "nonapplicable_omitted_rules"):
+            for source, omissions in sorted(view.get(field, {}).items()):
+                for rule in omissions:
+                    heading = rule["heading"]
+                    scope = f"{heading['item']} / {heading['audience']} {ref(source, heading)}"
+                    window = _minutes(rule["first"], rule["last"])
+                    links = contexts(source, rule["context_spans"])
+                    span = ref(source, rule["rule"])
+                    if field == "overlapping_omitted_rules":
+                        message = f"omitted passage {span} overlaps this window ({scope}; minutes {window}); not used as guidance"
+                    else:
+                        reason = rule["reason"].replace("-", " ")
+                        message = f"omitted rule {span} does not block this window ({reason}; {scope}; minutes {window})"
+                    yield f"  {source}: {message}" + (f"; {links}" if links else "")
 
     def appendix(self):
         if self.spans:

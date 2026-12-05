@@ -359,6 +359,15 @@ link and receipt as byte ranges in the archive page. It does not open the
 minutes or infer which wording the link served then. The announcement is
 also withheld on earlier days.
 
+Add `--with-discussion` to a dated read to include the pinned March 29
+exchange (`0390.html` and `0399.html` from the [public archive](https://lists.w3.org/Archives/Public/w3c-wai-gl/2023JanMar/)).
+The first message describes a simpler but less flexible AAA proposal. The
+reply expresses agreement with that message, not a working-group resolution
+or an independent implementation result. The report verifies the archive's
+reply link and receipt times. It cites the technical passages without printing
+message headers, contact details, or signatures. The group rationale remains
+unestablished in the dated view.
+
 Use `--partial-obscuration-example` with the pinned Recommendation to see
 one cited application: a fixed author-created overlay hides part, but not
 all, of a focused component. Under the stated assumptions, this meets

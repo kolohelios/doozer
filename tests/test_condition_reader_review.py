@@ -2,7 +2,10 @@
 
 import json
 import re
+import subprocess
+import sys
 import unittest
+from unittest.mock import patch
 
 from scripts import condition_reader_review as review
 
@@ -70,6 +73,29 @@ class ConditionReaderReviewTests(unittest.TestCase):
             self.assertIn("leaflet: unresolved, but for different scopes: token / visitor", window)
         self.assertNotIn("Pending intake", scoped_text)
         self.assertIn('leaflet: "doc-d" at "fixture://reader-review/doc-d"', scoped_text)
+
+    def test_single_task_matches_its_full_packet_section(self):
+        for format_name in ("text", "json"):
+            complete = sections(review.packet(format_name), format_name)
+            for number, expected in enumerate(complete, start=1):
+                with self.subTest(format_name=format_name, task=number):
+                    single = review.packet(format_name, task=number)
+                    self.assertEqual(sections(single, format_name), [expected])
+                    self.assertNotIn("Reviewer key", single)
+        self.assertIn("a visitor returning a permit at exactly 23 minutes before closing", complete[1][1])
+
+    def test_cli_rejects_unknown_task_before_opening_a_fixture(self):
+        with patch.object(review, "_views", side_effect=AssertionError("opened fixture for invalid task")):
+            with self.assertRaisesRegex(ValueError, "unknown reader task"):
+                review.packet("text", task=0)
+        command = [sys.executable, "-m", "scripts.condition_reader_review", "--format", "text", "--task"]
+        invalid = subprocess.run([*command, "5"], capture_output=True, text=True, timeout=15)
+        self.assertEqual((invalid.returncode, invalid.stdout), (2, ""))
+        self.assertIn("invalid choice", invalid.stderr)
+        valid = subprocess.run([*command, "2"], capture_output=True, text=True, timeout=15)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        self.assertEqual([section[0] for section in sections(valid.stdout, "text")], ["2"])
+        self.assertNotIn("Do not use basket", valid.stdout)
 
     def test_packet_is_repeatable_without_embedding_the_review_key(self):
         packet = review.packet("text")

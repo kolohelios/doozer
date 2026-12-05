@@ -2538,11 +2538,17 @@ nix develop --command python -m scripts.condition_reader_review --format text > 
 nix develop --command python -m scripts.condition_reader_review --format json > reader-json.md
 ```
 
-Give each reader just one format and show one task at a time. Alternate
-formats across readers; do not show the same reader the other packet before
-recording their answers. Keep reading conditions the same. Record their
-answer, the evidence or diagnostic they found, and any place where they got
-stuck. Check correctness and evidence before using time as a tie-breaker.
+To show one task without revealing its neighbors, add `--task` with its
+number. For example, to hand out the omission task on its own:
+
+```sh
+nix develop --command python -m scripts.condition_reader_review --format text --task 4
+```
+
+Give each reader just one format, alternate formats across readers, and keep
+reading conditions the same. Record each answer, the evidence or diagnostic
+found, and any place the reader got stuck before showing the next task.
+Check correctness and evidence before using time as a tie-breaker.
 Don't count a guessed route as verified, or treat an unwarranted recommendation
 as equivalent to a missing citation. Compare results by task, not by output
 length. This is a review setup, not a completed reader study.

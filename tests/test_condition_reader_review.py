@@ -40,7 +40,8 @@ class ConditionReaderReviewTests(unittest.TestCase):
         self.assertIn("window-antecedent", first_text)
         self.assertIn('Pending intake: "doc-c"', pending_text)
         self.assertNotIn("Candidate route", pending_text)
-        self.assertIn("0–23: Changed evidence", comparison_text)
+        self.assertIn("0–23: Changed source rule windows, evidence", comparison_text)
+        self.assertIn("Source rule: Do not use basket (minutes 0–26)", comparison_text)
         self.assertIn("24–26: Changed reader outcome", comparison_text)
         self.assertIn('sign: "doc-c" at "fixture://reader-review/doc-c"', comparison_text)
 

@@ -14,7 +14,7 @@ TASKS = (
     ("Can this view answer the same question now? Explain why or why not, and identify any source record that matters to your answer."),
     ("At which minutes, if any, did the reader outcome change? What does each view say there? "
      "Identify the before and after sources that support or challenge the route, and quote the relevant words. "
-     "Did anything else change at minute 23?"),
+     "At minute 23, compare both the recommendation and the time window stated by the sign."),
 )
 QUERY = {"audience": "visitor", "item": "permit", "first": 0, "last": 35}
 

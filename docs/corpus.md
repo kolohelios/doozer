@@ -188,8 +188,21 @@ Datatracker; the RFC checkpoints use the first day after the publication
 months. The runner checks that future artifacts and claims are absent from
 older prefixes and that each citation resolves to the exact original bytes.
 This tests the authored views and evidence path, not model extraction or
-reader effort. Other draft revisions and the committee discussion are not
-included, so it does not establish when the idea first appeared or why.
+reader effort. The four-cutoff replay does not include the intervening drafts
+or committee discussion.
+
+The [separate history inventory](../corpus/standards/http-cache-history.cue)
+checks every numbered draft from 13 through 19. The exception is absent in
+13 and present in 14, which Datatracker lists as uploaded January 12, 2021.
+Versions 15–19 have identical `must-understand` section bytes. Draft 14's
+change log identifies compatibility with existing implementations as the
+reason for the edit and links [issue 661](https://github.com/httpwg/http-core/issues/661).
+The technical patch in [PR 668](https://github.com/httpwg/http-core/pull/668)
+adds the conditional exception. Its January 8 merge is distinct from the
+January 12 draft upload, and neither event made the text published RFC guidance.
+The inventory pins the section, change log, and patch byte ranges without
+retaining issue bodies or asserting consensus, earlier origins, or deployment
+behavior.
 
 #### CSS cascade layers: no-change control
 

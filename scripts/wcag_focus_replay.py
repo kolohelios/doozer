@@ -39,6 +39,13 @@ ANSWERS = {
 }
 
 
+# Authored topic associations for these publications, not inferred equivalence.
+TOPICS = {
+    "focus appearance": ("focus-appearance-minimum", "focus-appearance", "focus-appearance"),
+    "minimum obscuration": ("focus-appearance-minimum", "focus-not-obscured-minimum", "focus-not-obscured-minimum"),
+}
+
+
 def _visible(raw):
     return " ".join(html.unescape(re.sub(r"<[^>]*>", " ", raw.decode())).split())
 
@@ -65,39 +72,70 @@ def _check(raw, artifact):
         if (not section or not passage.endswith(b"</section>") or label != f"Success Criterion {number} {title}"
                 or not conformance or _visible(conformance[1]) != f"(Level {level})"):
             raise ValueError(f"criterion identity mismatch: {key}/{fragment}")
-        results.append({"number": number, "title": title, "level": level, "answer": ANSWERS[key][fragment],
+        results.append({"fragment": fragment, "number": number, "title": title, "level": level, "answer": ANSWERS[key][fragment],
                         "citation": {"anchor": f"{artifact['url']}#{fragment}", "startByte": start,
                                      "endByte": end, "sha256": row["sha256"]}})
     return {"source": key, "stage": artifact["stage"], "publication_date": artifact["date"], "criteria": results}
 
 
-def replay(input_dir, *, publication=None):
+def _comparison(views):
+    before, after = views
+    indexes = [list(ANSWERS).index(view["source"]) for view in views]
+    criteria = [{row["fragment"]: row for row in view["criteria"]} for view in views]
+    topics, owners = {}, [{}, {}]
+    for topic, fragments in TOPICS.items():
+        left, right = (side[fragments[index]] for side, index in zip(criteria, indexes, strict=True))
+        topics[topic] = {"before": left["fragment"], "after": right["fragment"],
+                         "number_changed": left["number"] != right["number"],
+                         "level_changed": left["level"] != right["level"]}
+        for side, row in zip(owners, (left, right), strict=True):
+            side.setdefault(row["number"], []).append(topic)
+    old_topics, new_topics = owners
+    changed_coverage = [{"number": number, "before_topics": old_topics[number], "after_topics": new_topics[number]}
+                        for number in sorted(old_topics.keys() & new_topics.keys())
+                        if old_topics[number] != new_topics[number]]
+    return {"topics": topics, "numbers_with_changed_topic_coverage": changed_coverage,
+            "boundary": "Authored links between topics in the selected publications, not equivalent requirements or inferred supersession."}
+
+
+def replay(input_dir, *, publication=None, compare=None):
     plan = wb.export_cue([INVENTORY])["wcagFocus"]
     if [row["id"] for row in plan["publications"]] != list(ANSWERS):
         raise ValueError("WCAG publication selection changed")
     if publication is not None and publication not in ANSWERS:
         raise ValueError("unknown WCAG publication")
+    if compare is not None:
+        order = list(ANSWERS)
+        if (publication is not None or len(compare) != 2 or any(key not in ANSWERS for key in compare)
+                or order.index(compare[0]) >= order.index(compare[1])):
+            raise ValueError("select two distinct WCAG publications in chronological order")
+    selected = compare if compare is not None else ((publication,) if publication is not None else ANSWERS)
     views = []
     for artifact in plan["publications"]:
         key = artifact["id"]
-        if publication is not None and key != publication:
+        if key not in selected:
             continue
         with (input_dir / (key + ".html")).open("rb") as stream:
             raw = stream.read(artifact["bytes"] + 1)
         views.append(_check(raw, artifact))
-    return {"status": "authored-source-check", "questions": plan["questions"], "views": views,
-            "organization_answer": "The selected publications do not establish any particular organization's conformance commitment.",
-            "boundary": "Selected publications and criteria only; no committee discussion, organization policy, or conformance audit.",
-            "rights_reference": plan["terms"]}
+    result = {"status": "authored-source-check", "questions": plan["questions"], "views": views,
+              "organization_answer": "The selected publications do not establish any particular organization's conformance commitment.",
+              "boundary": "Selected publications and criteria only; no committee discussion, organization policy, or conformance audit.",
+              "rights_reference": plan["terms"]}
+    if compare is not None:
+        result["comparison"] = _comparison(views)
+    return result
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, required=True)
-    parser.add_argument("--publication", choices=ANSWERS, help="Read just one publication without opening the others")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--publication", choices=ANSWERS, help="Read just one publication without opening the others")
+    selection.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"), help="Compare topics in two selected publications")
     args = parser.parse_args(argv)
     try:
-        result = replay(args.input_dir, publication=args.publication)
+        result = replay(args.input_dir, publication=args.publication, compare=args.compare)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

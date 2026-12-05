@@ -144,6 +144,26 @@ transfer full-context reference approval to its partial input or call a model.
 Next inspect a separately authorized, byte/token/cost-bounded proposal protocol
 and test an actual source-version update, not another judging layer.
 
+### Additional web standards candidates
+
+The [web standards inventory](../corpus/standards/web-standards-inventory.cue)
+records official URLs, byte counts, and hashes for three small development
+arcs. It contains no retained source text or approved evaluator references.
+
+| Arc | What a replay could distinguish |
+| --- | --- |
+| CSS Cascade Layers | Both the selected Working Draft and Candidate Recommendation retain later-layer priority for normal declarations and reverse it for important declarations within the same origin and context. A new publication need not change that scoped rule. Neither publication establishes support in a deployed browser. |
+| HTTP Caching | Draft 13 has a `must-understand` rule but not the `no-store` exception stated in draft 19 and RFC 9111. The released exception depends on the cache implementing the directive and the status code's caching requirements. The specification does not establish what a particular intermediary does. This is separate from the existing Problem Details corpus. |
+| HTML Dialog | The January 2025 merge describes `closedBy` as reflecting the content attribute. The February merge makes the getter return the computed state's keyword. A getter change is not, by itself, a change to dismissal behavior or evidence that a browser shipped it. |
+
+Start with the HTTP arc: compare the scoped exception against the pinned
+originals, keeping draft text separate from published guidance. Use CSS as a
+control where the scoped answer should stay stable. Treat the HTML artifacts as
+merged source snapshots, not dated browser releases. Before retaining excerpts,
+review the linked terms per artifact, select the necessary ranges, and record
+notices. Do not use draft header dates, RFC publication months, or current
+issue bodies as precise historical visibility timestamps. No replay has been run.
+
 ## Initial cases
 
 | Scenario | Main probes |

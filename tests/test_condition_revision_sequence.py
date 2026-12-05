@@ -200,6 +200,18 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             change, = changes
             self.assertEqual((change["first"], change["last"], change["after"]["status"]), (24, 26, "contested"))
             self.assertIsNone(change["after"]["candidate_route"])
+            physical = db.read_bytes()
+            for side in ("before", "after"):
+                metadata = result["sides"][side]
+                for row in change[side]["rows"]:
+                    for cite in row["citations"]:
+                        label = cite["source"]
+                        span = inbox.source_span(db, metadata["source_ids"][label], start=cite["startByte"], end=cite["endByte"],
+                                                 expected_source_record_sha256=metadata["source_record_sha256"][label],
+                                                 at_position=metadata["positions"]["reconciliation"])
+                        self.assertEqual((span["status"], span["anchor"], span["quote"]),
+                                         ("source-span", metadata["source_anchors"][label], cite["quote"]))
+            self.assertEqual(db.read_bytes(), physical)
             with patch.object(durable.reader, "timeline", side_effect=AssertionError("rendered a stale comparison")):
                 stale = durable.compare(db, before, old[1], {**after, "expected_positions": {"reconciliation": 1, "intake": 3}},
                                         revised[1])

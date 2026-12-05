@@ -630,6 +630,42 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(state["journal"][-1]["batch"], ["count-two"])
         self.assertIn("echo", {c["source"] for c in state["claims"]["claim-count-two"]["evidence"]})
 
+    def test_source_span_checks_record_and_utf8_boundaries(self):
+        source = {**SOURCE, "text": "é " + SOURCE["text"]}
+        inbox.receive(self.path, "count-one", source)
+        digest = inbox.source_record_digest("count-one", source)
+
+        def lookup(start, end, **options):
+            return inbox.source_span(self.path, "count-one", start=start, end=end,
+                                     **{"expected_source_record_sha256": digest, **options})
+
+        pending = lookup(0, 2)
+        self.assertEqual(pending["status"], "pending")
+        self.assertNotIn("quote", pending)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        physical = self.path.read_bytes()
+        command = ["--db", str(self.path), "source-span", "--source-id", "count-one",
+                   "--expected-source-record-sha256", digest, "--byte-range", "0", "2", "--at-position", "1"]
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(command), 0)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result, lookup(0, 2, at_position=1))
+        self.assertEqual((result["quote"], result["anchor"], result["source_record_sha256"]), ("é", source["anchor"], digest))
+        self.assertEqual(result["positions"], {"reconciliation": 1, "intake": None})
+        different_record = {**source, "anchor": "fixture://lantern/elsewhere"}
+        mismatch = lookup(0, 2, expected_source_record_sha256=inbox.source_record_digest("count-one", different_record))
+        self.assertEqual(mismatch["status"], "source-record-mismatch")
+        for failure in (mismatch, lookup(0, 99), lookup(1, 2), lookup(0, 2, at_position=0)):
+            self.assertNotIn("quote", failure)
+            self.assertNotIn("anchor", failure)
+        self.assertEqual(lookup(0, 99)["status"], "invalid-byte-range")
+        self.assertEqual(lookup(1, 2)["status"], "invalid-byte-range")
+        self.assertEqual(lookup(0, 2, at_position=0)["status"], "not-in-prefix")
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main([*command[:-2], "--at-position", "0"]), 2)
+        self.assertEqual(json.loads(output.getvalue())["status"], "not-in-prefix")
+        self.assertEqual(self.path.read_bytes(), physical)
+
     def test_show_source_preserves_excerpt_boundaries_and_hides_pending_text(self):
         excerpts = []
         for start, text in ((0, SOURCE["text"]), (128, "é " + SOURCE["text"])):
@@ -656,6 +692,10 @@ class SourceInboxTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires whole retained text"):
             inbox.compare_sources(self.path, "count-one", "count-two")
         physical = self.path.read_bytes()
+        span = inbox.source_span(self.path, "count-one", start=0, end=5,
+                                 expected_source_record_sha256=inbox.source_record_digest("count-one", source))
+        self.assertEqual(span["status"], "unsupported-excerpts")
+        self.assertNotIn("quote", span)
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(inbox.main(["--db", str(self.path), "show-source", "--source-id", "count-one"]), 0)
         result = json.loads(output.getvalue())

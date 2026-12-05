@@ -41,7 +41,14 @@ VIEWS = {
     "draft-cache-13": "Draft 13 proposes limiting storage to caches that understand and conform to the status code's requirements. It does not state the exception to no-store in the selected sections.",
     DRAFT_14: "Draft 14 recommends pairing must-understand with no-store. A cache that implements must-understand should ignore no-store only if it understands and conforms to the status code's caching requirements. The changelog links the change to compatibility with existing implementations.",
     "draft-cache-19": "Draft 19 proposes pairing must-understand with no-store and recommends ignoring no-store only for a cache that implements must-understand and understands and conforms to the status code's caching requirements.",
-    "rfc9111": "RFC 9111 recommends sending no-store with must-understand. A cache implementing must-understand should ignore no-store when it understands and implements the response status code's caching requirements. Ignoring no-store does not itself establish that the response can be stored; other applicable requirements still matter.",
+    "rfc9111": (
+        "By default, RFC 9111 response no-store forbids both private and shared caches from storing any part of the "
+        "immediate request or response, or using the response to satisfy another request. "
+        "A response carrying must-understand should also carry no-store. When both are present, a cache that "
+        "implements must-understand should ignore no-store if it understands and implements the status code's "
+        "caching requirements. Ignoring no-store does not itself make the response cacheable; other applicable "
+        "storage requirements still matter. The directive is not a reliable or sufficient privacy guarantee."
+    ),
 }
 
 

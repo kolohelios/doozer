@@ -235,6 +235,16 @@ option adds the editorial record, the originals packet gives its pinned
 technical locator rather than the patch body; note that difference before
 comparing reader effort. No reader-effort result has been measured.
 
+A side-by-side review of the July packet found that the first authored view
+explained the `must-understand` exception but left out the default `no-store`
+rule in [RFC 9111 §5.2.2.5](https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2.5).
+The revised view states both the storage and reuse prohibitions for private
+and shared caches, then gives the conditional exception and cautions that
+it does not establish cacheability. It also preserves the privacy caveat.
+The questions and cited ranges are unchanged. Matching citations verified
+where the answer came from; they did not show that the first answer was
+complete.
+
 #### CSS cascade layers: no-change control
 
 The [offline CSS check](../scripts/css_cascade_replay.py) reads the two pinned

@@ -2524,7 +2524,7 @@ nix develop --command python -m unittest discover -s tests -p test_condition_rev
 
 #### Reader exercise: text versus JSON
 
-Use the same three questions to check both presentations of the permit-return
+Use the same four questions to check both presentations of the permit-return
 fixture. The commands print shareable packets to standard output, build only
 synthetic data in temporary inboxes, and make no model calls.
 
@@ -2562,8 +2562,18 @@ length. This is a review setup, not a completed reader study.
    route is recommended in the conflict. At 23 the outcome is still the
    usher, with the basket prohibited, but the revised sign extends those
    instructions from 0–23 to 0–26. The guide still says 0–23. Accept literal
-   passages traceable to the corresponding
-   before or after source anchors; recency is not a reason to choose a route.
+   passages traceable to the corresponding before or after source anchors;
+   recency is not a reason to choose a route.
+4. At 23 minutes, withhold: the missing interpretation of the sign's
+   prohibition may apply, even though an usher rule is visible. This is not
+   pending intake or a conflict. At 24, the candidate route is the basket:
+   the omitted sentence “Keep permits out of the basket during that stretch”
+   in `fixture://reader-review/doc-a` refers to the window starting at the
+   “23-minute mark” and continuing through closing. The leaflet's unresolved
+   rules do not block either minute because its heading says “The return
+   instructions below are for visitor tokens” (`fixture://reader-review/doc-d`).
+   This does not settle guidance for tokens or restore the omitted permit rule
+   to the extraction.
 
 </details>
 

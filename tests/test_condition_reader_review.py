@@ -16,8 +16,8 @@ class ConditionReaderReviewTests(unittest.TestCase):
         machine = sections(review.packet("json"), "json")
         rendered = sections(review.packet("text"), "text")
         self.assertEqual([section[:2] for section in machine], [section[:2] for section in rendered])
-        self.assertEqual([section[0] for section in machine], ["1", "2", "3"])
-        timeline, hold, comparison = (json.loads(display) for _, _, display in machine)
+        self.assertEqual([section[0] for section in machine], ["1", "2", "3", "4"])
+        timeline, hold, comparison, scoped = (json.loads(display) for _, _, display in machine)
         first, last = timeline["segments"]
         self.assertEqual((first["first"], first["last"], first["view"]["candidate_route"]), (0, 23, "usher"))
         self.assertEqual(last["view"]["candidate_route"], "basket")
@@ -35,7 +35,21 @@ class ConditionReaderReviewTests(unittest.TestCase):
         self.assertEqual((conflict["after"]["status"], conflict["after"]["candidate_route"]), ("contested", None))
         self.assertNotIn("outcome", later["kinds"])
 
-        first_text, pending_text, comparison_text = (display for _, _, display in rendered)
+        self.assertEqual((scoped["status"], scoped["pending"]), ("timeline", []))
+        before, after = scoped["segments"]
+        self.assertEqual((before["first"], before["last"], before["view"]["status"], before["view"]["candidate_route"]),
+                         (0, 23, "unresolved-interpretation", None))
+        self.assertEqual(before["view"]["unresolved_sources"], ["sign"])
+        self.assertEqual((after["first"], after["last"], after["view"]["candidate_route"]), (24, 35, "basket"))
+        omitted, = after["view"]["nonapplicable_omitted_rules"]["sign"]
+        self.assertEqual((omitted["reason"], omitted["first"], omitted["last"]), ("outside-window", 0, 23))
+        self.assertIn("during that stretch", omitted["rule"]["quote"])
+        self.assertIn("23-minute mark", omitted["context_spans"]["window-antecedent"]["quote"])
+        for segment in (before, after):
+            heading, = segment["view"]["disjoint_unresolved_sources"]["leaflet"]
+            self.assertEqual((heading["audience"], heading["item"]), ("visitor", "token"))
+            self.assertIn("visitor tokens", heading["quote"])
+        first_text, pending_text, comparison_text, scoped_text = (display for _, _, display in rendered)
         self.assertIn("Do not use basket", first_text)
         self.assertIn("window-antecedent", first_text)
         self.assertIn('Pending intake: "doc-c"', pending_text)
@@ -44,6 +58,15 @@ class ConditionReaderReviewTests(unittest.TestCase):
         self.assertIn("Source rule: Do not use basket (minutes 0–26)", comparison_text)
         self.assertIn("24–26: Changed reader outcome", comparison_text)
         self.assertIn('sign: "doc-c" at "fixture://reader-review/doc-c"', comparison_text)
+        early_text, late_text = scoped_text.split("\n24–35: ", 1)
+        self.assertIn("0–23: Unresolved interpretation; no route recommended", early_text)
+        self.assertNotIn("Candidate route", early_text)
+        self.assertTrue(late_text.startswith("Candidate route: basket"))
+        self.assertIn("outside window; permit / visitor", late_text)
+        for window in (early_text, late_text):
+            self.assertIn("leaflet: unresolved, but for different scopes: token / visitor", window)
+        self.assertNotIn("Pending intake", scoped_text)
+        self.assertIn('leaflet: "doc-d" at "fixture://reader-review/doc-d"', scoped_text)
 
     def test_packet_is_repeatable_without_embedding_the_review_key(self):
         packet = review.packet("text")

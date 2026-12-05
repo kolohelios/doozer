@@ -285,10 +285,28 @@ class ConditionRevisionSequenceTests(unittest.TestCase):
             for _, side, source, first, end, quote in spans:
                 value = old[0] if side == "before" else revised[0]
                 self.assertEqual(json.loads(quote).encode(), value["sources"][source].encode()[int(first):int(end)])
-            evidence_only = run(last=23)
-            self.assertIn("Reader outcomes unchanged; see other changes below", evidence_only)
-            self.assertIn("0–23: Changed evidence", evidence_only)
-            self.assertNotIn("Changed reader outcome", evidence_only)
+            same_outcome = run(last=23)
+            self.assertIn("Reader outcomes unchanged; see other changes below", same_outcome)
+            self.assertIn("0–23: Changed source rule windows, evidence", same_outcome)
+            self.assertIn("Source rule: Use usher (minutes 0–26)", same_outcome)
+            self.assertNotIn("Changed reader outcome", same_outcome)
+
+    def test_compact_comparison_keeps_quote_only_changes_distinct(self):
+        document, rules = block("permit", "basket", "usher", 23)
+        value, before = packet(sign=(document, rules))
+        _, after = packet(sign=(document, [{**rules[0], "quote": document}, rules[1]]))
+        request = {"case": "badges", "selected": {"sign": "sign-old"}, **QUERY,
+                   **{key: value[key] for key in ("audiences", "routes")}}
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "inbox.sqlite"
+            receive(db, "sign-old", document)
+            reconcile(db, "sign-old")
+            result = durable.compare(db, request, before, request, after)
+        change, = result["changes"]
+        self.assertEqual(change["kinds"], ["citations"])
+        output = condition_inbox_text.render_comparison(result)
+        self.assertIn("24–35: Changed evidence", output)
+        self.assertNotIn("source rule windows", output)
 
     def test_compact_comparison_reports_replaced_record_without_a_guidance_change(self):
         (value, raw), _, _ = sequence()

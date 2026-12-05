@@ -2490,7 +2490,9 @@ is returned. In the cutoff test, comparing prefix 1 to the current view after
 the sign is processed shows a new conflict only at minutes 24–26.
 
 With `--format text`, comparisons separate reader outcomes from changes to
-applicable rules, evidence, or coverage. The text also lists changed source
+applicable rules, evidence, or coverage. When the same route and instruction
+apply on both sides but their stated time windows differ, the text flags that
+separately from quote-only changes. The text also lists changed source
 records even when the rendered timelines match. Evidence references identify
 which side supplied the quote, so the same source label can point to different
 records. An unavailable comparison shows why it is blocked, not a partial diff.
@@ -2501,7 +2503,8 @@ The receipt binds the parsed requests, exact proposal bytes, observed positions,
 and selected source records. It also hashes both full timelines and their diff,
 so a rendering change can fail verification even when the diff stays empty.
 An input or view mismatch exits 2 with no diff. Pending or unavailable sides
-still block the comparison before verification.
+still block the comparison before verification. Receipts verify the structured
+comparison, not its text rendering.
 
 A receipt for two pinned prefixes can still match after restore and replay.
 A receipt for a current view will not match after its positions advance, even
@@ -2552,8 +2555,9 @@ length. This is a review setup, not a completed reader study.
    After, `doc-b` still supports it, but `doc-c` specifies the usher at the
    “26-minute mark” and prohibits the basket “during that stretch.” No
    route is recommended in the conflict. At 23 the outcome is still the
-   usher, with the basket prohibited, but the sign's supporting wording and
-   record changed. Accept literal passages traceable to the corresponding
+   usher, with the basket prohibited, but the revised sign extends those
+   instructions from 0–23 to 0–26. The guide still says 0–23. Accept literal
+   passages traceable to the corresponding
    before or after source anchors; recency is not a reason to choose a route.
 
 </details>

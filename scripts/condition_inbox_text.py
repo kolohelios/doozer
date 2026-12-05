@@ -134,6 +134,23 @@ def _changed_records(sides):
     return [label for label in sorted(before.keys() | after.keys()) if before.get(label) != after.get(label)]
 
 
+def _change_labels(change):
+    def windows(view):
+        bounds = {}
+        for row in view["rows"]:
+            bounds.setdefault((row["effect"], row["route"]), set()).add((row["first"], row["last"]))
+        return bounds
+
+    before, after = (windows(change[side]) for side in ("before", "after"))
+    retimed = any(before[rule] != after[rule] for rule in before.keys() & after.keys())
+    labels = [CHANGE_LABELS[kind] for kind in change["kinds"]]
+    if retimed:
+        # Preserve the structured diff and receipts; this is a text annotation.
+        index = next((i for i, label in enumerate(labels) if label in {"evidence", "coverage", "presentation"}), len(labels))
+        labels.insert(index, "source rule windows")
+    return ", ".join(labels)
+
+
 def render_comparison(result):
     """Show reader changes separately from changes to the selected records."""
     lines = [_heading(result["audience"], result["item"]),
@@ -156,8 +173,7 @@ def render_comparison(result):
             lines.append("Comparison receipt matched")
         for change in changes:
             window = _minutes(change["first"], change["last"])
-            kinds = ", ".join(CHANGE_LABELS[kind] for kind in change["kinds"])
-            lines.append(f"\n{window}: Changed {kinds}")
+            lines.append(f"\n{window}: Changed {_change_labels(change)}")
             for side in ("before", "after"):
                 lines.append(f"  {side.capitalize()}: {_outcome(change[side])}")
                 lines.extend("  " + line for line in evidence.details(change[side], side=side))

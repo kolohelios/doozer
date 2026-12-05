@@ -1,6 +1,7 @@
 """Check authored WCAG focus summaries against pinned W3C publications."""
 
 import argparse
+from datetime import date
 from hashlib import sha256
 import html
 import json
@@ -194,12 +195,21 @@ DECISION_STEPS = (
 )
 
 
-def decision_history(input_dir):
-    """Report a retrospective decision trail, not a historical visibility replay."""
+def _calendar_day(value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError("expected a calendar date in YYYY-MM-DD form")
+    return date.fromisoformat(value)
+
+
+def decision_history(input_dir, *, as_of=None):
+    """Report the retrospective trail or only drafts eligible by publication day."""
+    cutoff = _calendar_day(as_of) if as_of is not None else None
     plan = wb.export_cue([INVENTORY])["wcagFocusDecision"]
     sources = []
     for key, filename, kind, statements in DECISION_STEPS:
         source = plan[key]
+        if cutoff is not None and (key == "meeting" or _calendar_day(source["date"]) > cutoff):
+            continue
         if source["kind"] != kind or source["spans"].keys() != statements.keys():
             raise ValueError(f"reviewed decision selection changed: {key}")
         with (input_dir / filename).open("rb") as stream:
@@ -223,6 +233,11 @@ def decision_history(input_dir):
         else:
             reader["publication_date"] = source["date"]
         sources.append(reader)
+    if cutoff is not None:
+        return {"status": "authored-dated-draft-view" if sources else "no-eligible-drafts",
+                "through_date": as_of, "sources": sources,
+                "decision_rationale": "Not established by the eligible draft passages.",
+                "boundary": "Selected drafts through the stated publication day only. Records with unverified public availability are excluded; absence here does not establish what had been decided."}
     return {"status": "authored-retrospective-decision-history", "sources": sources,
             "boundary": "Selected drafts and retrospective minutes. The meeting date does not establish when these minutes became public. No final Recommendation, complete rationale, or historical visibility is inferred."}
 
@@ -236,10 +251,11 @@ def main(argv=None):
     selection.add_argument("--partial-obscuration-example", action="store_true",
                            help="Show the scoped example and its conformance limits from the Recommendation")
     selection.add_argument("--decision-history", action="store_true", help="Verify and report the January–May decision trail")
+    selection.add_argument("--decision-as-of", metavar="YYYY-MM-DD", help="Show eligible drafts through that day, excluding undated minutes")
     args = parser.parse_args(argv)
     try:
-        if args.decision_history:
-            result = decision_history(args.input_dir)
+        if args.decision_history or args.decision_as_of is not None:
+            result = decision_history(args.input_dir, as_of=args.decision_as_of)
         else:
             result = replay(args.input_dir, publication=args.publication, compare=args.compare,
                             partial_obscuration_example=args.partial_obscuration_example)

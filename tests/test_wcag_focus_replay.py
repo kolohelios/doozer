@@ -95,6 +95,7 @@ class WcagFocusReplayTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory)
             plan, originals = {}, {}
+            dates = {"before": "2023-01-25", "meeting": "2023-03-21", "after": "2023-05-17"}
             for key, filename, kind, statements in wcag.DECISION_STEPS:
                 raw, spans = b"<!-- fixture -->\n", {}
                 tag = "p" if key == "meeting" else "section"
@@ -105,7 +106,7 @@ class WcagFocusReplayTests(unittest.TestCase):
                     raw += payload
                 (path / filename).write_bytes(raw)
                 originals[key] = raw
-                plan[key] = {"kind": kind, "url": f"https://example.invalid/{key}", "date": "2023-03-21",
+                plan[key] = {"kind": kind, "url": f"https://example.invalid/{key}", "date": dates[key],
                              "bytes": len(raw), "sha256": sha256(raw).hexdigest(), "spans": spans}
             with patch.object(wcag.wb, "export_cue", return_value={"wcagFocusDecision": plan}):
                 result = wcag.decision_history(path)
@@ -128,6 +129,23 @@ class WcagFocusReplayTests(unittest.TestCase):
                 (path / "march-minutes.html").write_bytes(originals["meeting"] + b" ")
                 with self.assertRaisesRegex(ValueError, "pinned original mismatch: march-minutes.html"):
                     wcag.decision_history(path)
+
+                # The corrupt minutes must not be opened even after the May draft appears.
+                dated = wcag.decision_history(path, as_of="2023-05-17")
+                self.assertEqual(dated["status"], "authored-dated-draft-view")
+                self.assertEqual(dated["sources"], [before, after])
+                self.assertIn("Not established", dated["decision_rationale"])
+                for value in (meeting["source"], "#r01", "#r02", "meeting_date", "resolution-to-explore"):
+                    self.assertNotIn(value, str(dated))
+                (path / "CRD-WCAG22-20230517.html").unlink()
+                march = wcag.decision_history(path, as_of="2023-03-21")
+                self.assertEqual(march["sources"], [before])
+                self.assertNotIn("Level AAA", str(march))
+                self.assertEqual(wcag.decision_history(path, as_of="2023-01-25")["sources"], [before])
+                self.assertEqual(wcag.decision_history(path, as_of="2023-01-24")["status"], "no-eligible-drafts")
+                for invalid in ("2023-02-30", "20230321"):
+                    with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                        wcag.decision_history(path, as_of=invalid)
 
     def test_partial_obscuration_distinguishes_criterion_from_conformance(self):
         with TemporaryDirectory() as directory:

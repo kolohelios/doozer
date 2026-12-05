@@ -204,6 +204,16 @@ The inventory pins the section, change log, and patch byte ranges without
 retaining issue bodies or asserting consensus, earlier origins, or deployment
 behavior.
 
+Add `--history-dir LOCAL_HISTORY` to the HTTP runner to include the January
+transition. That directory needs `commit-b9ad0d2.patch` and
+`draft-ietf-httpbis-cache-14.txt` from the history inventory. The January 9
+checkpoint shows the editorial edit alongside draft 13, without making draft
+14 available. The January 13 checkpoint adds draft 14 and cites its changelog.
+Both still show RFC 7234 as the published reference. The patch is verified
+locally, but its body is neither staged in the inbox nor printed. This is a
+retrospective check against the recorded merge and upload dates, not a
+reconstruction of what every participant could see at those instants.
+
 #### CSS cascade layers: no-change control
 
 The [offline CSS check](../scripts/css_cascade_replay.py) reads the two pinned

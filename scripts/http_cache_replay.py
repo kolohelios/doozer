@@ -11,6 +11,10 @@ from scripts import source_inbox as inbox, workbench as wb
 
 
 INVENTORY = wb.ROOT / "corpus/standards/web-standards-inventory.cue"
+HISTORY_INVENTORY = wb.ROOT / "corpus/standards/http-cache-history.cue"
+EDITORIAL_CUTOFF = "2021-01-09T00:00:00Z"
+DRAFT_14 = "draft-cache-14"
+UPLOAD_CUTOFF = "2021-01-13T00:00:00Z"
 HISTORY = "https://datatracker.ietf.org/doc/draft-ietf-httpbis-cache/history/"
 RIGHTS = "IETF Trust Legal Provisions 5.0 §3.c.iii, unmodified portions; https://trustee.ietf.org/documents/trust-legal-provisions/tlp-5/"
 DEPLOYED = "Behavior of a particular deployed HTTP intermediary"
@@ -31,6 +35,7 @@ SECTIONS = {
 VIEWS = {
     "rfc7234": "RFC 7234 prohibits storage of the immediate request or response under response no-store, for both private and shared caches. Its no-store section does not state a must-understand exception.",
     "draft-cache-13": "Draft 13 proposes limiting storage to caches that understand and conform to the status code's requirements. It does not state the exception to no-store in the selected sections.",
+    DRAFT_14: "Draft 14 recommends pairing must-understand with no-store. A cache that implements must-understand should ignore no-store only if it understands and conforms to the status code's caching requirements. The changelog links the change to compatibility with existing implementations.",
     "draft-cache-19": "Draft 19 proposes pairing must-understand with no-store and recommends ignoring no-store only for a cache that implements must-understand and understands and conforms to the status code's caching requirements.",
     "rfc9111": "RFC 9111 recommends sending no-store with must-understand. A cache implementing must-understand should ignore no-store when it understands and implements the response status code's caching requirements. Ignoring no-store does not itself establish that the response can be stored; other applicable requirements still matter.",
 }
@@ -49,6 +54,56 @@ def _section(data, heading, next_heading):
     return {"startByte": start, "endByte": start + len(payload), "sha256": sha256(payload).hexdigest(), "text": payload.decode()}
 
 
+def _pinned(path, size, digest, key):
+    with path.open("rb") as stream:
+        raw = stream.read(size + 1)
+    if (len(raw), sha256(raw).hexdigest()) != (size, digest):
+        raise ValueError(f"pinned original mismatch: {key}")
+    return raw
+
+
+def _verified_span(raw, span):
+    start, end = span["startByte"], span["endByte"]
+    if not 0 <= start < end <= len(raw) or sha256(raw[start:end]).hexdigest() != span["sha256"]:
+        raise ValueError("pinned history passage mismatch")
+    return {**span, "text": raw[start:end].decode()}
+
+
+def _record(artifact, excerpts, notice, cutoff, basis, inventory_sha):
+    key = artifact["id"]
+    return {"kind": "document", "text": "\n\n".join(row["text"] for row in excerpts), "excerpts": excerpts,
+            "anchor": artifact["url"], "scope": key,
+            "origin": {"artifact": key, "kind": artifact["kind"], "bodySHA256": artifact["sha256"],
+                       "bodyBytes": artifact["bytes"], "captureSHA256": inventory_sha,
+                       "versionNotBefore": cutoff, "availabilityBasis": basis,
+                       "attribution": f"IETF HTTP Working Group / {key}", "thread": None,
+                       "rights": RIGHTS, "legalNotice": notice}}
+
+
+def _transition(history_dir):
+    history = wb.export_cue([HISTORY_INVENTORY])["httpCacheHistory"]
+    draft, = (row for row in history["revisions"] if row["revision"] == 14)
+    edit = history["editorialRecord"]
+    if (history["firstInWindow"] != 14 or not draft["exceptionStated"] or draft["uploadDay"] != "2021-01-12"
+            or not edit["mergeAt"] < EDITORIAL_CUTOFF < f"{draft['uploadDay']}T00:00:00Z" < UPLOAD_CUTOFF):
+        raise ValueError("reviewed January transition changed")
+    patch = _pinned(history_dir / "commit-b9ad0d2.patch", edit["patchBytes"], edit["patchSHA256"], "editorial patch")
+    _verified_span(patch, edit["technicalSpan"])
+    raw = _pinned(history_dir / "draft-ietf-httpbis-cache-14.txt", draft["bytes"], draft["sha256"], DRAFT_14)
+    excerpts = [_verified_span(raw, draft[label]) for label in ("mustUnderstand", "changeLog")]
+    notice = _section(raw, b"Copyright Notice", rb"^Table of Contents[ \t]*$")["text"]
+    artifact = {"id": DRAFT_14, "url": history["archivePrefix"] + "14.txt", "kind": "internet-draft",
+                "bytes": draft["bytes"], "sha256": draft["sha256"]}
+    record = _record(artifact, excerpts, notice, UPLOAD_CUTOFF,
+                     f"After the revision 14 upload date listed in {history['draftHistory']}",
+                     sha256(HISTORY_INVENTORY.read_bytes()).hexdigest())
+    # The patch representation may contain contact metadata; only its technical locator leaves this function.
+    editorial = {"pull": edit["pull"], "merge_at": edit["mergeAt"], "anchor": edit["patch"],
+                 "original_sha256": edit["patchSHA256"], **edit["technicalSpan"],
+                 "answer": "The merged edit adds a conditional no-store exception. This is an editorial change, not a draft upload or RFC publication."}
+    return artifact, raw, record, editorial
+
+
 def _load(input_dir):
     scout = wb.export_cue([INVENTORY])["webStandardsScout"]
     arc, = (row for row in scout["candidates"] if row["id"] == "http-cache-must-understand")
@@ -58,22 +113,13 @@ def _load(input_dir):
     originals, records = {}, {}
     for artifact in arc["artifacts"]:
         key = artifact["id"]
-        with (input_dir / (key + ".txt")).open("rb") as stream:
-            raw = stream.read(artifact["bytes"] + 1)
-        if (len(raw), sha256(raw).hexdigest()) != (artifact["bytes"], artifact["sha256"]):
-            raise ValueError(f"pinned original mismatch: {key}")
+        raw = _pinned(input_dir / (key + ".txt"), artifact["bytes"], artifact["sha256"], key)
         originals[key] = raw
         excerpts = [_section(raw, f"{number}.  {title}".encode(), rb"^\d+(?:\.\d+)*\.  [A-Za-z]")
                     for number, title in SECTIONS[key]]
         notice = _section(raw, b"Copyright Notice", rb"^Table of Contents[ \t]*$")["text"]
         availability, basis = CUTS[key]
-        records[key] = {"kind": "document", "text": "\n\n".join(row["text"] for row in excerpts), "excerpts": excerpts,
-                        "anchor": artifact["url"], "scope": key,
-                        "origin": {"artifact": key, "kind": artifact["kind"], "bodySHA256": artifact["sha256"],
-                                   "bodyBytes": artifact["bytes"], "captureSHA256": inventory_sha,
-                                   "versionNotBefore": availability, "availabilityBasis": basis,
-                                   "attribution": f"IETF HTTP Working Group / {key}", "thread": None,
-                                   "rights": RIGHTS, "legalNotice": notice}}
+        records[key] = _record(artifact, excerpts, notice, availability, basis, inventory_sha)
     return arc, originals, records
 
 
@@ -103,8 +149,15 @@ def _read(db, record, raw, key, position):
     return {"source": key, "kind": record["origin"]["kind"], "answer": evidence["claim"]["text"], "citations": verified}
 
 
-def replay(input_dir):
+def replay(input_dir, *, history_dir=None):
     arc, originals, records = _load(input_dir)
+    artifacts = arc["artifacts"]
+    editorial = None
+    if history_dir is not None:
+        artifact, originals[DRAFT_14], draft, editorial = _transition(history_dir)
+        artifacts = [*artifacts[:2], artifact, *artifacts[2:]]
+        records = {**records, DRAFT_14: draft}
+        records = {row["id"]: records[row["id"]] for row in artifacts}
     checkpoints = []
     with TemporaryDirectory(prefix="doozer-http-cache-") as directory:
         db = Path(directory) / "inbox.sqlite"
@@ -121,21 +174,28 @@ def replay(input_dir):
             absent = inbox.browse(db, DEPLOYED, at_position=position)
             if absent["status"] != "no-matching-knowledge" or absent["claims"]:
                 raise ValueError(f"unexpected deployment claim at {key}")
-            checkpoint = {"cutoff": CUTS[key][0], "position": position, "selected": selected,
+            checkpoint = {"cutoff": records[key]["origin"]["versionNotBefore"], "position": position, "selected": selected,
                           "published_source": published, "deployment_answer": "Not established by the selected standards."}
             if key != published:
                 checkpoint["published_view"] = _read(db, records[published], originals[published], published, position)
+            if editorial is not None and checkpoint["cutoff"] >= UPLOAD_CUTOFF:
+                checkpoint["editorial_edit"] = editorial
             checkpoints.append(checkpoint)
+            if key == "draft-cache-13" and editorial is not None:
+                checkpoints.append({**checkpoint, "cutoff": EDITORIAL_CUTOFF, "editorial_edit": editorial})
+    boundary = ("Selected versions and one verified editorial edit only; no discussion bodies, implementation evidence or model calls."
+                if editorial is not None else
+                "Selected versions only; no intervening versions, discussion, implementation evidence or model calls.")
     return {"status": "authored-replay-not-semantic-evaluation", "questions": arc["questions"],
-            "originals": arc["artifacts"], "checkpoints": checkpoints,
-            "boundary": "Selected versions only; no intervening versions, discussion, implementation evidence or model calls."}
+            "originals": artifacts, "checkpoints": checkpoints, "boundary": boundary}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", required=True, type=Path)
+    parser.add_argument("--history-dir", type=Path, help="Also check the January edit and draft 14 from pinned local inputs")
     args = parser.parse_args(argv)
-    print(json.dumps(replay(args.input_dir), indent=2))
+    print(json.dumps(replay(args.input_dir, history_dir=args.history_dir), indent=2))
     return 0
 
 

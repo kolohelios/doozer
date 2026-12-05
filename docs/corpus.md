@@ -226,6 +226,14 @@ nix develop --command python -m scripts.http_cache_replay \
 ```
 
 The full replay remains available for reviewing all checkpoints together.
+Add `--originals-only` to an `--as-of` read to get the same questions and the
+unmodified RFC or draft passages cited by the view. Each source carries its
+own attribution, notice, and byte ranges. The originals packet includes no
+answers. For a comparison with all relevant source passages inline, use the
+RFC 9111 checkpoint (`2022-07-01T00:00:00Z`) without `--history-dir`. When that
+option adds the editorial record, the originals packet gives its pinned
+technical locator rather than the patch body; note that difference before
+comparing reader effort. No reader-effort result has been measured.
 
 #### CSS cascade layers: no-change control
 

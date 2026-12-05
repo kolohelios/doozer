@@ -288,6 +288,29 @@ specific getter change, not a claim that all dismissal behavior stayed the
 same or that any browser shipped the change at merge time. The comparison
 uses no browser tests or committee discussion and makes no model calls.
 
+#### WCAG 2.2: criterion numbers are scoped to a publication
+
+The [focus inventory](../corpus/standards/wcag-focus.cue) pins three W3C
+publications and the exact HTML ranges for the selected criteria. The offline
+check reads files named by those inventory IDs with `.html` suffixes. It
+verifies each document and criterion range, then checks the fragment, title,
+number, and level before printing authored summaries. It does not reproduce
+W3C passages or import them into an inbox.
+
+```sh
+nix develop --command python -m scripts.wcag_focus_replay --input-dir LOCAL_ORIGINALS
+```
+
+In May 2021, draft 2.4.11 (AA) combined focus appearance and minimum
+obscuration. In September 2022, draft 2.4.11 (AA) covered Focus Appearance
+and was marked at risk; minimum obscuration had its own criterion, 2.4.12
+(AA). In the October 2023 Recommendation, 2.4.11 (AA) is Focus Not Obscured
+(Minimum), and Focus Appearance is 2.4.13 (AAA). None of these publications
+establishes an organization's conformance commitment. Use `--publication`
+with an inventory ID to inspect one publication without reading later files.
+Committee discussion, legal obligations, and conformance audits are outside
+this source check.
+
 ## Initial cases
 
 | Scenario | Main probes |

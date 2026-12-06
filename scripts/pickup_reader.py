@@ -1,0 +1,81 @@
+"""Read-only pickup fixture: preserve routes outside an unresolved class."""
+
+import argparse
+from hashlib import sha256
+import json
+
+from scripts import reviewed_scope_join as join
+from scripts.workbench import ROOT
+
+
+FIXTURE = ROOT / "experiments/workbench/pickup-fact-extraction.json"
+FIXTURE_SHA256 = "558e74465e440add87904ef5f7e8d44238781b17161d4e2ffd95f9764cb99866"
+STAGES = ("unreviewed", "notice", "both")
+
+
+def _project(raw, query, *, stage):
+    if sha256(raw).hexdigest() != FIXTURE_SHA256:
+        raise ValueError("pickup fixture changed; no source review transfers")
+    if stage not in STAGES:
+        raise ValueError("unknown review stage")
+    data = json.loads(raw)
+    axes = data["axes"]
+    # Omitting a query axis means unknown, not that the rule ignores it.
+    cases = join._expand(axes, {k: [v] for k, v in query.items()})
+    sources = {row["id"]: row["text"] for row in data["sources"]}
+
+    def cite(id_, quote=None):
+        return join._span(sources, {"source": id_, "quote": sources[id_] if quote is None else quote})
+
+    refs = {
+        "notice": cite("route-notice"),
+        "key": cite("pickup-key"),
+        "plain-before": cite("route-notice", "Until the closing chime, keep using the service counter."),
+        "plain-after": cite("route-notice", "Pickups that have not been verified still go to the service counter."),
+        "exception": cite("route-notice", "Once it sounds, collect verified pickups from the reserve shelf. This applies at both locations."),
+    }
+    # Independent interpretations of this exact synthetic fixture. These are
+    # selected as review controls, never promoted from a saved model response.
+    in_window = join._expand(axes, {"phase": ["after-chime"]})
+    members = (join._expand(axes, {"location": ["library"], "token": ["printed"]})
+               | join._expand(axes, {"location": ["mobile"], "token": ["handwritten"], "endorsement": ["lead-signed"]}))
+    branches = []
+    for case in sorted(cases):
+        when = dict(zip(axes, case, strict=True))
+        if stage == "unreviewed":
+            answer = {"status": "unresolved", "reason": "routing-not-reviewed", "evidence": [refs["notice"], refs["key"]]}
+        elif case not in in_window:
+            answer = {"status": "routed", "destination": "service counter", "evidence": [refs["plain-before"]]}
+        elif stage == "notice":
+            answer = {"status": "unresolved", "reason": "classification-not-reviewed", "evidence": [refs["exception"], refs["key"]]}
+        elif case in members:
+            answer = {"status": "routed", "destination": "reserve shelf", "evidence": [refs["exception"], refs["key"]]}
+        else:
+            answer = {"status": "routed", "destination": "service counter", "evidence": [refs["plain-after"], refs["key"]]}
+        branches.append({"when": when, **answer})
+    return {"stage": stage, "fixture_sha256": FIXTURE_SHA256, "conditional": len(branches) > 1,
+            "branches": branches, "canonical_acceptance": False,
+            "boundary": "Fixture-only source review control; unresolved evidence is not guidance."}
+
+
+def project(query, *, stage="unreviewed"):
+    return _project(FIXTURE.read_bytes(), query, stage=stage)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", choices=STAGES, default="unreviewed", help="Select an authored review control (default: no reviewed facts)")
+    for axis, values in json.loads(FIXTURE.read_bytes())["axes"].items():
+        parser.add_argument("--" + axis, choices=values, help="Omit if unknown")
+    args = vars(parser.parse_args(argv))
+    stage = args.pop("stage")
+    try:
+        report = project({k: v for k, v in args.items() if v is not None}, stage=stage)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

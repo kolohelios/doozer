@@ -9,7 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
-| **Library pickup** | **Extraction rejected in both setups.** The mixed-source run reversed the time boundary. Isolating the sources yielded no classification and still included the wrong time window. | [Trial brief](#next-trial-library-pickup-fact-extraction), [synthetic inputs](../experiments/workbench/pickup-fact-extraction.json) |
+| **Library pickup** | **Extraction rejected; scoped hold tested.** A reviewed notice restores the before-chime answer without letting uncertain eligibility pick the after-chime route. | [Trial brief](#next-trial-library-pickup-fact-extraction), [synthetic inputs](../experiments/workbench/pickup-fact-extraction.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
@@ -71,6 +71,24 @@ would not by itself supply the missing class or justify the wider timing.
 Keep unverified facts unresolved and source evidence accessible; the separate
 reviewed-fact join remains a composition check, not a validator of new prose.
 No retry, hosted call, or canonical write.
+
+**Read-only follow-up:** The [pickup reader](../scripts/pickup_reader.py) shows
+what the reader can answer as independently reviewed evidence becomes available.
+It does not read or repair the rejected responses. With no reviewed routing
+notice, it displays the two source passages but gives no destination. With the
+notice alone, the service counter before the chime is supported; after the chime
+it withholds the destination, rather than treating unknown eligibility as
+ineligibility. With both sources reviewed, it joins the eligibility rule to the
+notice and answers each branch. Omitting a query axis keeps the remaining
+possibilities explicit. Each answer or hold has a source hash and exact range.
+
+```sh
+nix develop --command python -m scripts.pickup_reader --stage notice \
+  --location mobile --token handwritten --endorsement lead-signed
+```
+
+This is a pinned, authored reader control, not an extraction result or a new
+review queue. Changed fixture bytes do not inherit the review. No inbox writes.
 
 ### Next trial: print-studio sleeves
 

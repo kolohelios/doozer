@@ -9,7 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
-| **Reading-room desk routing** | **Correct scoped change, incomplete reader view.** The model joined the notice to the packet key, but left an unchanged route implicit and omitted its source. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
+| **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
 | **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Result and evidence pointers](#result-problem-details-draft-04-to-05) |
 | **CSS Cascade Layers** | **Unchanged control.** Later layers win for normal declarations, earlier layers for important ones, within the same origin and context when this step decides. A new publication does not imply a change or browser support. | [Originals and replay](#css-cascade-layers-no-change-control) |
@@ -46,11 +46,22 @@ explicit but leaves readers to work out which packets the override covers.
 The action was warranted; the proposed replacement was incomplete. No
 canonical change was applied or reader effort measured.
 
-The next check is to show the saved exception over the unchanged, cited base
-view and compare both with append-only on the same questions. This tests
-whether composing the view can preserve what a full rewrite lost, without
-another model call. The local preview, original response, exact citation
-check, and separate evaluation are under `runs/desk-action-choice.uCuI5r/`.
+**Read-only follow-up:** A fixture-bound overlay keeps the cited base guide and
+shows the supported exception sentence from the saved response verbatim. It makes
+both after-handover routes explicit at juried exhibitions, keeps the host before
+handover and lobby desk at other events, and gives conditional routes when the
+phase is unknown. This retains the useful change from the replacement and the
+explicit fallback from append-only. A synthetic notice naming an unspecified
+transfer desk withholds only the after-handover blue-packet destination; it does
+not fall back to the lobby desk in that branch. The unrelated routes still have
+answers and exact citations.
+
+The scope and precedence mapping was authored for this fixture, not recovered
+from model output automatically. The original result stands; no new model call,
+canonical write, or reader-effort measurement. Local evidence is in
+`runs/desk-overlay-check.PwHuh5/` (`evaluation.md`, `reader-overlay.json`,
+`ambiguous-control.json`). The original response and its separate evaluation
+remain in `runs/desk-action-choice.uCuI5r/`.
 
 ### Result: Problem Details before the new draft
 

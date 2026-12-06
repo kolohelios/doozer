@@ -9,6 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
+| **Print-studio sleeves** | **Prepared scope-selection trial.** The model proposes an exception without rewriting the cited base routes. An authored control checks the release-stamp boundary. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
 | **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Result and evidence pointers](#result-problem-details-draft-04-to-05) |
@@ -19,6 +20,22 @@ keys and raw local responses are not model inputs.
 | **Parcel routing** | **Positive model-selected control.** One response retired a redundant paraphrase while keeping the marked-parcel exception and historical access. The other used a warranted no-op. One pair, not a reliability estimate. | [Setup and evaluation](workbench.md#held-out-parcel-intake-pair), [recorded pair](../experiments/workbench/results/parcel-maintenance-pair.json) |
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
 | **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
+
+### Next trial: print-studio sleeves
+
+The [synthetic fixture](../experiments/workbench/studio-scope-choice.json)
+transfers the desk overlay to a fresh case. The incoming notice names a class
+of proofs; the reader only knows the tab, stamp, session, and bell status.
+The model chooses an exception, scoped hold, or evidence-only action and cites
+its scope. The reader composes that proposal over unchanged base routes, rather
+than relying on a rewrite to repeat the fallback. It cannot settle unknown
+stamp status by choosing an unconditional route.
+
+The authored controls preserve the base route, check conditional and held
+answers, and show that an overbroad scope can pass the shape and quotation
+checks while giving a wrong answer. The model has not run. The exact local
+binding and separate append-only baseline and evaluator key are under
+`runs/studio-scope-choice.pJiDrX/`. No canonical write is part of this trial.
 
 ### Next trial: reading-room desk routing
 

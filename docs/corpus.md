@@ -9,7 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
-| **Reading-room desk routing** | **Next action-selection trial, prepared offline.** An incoming note changes one route; the affected readers are identified by joining the notice with an earlier packet key and guide. | [Trial brief](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
+| **Reading-room desk routing** | **Correct scoped change, incomplete reader view.** The model joined the notice to the packet key, but left an unchanged route implicit and omitted its source. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
 | **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Result and evidence pointers](#result-problem-details-draft-04-to-05) |
 | **CSS Cascade Layers** | **Unchanged control.** Later layers win for normal declarations, earlier layers for important ones, within the same origin and context when this step decides. A new publication does not imply a change or browser support. | [Originals and replay](#css-cascade-layers-no-change-control) |
@@ -34,9 +34,23 @@ The model selects an action and proposes a reader view, rationale, and exact
 citations, not a write patch. Compare the view with append-only on the same four
 questions, including what to do when handover status is unknown. Judge meaning
 and evidence before presentation. No canonical change or inference about reader
-effort follows from a single response. The local preview, baseline, and separate
-evaluator key are under `runs/desk-action-choice.uCuI5r/`; approval is required
-before the one bounded offline completion. No completion has run.
+effort follows from a single response.
+
+**Result:** One approved offline completion chose `revise-guidance` and
+correctly sent blue-striped packets to the records desk after handover at
+juried exhibitions. Its two quotes match the update and packet key. But its
+replacement view tells readers at other events to use the “usual route”
+without naming the lobby desk, and it doesn't cite the old guide for the
+unchanged routes it states. The append-only baseline keeps those routes
+explicit but leaves readers to work out which packets the override covers.
+The action was warranted; the proposed replacement was incomplete. No
+canonical change was applied or reader effort measured.
+
+The next check is to show the saved exception over the unchanged, cited base
+view and compare both with append-only on the same questions. This tests
+whether composing the view can preserve what a full rewrite lost, without
+another model call. The local preview, original response, exact citation
+check, and separate evaluation are under `runs/desk-action-choice.uCuI5r/`.
 
 ### Result: Problem Details before the new draft
 

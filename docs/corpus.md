@@ -9,7 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
-| **Library pickup** | **Extraction rejected; scoped hold and recovery tested.** A reviewed notice preserves the before-chime route. An independently reviewed replacement key restores after-chime guidance and changes only two routes. | [Trial brief](#next-trial-library-pickup-fact-extraction), [synthetic inputs](../experiments/workbench/pickup-fact-extraction.json) |
+| **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
@@ -123,6 +123,41 @@ restore guidance while pending; restore reopens that hold, and replay recovers
 the replacement view from the exact processed record. The pinned earlier view
 still gives the original routes and citations. This tests applying a separately
 reviewed key, not extracting a new review from intake.
+
+#### Pickup reader comparison
+
+Start with what a reader should do. These are comparisons of explicitly selected
+keys against the same routing notice, not claims about which version is newest
+or authoritative. “Signed” below means signed by the mobile booth lead.
+
+| Pickup case | Original key, pinned at position 1 | Replacement processed at position 3 |
+| --- | --- | --- |
+| Mobile booth, **after** the chime, signed handwritten token | Reserve shelf | Service counter |
+| Mobile booth, **after** the chime, signed printed token | Service counter | Reserve shelf |
+| Six other after-chime cases | Same destinations | Same destinations, with citations to the replacement key |
+| All eight before-chime cases | Service counter | Service counter, with the same notice citation |
+
+While the replacement is pending, the notice still says to use the **service
+counter before the chime**. The reader gives **no after-chime destination**;
+it does not use the old key as a fallback or quote pending text. Restore reopens
+that hold. Replay recovers the replacement view, and the original pinned read
+remains available. Its intake coverage is unknown, not reconstructed.
+
+To reproduce the checks in disposable databases from a fresh checkout:
+
+```sh
+nix develop --command python -m unittest discover -s tests -p test_pickup_inbox_view.py -v
+```
+
+The checks separate changed destinations, evidence-only changes, and identical
+branches. They resolve citations through the exact stored source ID, record
+hash, and UTF-8 byte range. Neither source disappearance nor a valid hash is
+by itself evidence of a changed route.
+
+**Stop here for pickup.** This is a reviewed reader and recovery control, not
+successful prose extraction or a measured reader benefit. Reuse it as a
+regression; do not resample the rejected extractions or build another pickup
+mode without an unanswered reader question.
 
 ### Next trial: print-studio sleeves
 

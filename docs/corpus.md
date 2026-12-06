@@ -332,6 +332,31 @@ nix develop --command python -m unittest discover -s tests \
   -p test_standards_maintenance.py -k draft_example_search -v
 ```
 
+#### Problem Details discovery by description
+
+An offline wording probe kept draft 04, draft 05, and RFC 9457 processed in
+a disposable inbox, with one authored claim per version. The six queries were
+fixed before the search. Claim search and source search behaved differently:
+
+| Query | What the reader can find |
+| --- | --- |
+| `credit_left` | Only draft 04 opens an exact occurrence. Its linked claim cites the section heading, not the example. |
+| `Problem HTTP Field` | All three versions are lexical candidates, but only draft 04 contains the full literal query and has a citation matching all its words. |
+| `encode extra error information in response headers` | No claim hit. Source search ranks draft 04 first, but still returns the other two documents. No matching quotation from a linked claim. |
+| `custom error metadata on the wire` | No claim hit. All three sources tie on `error` and `on`; the first result is an ID tie-break, not evidence that it answers the question. |
+| `application/problem+json` | All three sources contain the literal string. The RFC-scoped claim and its quotation distinguish the release from the drafts. |
+| `library pickup endorsement` | No hit in the selected processed corpus, not proof of absence elsewhere. |
+
+The exact-range path works when readers know the identifier. The description
+with weak word overlap still needs interpretation; an exact-byte lookup cannot
+make it discriminating. Keep this as a retrieval baseline, not a reader-effort
+result. The next retrieval comparison should use fresh paraphrases and check
+whether it nominates the relevant scoped evidence without turning alternatives
+or no-results into guidance. Do not tune or certify a search policy on these
+six queries alone. Local inputs and results: `runs/http-field-phrasing.4Sums2/`
+(`queries.json`, `probe.py`, `results.json`). No model call or existing inbox
+change.
+
 Exact local evidence, if the original run directories are available:
 
 - Proposal evaluation and inspection: `runs/standards-local-result.vwdQZU/`

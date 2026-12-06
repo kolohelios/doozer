@@ -9,7 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
-| **Print-studio sleeves** | **Prepared scope-selection trial.** The model proposes an exception without rewriting the cited base routes. An authored control checks the release-stamp boundary. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
+| **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
 | **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Result and evidence pointers](#result-problem-details-draft-04-to-05) |
@@ -33,9 +33,25 @@ stamp status by choosing an unconditional route.
 
 The authored controls preserve the base route, check conditional and held
 answers, and show that an overbroad scope can pass the shape and quotation
-checks while giving a wrong answer. The model has not run. The exact local
-binding and separate append-only baseline and evaluator key are under
-`runs/studio-scope-choice.pJiDrX/`. No canonical write is part of this trial.
+checks while giving a wrong answer.
+
+**Result:** One approved offline completion chose the right destination for
+unstamped, yellow-tab sleeves at the weekend lab after the bell. But it set
+`stamp: any`, cited only the incoming notice, and passed the shape and quote
+checks. In the composed preview this incorrectly redirects released sleeves
+and gives the same destination in both branches when stamp status is unknown.
+The intact base routes still serve other sessions and before-bell queries.
+Append-only leaves the reader to reconcile the sources, but does not assert
+that released sleeves should move. The composed exception fails the semantic
+check; it was not applied or repaired.
+
+Next, test whether a scope check can distinguish the narrow exception from
+both the saved unsupported widening and the same widening with an exact lab-key
+citation added. Merely requiring an extra citation would not catch the latter.
+Use the saved response and authored controls before considering another call.
+The exact binding, original result, append-only baseline, and evaluator review
+are local under `runs/studio-scope-choice.pJiDrX/`. No canonical write, retry,
+hosted call, or measured reader effort.
 
 ### Next trial: reading-room desk routing
 

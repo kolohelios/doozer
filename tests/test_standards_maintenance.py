@@ -88,6 +88,48 @@ class StandardsMaintenanceTests(unittest.TestCase):
             self.assertEqual(draft.read_bytes(), draft_bytes)
             self.assertEqual(discussion.read_bytes(), discussion_bytes)
 
+    def test_draft_example_search_opens_exact_bytes_without_extending_claim_scope(self):
+        with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            earlier, later = (Path(directory) / f"{phase}.sqlite" for phase in ("earlier", "later"))
+            loop.stage_inbox("checkpoint-02", earlier)
+            entry, = self.applied["state"]["journal"]
+            inbox.commit(earlier, "draft-four", base_position=0,
+                         **{key: entry[key] for key in ("patch", "batch", "analysis", "route")})
+            loop.stage_inbox("checkpoint-06", later, from_db=earlier)
+            physical = later.read_bytes()
+            self.assertEqual(inbox.discover(later, "credit_left")["hits"], [])
+            self.assertEqual(inbox.show_source(later, "draft-05")["status"], "pending")
+            reports = [inbox.search_sources(later, "credit_left", with_usage=True, locate_literal=True,
+                                            at_position=position) for position in (None, 1)]
+            current, pinned = reports
+            self.assertGreater(current["pending_count"], 0)
+            self.assertIsNone(pinned["pending_count"])
+            self.assertEqual(pinned["positions"], {"reconciliation": 1, "intake": None})
+            self.assertEqual(current["hits"], pinned["hits"])
+            hit, = pinned["hits"]
+            self.assertEqual(hit["source_id"], "draft-04")
+            claim, = hit["usage"]["active"]["claims"]
+            self.assertEqual(claim["quote_match_terms"], [])
+            evidence = inbox.evidence(later, claim["id"], at_position=1)
+            self.assertEqual(evidence["claim"]["scope"], claim["scope"])
+            self.assertIn("not a released requirement", claim["scope"])
+            self.assertEqual(evidence["citations"][0]["quote"], "4.  The Problem HTTP Field")
+            location, = hit["literal_locations"]["matches"]
+            self.assertEqual(location, {"startByte": 20601, "endByte": 20612})
+
+            def open_span(start, end):
+                return inbox.source_span(later, hit["source_id"], start=start, end=end,
+                                         expected_source_record_sha256=hit["source_record_sha256"], at_position=1)
+
+            span = open_span(location["startByte"], location["endByte"])
+            self.assertEqual((span["status"], span["quote"], span["anchor"]), ("source-span", "credit_left", hit["anchor"]))
+            first, second = self.first["protocol"]["frozen"]["before"]["received"]["draft-04"]["excerpts"]
+            self.assertEqual(span["excerpt"]["sha256"], second["sha256"])
+            gap = open_span(first["endByte"] - 1, second["startByte"] + 1)
+            self.assertEqual(gap["status"], "range-not-retained")
+            self.assertNotIn("quote", gap)
+            self.assertEqual(later.read_bytes(), physical)
+
     def test_real_cutoff_intake_preserves_whole_artifacts_actor_ranges_and_rights(self):
         frozen = self.first["protocol"]["frozen"]
         self.assertEqual(frozen["batch"], ["draft-04"])

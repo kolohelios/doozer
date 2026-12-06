@@ -1183,7 +1183,15 @@ replacement, if any, without presenting the historical claim as current.
 to a recorded reconciliation prefix. The opt-in view reports the current
 pending count, or `null` for a pinned prefix. It never matches pending text.
 A lexical match or citation link does not establish support, independence, or
-applicability. Add
+applicability. Add `--locate-literal` to find up to eight exact, case-sensitive
+occurrences of the full query per nominated source. A lexical hit can have no
+literal match. A match cannot cross retained excerpts or use the joined index
+as source text. To open one occurrence, pass its half-open range, the hit's
+`source_id` and `source_record_sha256`, and the search result's reconciliation
+position to `source-span`. The returned offsets are in original-document bytes
+for excerpt-backed sources and in retained-text UTF-8 bytes otherwise.
+
+Add
 `--nominate-evidence` to `prepare-batch` to see up to eight additional processed
 source IDs ranked by word overlap with selected incoming text. The nominations
 include anchors but no payloads, omit sources already available to cite, and do

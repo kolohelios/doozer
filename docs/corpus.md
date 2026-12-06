@@ -9,7 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
-| **Library pickup** | **Prepared extraction trial.** Extract a class definition and a routing notice separately. The evaluator checks both before joining them. | [Trial brief](#next-trial-library-pickup-fact-extraction), [synthetic inputs](../experiments/workbench/pickup-fact-extraction.json) |
+| **Library pickup** | **Extraction rejected.** The response omitted a required field, included ineligible tokens, and reversed the time boundary despite exact quotes. | [Trial brief](#next-trial-library-pickup-fact-extraction), [synthetic inputs](../experiments/workbench/pickup-fact-extraction.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
@@ -36,7 +36,21 @@ restriction, and a classification incorrectly limited to after the chime.
 That last error preserves the joined result, so checking the joined routes
 alone would miss it. The local binding, request, evaluator key, and controls
 are in `runs/fact-extraction.1ZWPMe/`.
-No completion has run and no canonical write is part of this trial.
+
+**Result:** One approved offline completion returned valid JSON but omitted
+the classification's class label, so the frozen evaluator rejected it before
+joining the facts. A separate read of the raw fields found that the
+classification added ineligible tokens and incorrectly restricted all rows to
+before the chime. The notice sent verified pickups to the reserve shelf before
+the chime, even though its exact quotation says to do so after it sounds.
+Neither error would be fixed by adding the missing field. The proposal was not
+repaired or applied. The saved response and review are in the same local
+directory (`proposal.raw.json`, `inspection.json`, `evaluation.md`).
+
+The model saw both sources in one request. Whether the borrowed timing
+restriction came from showing both sources is untested. A source-isolated
+comparison could test that hypothesis; the notice's reversed boundary is a
+separate error to check. No retry, hosted call, or canonical write.
 
 ### Next trial: print-studio sleeves
 

@@ -47,10 +47,19 @@ Neither error would be fixed by adding the missing field. The proposal was not
 repaired or applied. The saved response and review are in the same local
 directory (`proposal.raw.json`, `inspection.json`, `evaluation.md`).
 
-The model saw both sources in one request. Whether the borrowed timing
-restriction came from showing both sources is untested. A source-isolated
-comparison could test that hypothesis; the notice's reversed boundary is a
-separate error to check. No retry, hosted call, or canonical write.
+**Source-isolated follow-up, prepared offline:** Two requests each show only
+one original source and ask for one fact. Both keep the same axis vocabulary,
+model, and generation settings. Use the frozen evaluator to score each fact
+separately, then check the join only if both outputs are structurally usable.
+Authored controls verify that an exact quote does not rescue a reversed chime
+boundary, that a correct join can hide a contaminated class definition, and
+that one malformed arm does not hide the other's result. The local pair binding
+and controls are in `runs/pickup-isolated.wkskUp/`.
+
+The original mixed-source response remains unchanged. Reducing the request to
+one source also changes the task envelope, so a difference cannot isolate the
+cause of the original error. The pair has not run and requires separate
+approval. No retry, hosted call, or canonical write.
 
 ### Next trial: print-studio sleeves
 

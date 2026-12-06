@@ -45,10 +45,14 @@ Append-only leaves the reader to reconcile the sources, but does not assert
 that released sleeves should move. The composed exception fails the semantic
 check; it was not applied or repaired.
 
-Next, test whether a scope check can distinguish the narrow exception from
-both the saved unsupported widening and the same widening with an exact lab-key
-citation added. Merely requiring an extra citation would not catch the latter.
-Use the saved response and authored controls before considering another call.
+**Scope review:** The [fixture-bound checker](../scripts/studio_scope_review.py)
+compares the affected cases with an independently reviewed scope and verifies
+that the proposal cites the exact clauses for the update and the stamp boundary.
+The narrow exception matches the review. The saved response is rejected for
+missing support and including released sleeves. Adding the exact lab-key
+citation to a copy clears the support omission, but the released-sleeve case
+still rejects the proposal. The original response is unchanged. This is a
+review against one pinned fixture, not automatic interpretation of new prose.
 The exact binding, original result, append-only baseline, and evaluator review
 are local under `runs/studio-scope-choice.pJiDrX/`. No canonical write, retry,
 hosted call, or measured reader effort.

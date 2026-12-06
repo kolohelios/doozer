@@ -109,12 +109,17 @@ class PickupInboxViewTests(unittest.TestCase):
                 self.assert_routes(self.render(key), None)
         revised = self.render(replacement, query={})
         self.assertEqual(revised["source_status"], {"route-notice": "reviewed", "pickup-key": "reviewed"})
-        changed = []
+        changed, evidence_only, identical = [], [], []
         for a, b in zip(original["branches"], revised["branches"], strict=True):
             self.assertEqual(a["when"], b["when"])
             when = a["when"]
             if a["destination"] != b["destination"]:
                 changed.append((when, a["destination"], b["destination"]))
+            elif a["evidence"] != b["evidence"]:
+                evidence_only.append(when)
+            else:
+                self.assertEqual(a, b)
+                identical.append(when)
             if when["phase"] == "before-chime":
                 self.assertEqual(a, b)
             else:
@@ -128,6 +133,9 @@ class PickupInboxViewTests(unittest.TestCase):
         base = {"location": "mobile", "phase": "after-chime", "endorsement": "lead-signed"}
         self.assertEqual(changed, [({**base, "token": "handwritten"}, "reserve shelf", "service counter"),
                                    ({**base, "token": "printed"}, "service counter", "reserve shelf")])
+        self.assertEqual(evidence_only, [b["when"] for b in original["branches"]
+                                         if b["when"]["phase"] == "after-chime" and b["when"] not in [row[0] for row in changed]])
+        self.assertEqual(identical, [b["when"] for b in original["branches"] if b["when"]["phase"] == "before-chime"])
         self.assertEqual(self.render(old, query={}, at_position=1), original)
         current = inbox.snapshot(self.path)["state"]
         restored = inbox.restore(self.path, "restore-withdrawal", base_position=3,

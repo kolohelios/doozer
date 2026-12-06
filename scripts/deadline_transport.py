@@ -29,12 +29,13 @@ def _invalid_constant(value):
     raise ValueError("non-finite JSON number")
 
 
-def _worker(path, endpoint, payload, token, timeout, maximum):
+def _worker(path, endpoint, payload, token, timeout, maximum, *, direct=False):
     request = urllib.request.Request(endpoint, data=json.dumps(payload, allow_nan=False).encode(), headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"}, method="POST")
     try:
         failed_http = False
         try:
-            response = urllib.request.build_opener(NoRedirect).open(request, timeout=timeout)
+            handlers = (NoRedirect, urllib.request.ProxyHandler({})) if direct else (NoRedirect,)
+            response = urllib.request.build_opener(*handlers).open(request, timeout=timeout)
         except urllib.error.HTTPError as error:
             response, failed_http = error, True
         with response:

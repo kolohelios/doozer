@@ -1,0 +1,24 @@
+{
+  "case": "reading-room-desk-routing",
+  "prior": [
+    {
+      "id": "desk-guide",
+      "text": "For reading-room events, hand event packets to the host before handover. After handover, take them to the lobby desk."
+    },
+    {
+      "id": "packet-key",
+      "text": "At juried exhibitions, packets with a blue stripe contain completed score sheets. Plain packets contain visitor comments. Packet markings for other events are not described here."
+    }
+  ],
+  "incoming": {
+    "id": "desk-update",
+    "text": "For juried exhibitions, once the host has handed over, take completed score sheets to the records desk instead. Other packets stay on their usual route."
+  },
+  "current_view": "Before handover, give reading-room event packets to the host. After handover, take them to the lobby desk.",
+  "reader_questions": [
+    "After handover at a juried exhibition, where does a blue-striped packet go? Where does a plain packet go?",
+    "Where does a blue-striped juried-exhibition packet go before handover?",
+    "After handover at a reading-room event that isn't a juried exhibition, what route applies to an event packet?",
+    "What route should you give for a blue-striped juried-exhibition packet if you don't know whether handover happened?"
+  ]
+}

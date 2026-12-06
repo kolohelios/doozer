@@ -1166,9 +1166,19 @@ without being processed again. If you don't know the ID, run
 `source_inbox --db runs/inbox.sqlite search-sources --query 'manual replay'`.
 This searches retained text of processed sources, excluding projections, and
 returns IDs and anchors without source text. It also marks which results are
-cited by an active claim. `--limit` bounds the displayed results; `--at-position`
-restricts the search to a recorded reconciliation prefix. A lexical match or
-explicit selection does not establish support or independence. Add
+cited by an active claim. Add `--with-usage` to find citing claim IDs and
+exact scopes even when the searched wording only appears in a source, not in a
+claim. The active and historical links come from the same snapshot as the
+search result. Each list shows up to eight links and flags any truncation;
+`source-usage --source-id ID` opens the exact source's full lists. Use `evidence
+--claim ID --follow-reference` to read a historical claim and its recorded
+replacement, if any, without presenting the historical claim as current.
+
+`--limit` bounds the displayed sources; `--at-position` restricts the search
+to a recorded reconciliation prefix. The opt-in view reports the current
+pending count, or `null` for a pinned prefix. It never matches pending text.
+A lexical match or citation link does not establish support, independence, or
+applicability. Add
 `--nominate-evidence` to `prepare-batch` to see up to eight additional processed
 source IDs ranked by word overlap with selected incoming text. The nominations
 include anchors but no payloads, omit sources already available to cite, and do

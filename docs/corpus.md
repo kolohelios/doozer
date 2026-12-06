@@ -53,6 +53,16 @@ missing support and including released sleeves. Adding the exact lab-key
 citation to a copy clears the support omission, but the released-sleeve case
 still rejects the proposal. The original response is unchanged. This is a
 review against one pinned fixture, not automatic interpretation of new prose.
+
+The [shared scope check](../scripts/reviewed_scope_join.py) now derives the
+reviewed cases by intersecting a class definition with the notice that targets
+that class. Both are independently reviewed inputs bound to exact source text.
+The [transfer test](../tests/test_reviewed_scope_join.py) uses a different
+class, destination, and set of selectors. It accepts a justified wildcard,
+rejects both broader and narrower scopes even with exact citations, and refuses
+to use the reviewed facts when a source changes or the class does not match.
+This tests composition of reviewed facts, not whether Doozer can extract a
+complete or correct class definition from arbitrary prose.
 The exact binding, original result, append-only baseline, and evaluator review
 are local under `runs/studio-scope-choice.pJiDrX/`. No canonical write, retry,
 hosted call, or measured reader effort.

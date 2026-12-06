@@ -1168,8 +1168,13 @@ This searches retained text of processed sources, excluding projections, and
 returns IDs and anchors without source text. It also marks which results are
 cited by an active claim. Add `--with-usage` to find citing claim IDs and
 exact scopes even when the searched wording only appears in a source, not in a
-claim. The active and historical links come from the same snapshot as the
-search result. Each list shows up to eight links and flags any truncation;
+claim. `source_match_terms` lists the query words found in retained source text;
+`quote_match_terms` lists the query words found in that claim's quotations
+from that exact source. An empty `quote_match_terms` list means the claim
+cites the document but none of its quotations from it contain the query words. Word overlap can
+span multiple quotations; it is not a phrase match or a support judgment.
+The active and historical links come from the same snapshot as the search
+result. Each list shows up to eight links and flags any truncation;
 `source-usage --source-id ID` opens the exact source's full lists. Use `evidence
 --claim ID --follow-reference` to read a historical claim and its recorded
 replacement, if any, without presenting the historical claim as current.

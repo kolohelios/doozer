@@ -314,6 +314,19 @@ No change was applied. The reviewed side-by-side comparison answers the
 frozen questions more directly than the append-only view while preserving
 old evidence. That is an authored result, not observed reader savings.
 
+**Discovery check:** Search for `credit_left`, a term in the old draft's example
+but not in the maintained claim. Source search finds draft 04 and links its
+draft-scoped claim without implying that the claim quotes the example. The
+literal range opens at bytes `[20601, 20612)`; a range across omitted text
+opens nothing. Draft 05 stays pending in the current read, and the pinned
+read does not reconstruct historical intake. Reproduce the complete check
+from a fresh checkout using the retained capture, no local artifacts needed:
+
+```sh
+nix develop --command python -m unittest discover -s tests \
+  -p test_standards_maintenance.py -k draft_example_search -v
+```
+
 Exact local evidence, if the original run directories are available:
 
 - Proposal evaluation and inspection: `runs/standards-local-result.vwdQZU/`

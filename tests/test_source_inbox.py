@@ -1447,6 +1447,43 @@ print('ack')
         self.assertEqual(inbox.search_sources(self.path, query, with_usage=True)["hits"], report["hits"])
         self.assertEqual(inbox.search_sources(self.path, query, at_position=1, with_usage=True), pinned)
 
+    def test_source_search_literal_locations_open_exact_excerpt_bytes(self):
+        excerpts = []
+        for start, text in ((8, "é copper"), (128, "checklist copper")):
+            raw = text.encode()
+            excerpts.append({"startByte": start, "endByte": start + len(raw), "text": text,
+                             "sha256": hashlib.sha256(raw).hexdigest()})
+        source = {**SOURCE, "text": "\n\n".join(row["text"] for row in excerpts), "excerpts": excerpts}
+        inbox.receive(self.path, "count-one", source)
+        self.assertEqual(inbox.search_sources(self.path, "copper", locate_literal=True)["hits"], [])
+        request = reconciliation()
+        claim, = request["analysis"]["assertions"]
+        claim["evidence"] = [{"source": "count-one", "quote": "checklist"}]
+        inbox.commit(self.path, "apply-one", **request)
+        inbox.receive(self.path, "count-two", {**SOURCE, "text": "copper"})
+        physical = self.path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "search-sources", "--query", "copper",
+                                         "--locate-literal", "--with-usage", "--at-position", "1"]), 0)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["positions"], {"reconciliation": 1, "intake": None})
+        hit, = result["hits"]
+        self.assertEqual(hit["source_id"], "count-one")
+        self.assertEqual(hit["usage"]["active"]["claims"][0]["quote_match_terms"], [])
+        self.assertEqual(hit["literal_locations"], {"basis": "recorded-source-bytes", "truncated": False,
+                         "matches": [{"startByte": 11, "endByte": 17}, {"startByte": 138, "endByte": 144}]})
+        for ref in hit["literal_locations"]["matches"]:
+            span = inbox.source_span(self.path, hit["source_id"], start=ref["startByte"], end=ref["endByte"],
+                                     expected_source_record_sha256=hit["source_record_sha256"], at_position=1)
+            self.assertEqual((span["status"], span["quote"]), ("source-span", "copper"))
+        for query in ("copper\n\nchecklist", "Copper"):
+            lexical, = inbox.search_sources(self.path, query, locate_literal=True)["hits"]
+            self.assertEqual(lexical["literal_locations"]["matches"], [])
+        plain, = inbox.search_sources(self.path, "copper")["hits"]
+        self.assertNotIn("literal_locations", plain)
+        self.assertNotIn("source_record_sha256", plain)
+        self.assertEqual(self.path.read_bytes(), physical)
+
     def test_source_search_usage_limit_is_separate_from_source_limit(self):
         inbox.receive(self.path, "count-one", SOURCE)
         request = reconciliation()

@@ -9,7 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
-| **Library pickup** | **Extraction rejected; scoped hold tested.** A reviewed notice restores the before-chime answer without letting uncertain eligibility pick the after-chime route. | [Trial brief](#next-trial-library-pickup-fact-extraction), [synthetic inputs](../experiments/workbench/pickup-fact-extraction.json) |
+| **Library pickup** | **Extraction rejected; scoped hold and recovery tested.** A reviewed notice preserves the before-chime route. An independently reviewed replacement key restores after-chime guidance and changes only two routes. | [Trial brief](#next-trial-library-pickup-fact-extraction), [synthetic inputs](../experiments/workbench/pickup-fact-extraction.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
@@ -89,7 +89,8 @@ nix develop --command python -m scripts.pickup_reader --stage notice \
 
 Use `--source-dir` with `route-notice.txt` and `pickup-key.txt` to compare
 current source snapshots with the reviewed originals. With `--stage both`, a
-changed or missing key withholds only the after-chime route. A changed or
+key that is missing or does not match a reviewed version withholds only the
+after-chime route. A changed or
 missing notice withholds both routes. Even when an old quotation survives in
 a changed document, its review does not carry over. Changed bytes remain
 citable as unresolved context, and a missing file never falls back to the
@@ -112,6 +113,16 @@ answers from the original records, without reconstructing historical intake.
 Each quote is checked through `source_span` against its stored record and exact
 byte range. This is an authored dependency test, not a policy for guessing
 which routes arbitrary new intake can affect.
+
+A second lifecycle test adds an independently reviewed replacement key. After
+the chime at the mobile booth, the reserve-shelf route switches from signed
+handwritten tokens to signed printed tokens. The other 14 destinations stay
+unchanged, though after-chime answers now cite the replacement key. The
+before-chime branches keep the same notice citations. The replacement cannot
+restore guidance while pending; restore reopens that hold, and replay recovers
+the replacement view from the exact processed record. The pinned earlier view
+still gives the original routes and citations. This tests applying a separately
+reviewed key, not extracting a new review from intake.
 
 ### Next trial: print-studio sleeves
 

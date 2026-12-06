@@ -350,12 +350,26 @@ fixed before the search. Claim search and source search behaved differently:
 The exact-range path works when readers know the identifier. The description
 with weak word overlap still needs interpretation; an exact-byte lookup cannot
 make it discriminating. Keep this as a retrieval baseline, not a reader-effort
-result. The next retrieval comparison should use fresh paraphrases and check
-whether it nominates the relevant scoped evidence without turning alternatives
-or no-results into guidance. Do not tune or certify a search policy on these
-six queries alone. Local inputs and results: `runs/http-field-phrasing.4Sums2/`
-(`queries.json`, `probe.py`, `results.json`). No model call or existing inbox
-change.
+result. Local inputs and results: `runs/http-field-phrasing.4Sums2/`
+(`queries.json`, `probe.py`, `results.json`).
+
+**Passage-ranking follow-up.** On the same selected documents, compare at most
+three evidence passages: the best lexical paragraph per nominated document,
+or the top three paragraphs across all documents. Both use distinct query-word
+overlap to rank paragraphs. The target passages and source versions were fixed
+before scoring. Both found the draft 04 field encoding and exact example, but
+missed the target for the trailer description and both RFC 9457 questions.
+Neither returned a candidate for the unrelated query. For the stack-dump
+question, the cross-document rank used all three slots on draft 04 and did not
+show any RFC 9457 passage. Smaller units alone did not improve this comparison.
+
+Every returned range opened against its exact processed source record. This
+checks traceability and retrieval against selected targets, not answer quality
+or reader effort. Keep the existing ranking; these few tasks do not justify a
+new retrieval policy. A future comparison should preserve any explicit version
+constraint before comparing lexical and semantic ranking. Local reproduction:
+`runs/http-field-passage-probe.SFthkJ/` (`tasks.json`, `probe.py`,
+`comparison.json`). No model call or existing inbox change.
 
 Exact local evidence, if the original run directories are available:
 

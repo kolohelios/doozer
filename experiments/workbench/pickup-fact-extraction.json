@@ -1,0 +1,23 @@
+{
+  "case": "library-pickup-fact-extraction",
+  "axes": {
+    "location": ["library", "mobile"],
+    "token": ["printed", "handwritten"],
+    "endorsement": ["lead-signed", "not-lead-signed"],
+    "phase": ["before-chime", "after-chime"]
+  },
+  "classes": ["verified-pickup"],
+  "destinations": ["service counter", "reserve shelf"],
+  "sources": [
+    {
+      "id": "pickup-key",
+      "task": "classification",
+      "text": "At the library counter a printed token is enough for a verified pickup, whether or not it is signed. A handwritten token does not qualify there. The mobile booth uses a different rule: only handwritten tokens signed by the booth lead qualify as verified pickups. Printed tokens do not qualify at the mobile booth."
+    },
+    {
+      "id": "route-notice",
+      "task": "notice",
+      "text": "Until the closing chime, keep using the service counter. Once it sounds, collect verified pickups from the reserve shelf. This applies at both locations. Pickups that have not been verified still go to the service counter."
+    }
+  ]
+}

@@ -965,9 +965,9 @@ The source-batch adapter now exercises real local mechanics with authored saved
 responses. A [non-executable request preview](workbench.md#draft-version-update-request-preview)
 freezes a single draft-05 proposal against that authored draft-04 view. The
 preview checks serialized-body size and a local cost reservation, not measured
-input tokens. Before any submission, review transmission rights and provider
-handling for the exact payload, implement the separately gated execution path,
-and obtain explicit bounded spending approval. The [synthetic guide revision trial](workbench.md#synthetic-guide-revision-trial)
+input tokens. The narrow packet has a separate one-attempt execution gate
+exercised offline. Before any submission, review transmission rights and actual
+provider handling for the exact payload and obtain explicit bounded approval. The [synthetic guide revision trial](workbench.md#synthetic-guide-revision-trial)
 returned a rejected patch: the rationale noticed the change, but the patch did not
 satisfy intake accounting and retirement rules. The prospective v2 protocol
 states the existing rules in plain language without changing the evidence or

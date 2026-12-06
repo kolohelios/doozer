@@ -869,8 +869,33 @@ fallback, 32 KiB request, 1 MiB response, 120 seconds, 4,096 output tokens, and 
 $0.16 local budget. The payload requests ZDR routing; this does not verify the
 account's settings or grant permission to transmit the excerpts. Costs are
 reserved from a byte-based proxy, not measured tokens or a provider-side cap.
-The report remains non-executable and private. Hosted execution still requires
-rights and routing review, a gated sender, and separate hash-bound approval.
+The report remains non-executable and private. The dedicated
+[`standards_narrow_call`](../scripts/standards_narrow_call.py) runner describes
+its execution binding offline by default:
+
+```sh
+nix develop --command python -m scripts.standards_narrow_call \
+  --preview runs/standards-narrow-trial.VrqWeh/preview.json
+```
+
+The binding covers the exact body, isolated inspection batch, hosted route,
+limits, and sender implementation. The runner only accepts the pinned packet.
+Live use requires both `--approve-execution-sha256` (the displayed binding
+hash, after explicit approval of its body and limits) and `--review` (a local
+JSON file with `binding_sha256` and `transmission_rights` and
+`provider_controls` objects, each with `verified: true` and a nonempty
+`reference` to review evidence). These are operator attestations, not automated
+verification. Do not create them from public endpoint metadata or the presence
+of a ZDR flag. Confirm article/excerpt transmission rights under the broker and
+provider terms, and the actual account and route's handling, before approval.
+The review, private batch, and evaluator materials are never transmitted.
+
+The runner claims the body hash in `runs/standards-narrow-attempts/` before
+sending. Do not delete the claim or resubmit after a timeout, malformed output,
+unknown billing, or crash. This is a local safeguard, not cross-machine
+idempotency or proof that provider work was canceled. The runner preserves the
+native response locally before inspecting any finished, accounted-for proposal
+in isolation; no result is automatically published or accepted as correct.
 
 ### Synthetic guide revision trial
 

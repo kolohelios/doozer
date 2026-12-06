@@ -120,6 +120,19 @@ class DeadlineTransportTests(unittest.TestCase):
         self.assertFalse(result["response"]["body_truncated"])
         opener.return_value.open.assert_called_once()
 
+    def test_direct_worker_disables_environment_proxies_and_redirects(self):
+        from tempfile import TemporaryDirectory
+        error = urllib.error.HTTPError("https://example.invalid", 307, "redirect", {}, io.BytesIO(b"{}"))
+        with TemporaryDirectory() as directory, patch.object(transport.urllib.request, "build_opener") as opener:
+            opener.return_value.open.side_effect = error
+            path = str(Path(directory) / "response.json")
+            transport._worker(path, "https://example.invalid", {}, "test-secret", 1, 1024, direct=True)
+            redirect, proxy = opener.call_args.args
+            self.assertIs(redirect, transport.NoRedirect)
+            self.assertEqual(proxy.proxies, {})
+            self.assertEqual(transport._read(path, 1024)["status"], "http-error")
+            opener.return_value.open.assert_called_once()
+
     def test_invalid_json_and_oversized_response_keep_bounded_redacted_bytes(self):
         from tempfile import TemporaryDirectory
         class Response(io.BytesIO):

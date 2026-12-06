@@ -9,6 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
+| **Library pickup** | **Prepared extraction trial.** Extract a class definition and a routing notice separately. The evaluator checks both before joining them. | [Trial brief](#next-trial-library-pickup-fact-extraction), [synthetic inputs](../experiments/workbench/pickup-fact-extraction.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
@@ -20,6 +21,22 @@ keys and raw local responses are not model inputs.
 | **Parcel routing** | **Positive model-selected control.** One response retired a redundant paraphrase while keeping the marked-parcel exception and historical access. The other used a warranted no-op. One pair, not a reliability estimate. | [Setup and evaluation](workbench.md#held-out-parcel-intake-pair), [recorded pair](../experiments/workbench/results/parcel-maintenance-pair.json) |
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
 | **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
+
+### Next trial: library pickup fact extraction
+
+The [synthetic fixture](../experiments/workbench/pickup-fact-extraction.json)
+uses different token rules at a library counter and a mobile booth. A routing
+notice uses the class name rather than repeating those rules. The model sees
+both sources but must extract two separate facts, with exact quotations from
+only the source for each fact. The evaluator remains separate and compares
+scope on every case in the closed fixture before checking the join.
+
+Authored controls distinguish a complete extraction, a lost endorsement
+restriction, and a classification incorrectly limited to after the chime.
+That last error preserves the joined result, so checking the joined routes
+alone would miss it. The local binding, request, evaluator key, and controls
+are in `runs/fact-extraction.1ZWPMe/`.
+No completion has run and no canonical write is part of this trial.
 
 ### Next trial: print-studio sleeves
 

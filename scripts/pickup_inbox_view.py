@@ -6,7 +6,7 @@ from scripts import pickup_reader as pickup, source_inbox as inbox
 
 
 NOTICE = "route-notice-v1"
-KEYS = ("pickup-key-v1", "pickup-key-v2")
+KEYS = ("pickup-key-v1", "pickup-key-v2", "pickup-key-v3")
 
 
 def records():
@@ -15,6 +15,7 @@ def records():
     result = {key: {"kind": "document", "text": texts[label], "anchor": f"fixture://pickup/{label}",
                     "scope": "library pickup"} for key, label in ((NOTICE, "route-notice"), (KEYS[0], "pickup-key"))}
     result[KEYS[1]] = {**result[KEYS[0]], "text": texts["pickup-key"] + " This key is withdrawn pending replacement."}
+    result[KEYS[2]] = {**result[KEYS[0]], "text": pickup.REPLACEMENT_KEY}
     return result
 
 

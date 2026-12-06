@@ -14,6 +14,12 @@ FIXTURE_SHA256 = "558e74465e440add87904ef5f7e8d44238781b17161d4e2ffd95f9764cb998
 STAGES = ("unreviewed", "notice", "both")
 SOURCE_IDS = ("route-notice", "pickup-key")
 SOURCE_LIMIT = 8192
+REPLACEMENT_KEY = (
+    "At the library counter a printed token is enough for a verified pickup, whether or not it is signed. "
+    "A handwritten token does not qualify there. At the mobile booth, only printed tokens signed by the booth lead "
+    "qualify as verified pickups. Handwritten tokens do not qualify at the mobile booth."
+)
+REPLACEMENT_KEY_SHA256 = "f9d52015e99228f7055214912e57fd372659e93390c3b334eb6fdf74548449ec"
 
 
 def _project(raw, query, *, stage, current=None):
@@ -30,6 +36,11 @@ def _project(raw, query, *, stage, current=None):
     if set(blobs) - set(SOURCE_IDS):
         raise ValueError("unknown pickup source")
     selected = {"unreviewed": (), "notice": ("route-notice",), "both": SOURCE_IDS}[stage]
+    replacement = REPLACEMENT_KEY.encode()
+    if sha256(replacement).hexdigest() != REPLACEMENT_KEY_SHA256:
+        raise ValueError("replacement key changed; no source review transfers")
+    known_bodies = {"route-notice": (pinned["route-notice"],),
+                    "pickup-key": (pinned["pickup-key"], replacement)}
     statuses, sources = {}, {}
     for id_ in SOURCE_IDS:
         body = blobs.get(id_)
@@ -39,7 +50,7 @@ def _project(raw, query, *, stage, current=None):
         if not isinstance(body, bytes) or not 0 < len(body) <= SOURCE_LIMIT:
             raise ValueError("invalid pickup source bytes or size")
         sources[id_] = body.decode("utf-8")
-        statuses[id_] = ("changed" if body != pinned[id_] else "reviewed" if id_ in selected else "not-reviewed")
+        statuses[id_] = ("changed" if body not in known_bodies[id_] else "reviewed" if id_ in selected else "not-reviewed")
 
     def cite(id_, quote=None):
         ref = join._span(sources, {"source": id_, "quote": sources[id_] if quote is None else quote})
@@ -57,8 +68,13 @@ def _project(raw, query, *, stage, current=None):
     # Independent interpretations of this exact synthetic fixture. These are
     # selected as review controls, never promoted from a saved model response.
     in_window = join._expand(axes, {"phase": ["after-chime"]})
-    members = (join._expand(axes, {"location": ["library"], "token": ["printed"]})
-               | join._expand(axes, {"location": ["mobile"], "token": ["handwritten"], "endorsement": ["lead-signed"]}))
+    members = set()
+    if key_reviewed:
+        # Separate authored readings of the two exact keys. Never use the
+        # old class for a changed key or treat processing as a new review.
+        mobile_token = "printed" if sources["pickup-key"] == REPLACEMENT_KEY else "handwritten"
+        members = (join._expand(axes, {"location": ["library"], "token": ["printed"]})
+                   | join._expand(axes, {"location": ["mobile"], "token": [mobile_token], "endorsement": ["lead-signed"]}))
     branches = []
     for case in sorted(cases):
         when = dict(zip(axes, case, strict=True))

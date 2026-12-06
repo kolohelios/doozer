@@ -35,9 +35,9 @@ class PickupInboxViewTests(unittest.TestCase):
             inbox.receive(self.path, key, self.records[key])
         reconcile(self.path, reader.NOTICE, reader.KEYS[0])
 
-    def render(self, version, **options):
+    def render(self, version, *, query=None, **options):
         before = self.path.read_bytes()
-        result = reader.view(self.path, QUERY, key_version=version, **options)
+        result = reader.view(self.path, QUERY if query is None else query, key_version=version, **options)
         self.assertEqual(self.path.read_bytes(), before)
         self.assertFalse(result["canonical_acceptance"])
         return result
@@ -53,7 +53,7 @@ class PickupInboxViewTests(unittest.TestCase):
             self.assertEqual(branches["after-chime"]["destination"], after)
 
     def test_pending_restore_replay_and_pinned_evidence(self):
-        old, revised = reader.KEYS
+        old, revised, _ = reader.KEYS
         historical = self.render(old, at_position=1)
         self.assert_routes(historical, "reserve shelf")
         self.assertEqual(historical["positions"], {"reconciliation": 1, "intake": None})
@@ -97,6 +97,48 @@ class PickupInboxViewTests(unittest.TestCase):
                                base_revision=restored["revision"])
         self.assertEqual(replayed["position"], 4)
         self.assertEqual(self.render(revised), {**processed, "positions": {"reconciliation": 4, "intake": 3}})
+
+    def test_reviewed_replacement_changes_only_the_two_affected_routes(self):
+        old, withdrawn, replacement = reader.KEYS
+        original = self.render(old, query={}, at_position=1)
+        for key in (withdrawn, replacement):
+            inbox.receive(self.path, key, self.records[key])
+            self.assert_routes(self.render(key), None)
+            reconcile(self.path, key)
+            if key == withdrawn:
+                self.assert_routes(self.render(key), None)
+        revised = self.render(replacement, query={})
+        self.assertEqual(revised["source_status"], {"route-notice": "reviewed", "pickup-key": "reviewed"})
+        changed = []
+        for a, b in zip(original["branches"], revised["branches"], strict=True):
+            self.assertEqual(a["when"], b["when"])
+            when = a["when"]
+            if a["destination"] != b["destination"]:
+                changed.append((when, a["destination"], b["destination"]))
+            if when["phase"] == "before-chime":
+                self.assertEqual(a, b)
+            else:
+                self.assertIn(old, {ref["source_id"] for ref in a["evidence"]})
+                self.assertIn(replacement, {ref["source_id"] for ref in b["evidence"]})
+                for ref in b["evidence"]:
+                    exact = inbox.source_span(self.path, ref["source_id"], at_position=3,
+                                              start=ref["start_byte"], end=ref["end_byte"],
+                                              expected_source_record_sha256=ref["source_record_sha256"])
+                    self.assertEqual((exact["status"], exact["quote"]), ("source-span", ref["quote"]))
+        base = {"location": "mobile", "phase": "after-chime", "endorsement": "lead-signed"}
+        self.assertEqual(changed, [({**base, "token": "handwritten"}, "reserve shelf", "service counter"),
+                                   ({**base, "token": "printed"}, "service counter", "reserve shelf")])
+        self.assertEqual(self.render(old, query={}, at_position=1), original)
+        current = inbox.snapshot(self.path)["state"]
+        restored = inbox.restore(self.path, "restore-withdrawal", base_position=3,
+                                 request={"baseRevision": current["revision"], "targetPosition": 2,
+                                          "reason": "Check the hold while the replacement is pending again."})
+        self.assert_routes(self.render(replacement), None)
+        self.assertEqual(self.render(replacement, at_position=4)["source_availability"]["pickup-key"], "not-processed")
+        inbox.replay(self.path, "replay-replacement", base_position=4, journal_position=2,
+                     base_revision=restored["revision"])
+        self.assertEqual(self.render(replacement, query={}), {**revised, "positions": {"reconciliation": 5, "intake": 4}})
+        self.assertEqual(self.render(old, query={}, at_position=1), original)
 
     def test_record_mismatch_cannot_use_scoped_pending_policy(self):
         revised = reader.KEYS[1]

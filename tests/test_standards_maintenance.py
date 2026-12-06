@@ -90,7 +90,7 @@ class StandardsMaintenanceTests(unittest.TestCase):
 
     def test_draft_example_search_opens_exact_bytes_without_extending_claim_scope(self):
         with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
-            earlier, later = (Path(directory) / f"{phase}.sqlite" for phase in ("earlier", "later"))
+            earlier, later, release = (Path(directory) / f"{phase}.sqlite" for phase in ("earlier", "later", "release"))
             loop.stage_inbox("checkpoint-02", earlier)
             entry, = self.applied["state"]["journal"]
             inbox.commit(earlier, "draft-four", base_position=0,
@@ -129,6 +129,52 @@ class StandardsMaintenanceTests(unittest.TestCase):
             self.assertEqual(gap["status"], "range-not-retained")
             self.assertNotIn("quote", gap)
             self.assertEqual(later.read_bytes(), physical)
+
+            draft_five = loop.prepare("checkpoint-06", from_db=later, source_id="draft-05")
+            draft_report = inspect(draft_five, proposal(
+                draft_five, claim_id="draft-five-types", text="Draft 05 section 4 is Defining New Problem Types.",
+                evidence=[{"source": "draft-05", "quote": "4.  Defining New Problem Types"}]))
+            self.assertEqual(draft_report["status"], "applied-in-isolated-copy")
+            inbox.commit(later, "record-draft-five", **draft_report["durable_request"])
+            draft_bytes = later.read_bytes()
+            loop.stage_inbox("checkpoint-07", release, from_db=later)
+            rfc = loop.prepare("checkpoint-07", from_db=release, source_id="rfc9457")
+            published = proposal(rfc, claim_id="release-media-type",
+                                 text="RFC 9457 uses application/problem+json for JSON problem details.",
+                                 evidence=[{"source": "rfc9457", "quote":
+                                            'that format is identified with\n   the "application/problem+json" media type.'}])
+            published["operations"][0]["assertion"]["scope"] = "RFC 9457"
+            release_report = inspect(rfc, published)
+            self.assertEqual(release_report["status"], "applied-in-isolated-copy")
+            inbox.commit(release, "record-release", **release_report["durable_request"])
+            self.assertEqual(later.read_bytes(), draft_bytes)
+            self.assertEqual(inbox.snapshot(release)["state"]["processed"], ["draft-04", "draft-05", "rfc9457"])
+
+            release_bytes = release.read_bytes()
+            query = {"with_usage": True, "locate_literal": True}
+            old_example = inbox.search_sources(release, "credit_left", **query)
+            self.assertEqual(old_example["positions"]["reconciliation"], 3)
+            by_source = {row["source_id"]: row for row in old_example["hits"]}
+            self.assertEqual(set(by_source), {"draft-04", "draft-05", "rfc9457"})
+            self.assertEqual(by_source["draft-04"], hit)
+            for source in ("draft-05", "rfc9457"):
+                row = by_source[source]
+                self.assertEqual(row["source_match_terms"], ["credit", "left"])
+                self.assertEqual(row["literal_locations"]["matches"], [])
+                self.assertEqual(row["usage"]["active"]["claims"][0]["quote_match_terms"], [])
+            self.assertEqual(inbox.search_sources(release, "credit_left", at_position=1, **query), pinned)
+            later_span = inbox.source_span(release, hit["source_id"], start=location["startByte"], end=location["endByte"],
+                                           expected_source_record_sha256=hit["source_record_sha256"])
+            self.assertEqual({key: later_span[key] for key in ("quote", "excerpt", "source_record_sha256")},
+                             {key: span[key] for key in ("quote", "excerpt", "source_record_sha256")})
+            media = inbox.search_sources(release, "application/problem+json", **query)
+            release_hit, = [row for row in media["hits"] if row["source_id"] == "rfc9457"]
+            release_claim, = release_hit["usage"]["active"]["claims"]
+            self.assertEqual((release_claim["id"], release_claim["scope"]), ("release-media-type", "RFC 9457"))
+            self.assertEqual(release_claim["quote_match_terms"], ["application", "json", "problem"])
+            self.assertTrue(release_hit["literal_locations"]["matches"])
+            self.assertEqual(inbox.discover(release, "credit_left", scope="RFC 9457")["hits"], [])
+            self.assertEqual(release.read_bytes(), release_bytes)
 
     def test_real_cutoff_intake_preserves_whole_artifacts_actor_ranges_and_rights(self):
         frozen = self.first["protocol"]["frozen"]

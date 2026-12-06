@@ -848,6 +848,30 @@ hash-bound spending approval. The behavioral question is whether the proposal
 updates the working-draft guidance without erasing historical access or
 inventing a universal prohibition; successful parsing or replay alone is not a pass.
 
+A separate [narrow preflight](../scripts/standards_narrow_trial.py) keeps the
+complete tables of contents, draft 04's Problem HTTP Field section, and
+subsections around draft 05's corresponding transition. It checks the original
+hashes and exact passage bytes, preserves the protected claim and notices, and
+uses the same limited excerpts during isolated patch inspection. The original
+preview is unchanged; full-context approval does not transfer to this packet.
+
+```sh
+nix develop --command python -m scripts.standards_narrow_trial \
+  --state runs/standards-batch-inspected-03.json \
+  --input-dir runs/standards-http-field-inputs \
+  --output runs/NEW-narrow-preview.json
+```
+
+The preflight sends the fixed request through the deadline transport with a
+local worker that only checks the serialized request hash. It cannot contact a
+provider or return a proposal. The proposed limits are one attempt, no retry or
+fallback, 32 KiB request, 1 MiB response, 120 seconds, 4,096 output tokens, and a
+$0.16 local budget. The payload requests ZDR routing; this does not verify the
+account's settings or grant permission to transmit the excerpts. Costs are
+reserved from a byte-based proxy, not measured tokens or a provider-side cap.
+The report remains non-executable and private. Hosted execution still requires
+rights and routing review, a gated sender, and separate hash-bound approval.
+
 ### Synthetic guide revision trial
 
 Prepare with `nix develop --command python -m scripts.maintenance_call --revision-update --output runs/synthetic-revision.json`.

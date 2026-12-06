@@ -1,0 +1,23 @@
+{
+  "case": "print-studio-sleeve-routing",
+  "prior": [
+    {"id": "studio-guide", "text": "In the print studio, leave poster sleeves on the workbench before the final bell. After the final bell, take them to the staging shelf."},
+    {"id": "lab-key", "text": "The weekend print lab is a print-studio session. Only yellow-tab sleeves without a release stamp count as proofs awaiting sign-off in the weekend lab. A release stamp takes precedence over any colored tab. Do not use this tab convention for other sessions."}
+  ],
+  "incoming": {"id": "handling-note", "text": "At the weekend print lab, once the final bell has sounded, keep proofs awaiting sign-off in the drying cabinet instead. Keep the usual route for all other sleeves."},
+  "base_routes": {"before-bell": "workbench", "after-bell": "staging shelf"},
+  "base_source": "studio-guide",
+  "known_values": {
+    "session": ["weekend-lab", "other-studio-session"],
+    "phase": ["before-bell", "after-bell"],
+    "tab": ["yellow", "other"],
+    "stamp": ["released", "not-stamped"]
+  },
+  "destinations": ["workbench", "staging shelf", "drying cabinet"],
+  "reader_questions": [
+    "After the bell at the weekend lab, where do yellow-tab sleeves go with and without a release stamp?",
+    "Where does an unstamped yellow-tab sleeve go before the bell at the weekend lab?",
+    "Where does an unstamped yellow-tab sleeve go after the bell at another print-studio session?",
+    "What are the after-bell routes for a yellow-tab sleeve at the weekend lab if the stamp status is unknown?"
+  ]
+}

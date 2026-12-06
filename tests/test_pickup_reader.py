@@ -2,6 +2,8 @@ import itertools
 import json
 import unittest
 from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from scripts import pickup_reader
 
@@ -51,6 +53,44 @@ class PickupReaderTests(unittest.TestCase):
         self.assertTrue(result['conditional'])
         self.assertEqual({b['when']['endorsement']: b['destination'] for b in result['branches']},
                          {'lead-signed': 'reserve shelf', 'not-lead-signed': 'service counter'})
+
+    def test_changed_key_withholds_only_after_chime(self):
+        route = {'location': 'mobile', 'token': 'handwritten', 'endorsement': 'lead-signed'}
+        revised = {**self.sources, 'pickup-key': self.sources['pickup-key'] + b' This key is withdrawn.'}
+        result = pickup_reader.project(route, stage='both', current=revised)
+        branches = {b['when']['phase']: b for b in result['branches']}
+        before, after = branches['before-chime'], branches['after-chime']
+        self.assertEqual(result['source_status'], {'route-notice': 'reviewed', 'pickup-key': 'changed'})
+        self.assertEqual(before['destination'], 'service counter')
+        self.assertEqual([ref['source'] for ref in before['evidence']], ['route-notice'])
+        self.assertNotIn('destination', after)
+        current_key = next(ref for ref in after['evidence'] if ref['source'] == 'pickup-key')
+        self.assertEqual(current_key['source_status'], 'changed')
+        self.assertEqual(current_key['quote'].encode(), revised['pickup-key'])
+        self.assertEqual(current_key['source_sha256'], sha256(revised['pickup-key']).hexdigest())
+        self.assertEqual(pickup_reader.project(route, stage='both', current=self.sources),
+                         pickup_reader.project(route, stage='both'))
+
+    def test_changed_notice_with_same_quotes_invalidates_all_its_routes(self):
+        revised = {**self.sources, 'route-notice': self.sources['route-notice'] + b' This notice is withdrawn.'}
+        result = pickup_reader.project({}, stage='both', current=revised)
+        self.assertEqual(result['source_status'], {'route-notice': 'changed', 'pickup-key': 'reviewed'})
+        for branch in result['branches']:
+            self.assertEqual(branch['reason'], 'routing-not-reviewed')
+            self.assertNotIn('destination', branch)
+            self.assertEqual(branch['evidence'][0]['quote'].encode(), revised['route-notice'])
+
+    def test_missing_file_is_unavailable_not_the_pinned_original(self):
+        with TemporaryDirectory() as directory:
+            p = Path(directory)
+            (p / 'route-notice.txt').write_bytes(self.sources['route-notice'])
+            current = pickup_reader._read_sources(p)
+            result = pickup_reader.project({'phase': 'after-chime'}, stage='both', current=current)
+            self.assertEqual(result['source_status']['pickup-key'], 'unavailable')
+            self.assertTrue(all('destination' not in b for b in result['branches']))
+            self.assertTrue(all(ref['source'] == 'route-notice' for b in result['branches'] for ref in b['evidence']))
+        self.assertTrue(all(not b['evidence'] and 'destination' not in b for b in
+                            pickup_reader.project({}, stage='both', current={})['branches']))
 
     def test_unknown_axis_value_and_changed_fixture_cannot_use_review(self):
         with self.assertRaisesRegex(ValueError, 'fixture changed'):

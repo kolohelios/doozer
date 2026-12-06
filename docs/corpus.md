@@ -9,7 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
-| **Library pickup** | **Extraction rejected.** The response omitted a required field, included ineligible tokens, and reversed the time boundary despite exact quotes. | [Trial brief](#next-trial-library-pickup-fact-extraction), [synthetic inputs](../experiments/workbench/pickup-fact-extraction.json) |
+| **Library pickup** | **Extraction rejected in both setups.** The mixed-source run reversed the time boundary. Isolating the sources yielded no classification and still included the wrong time window. | [Trial brief](#next-trial-library-pickup-fact-extraction), [synthetic inputs](../experiments/workbench/pickup-fact-extraction.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
@@ -47,7 +47,7 @@ Neither error would be fixed by adding the missing field. The proposal was not
 repaired or applied. The saved response and review are in the same local
 directory (`proposal.raw.json`, `inspection.json`, `evaluation.md`).
 
-**Source-isolated follow-up, prepared offline:** Two requests each show only
+**Source-isolated follow-up:** Two requests each show only
 one original source and ask for one fact. Both keep the same axis vocabulary,
 model, and generation settings. Use the frozen evaluator to score each fact
 separately, then check the join only if both outputs are structurally usable.
@@ -56,10 +56,21 @@ boundary, that a correct join can hide a contaminated class definition, and
 that one malformed arm does not hide the other's result. The local pair binding
 and controls are in `runs/pickup-isolated.wkskUp/`.
 
-The original mixed-source response remains unchanged. Reducing the request to
-one source also changes the task envelope, so a difference cannot isolate the
-cause of the original error. The pair has not run and requires separate
-approval. No retry, hosted call, or canonical write.
+Both approved offline completions ended normally but used `task` instead of
+the required top-level keys. The classification was null; removing a bad
+restriction by returning no fact is not a fix. The notice included both before
+and after the chime, despite quoting the clause that limits the change to after
+it sounds. It also returned the destination as an array rather than a string.
+The evaluator rejected both and did not compute a join. The raw responses and
+`evaluation.md` are in the local pair directory.
+
+**Disposition:** Keep both setups as negative controls rather than rerun to get
+a better answer. Isolating the sources also changed the task envelope, so this
+comparison cannot isolate what caused the original errors. A stricter format
+would not by itself supply the missing class or justify the wider timing.
+Keep unverified facts unresolved and source evidence accessible; the separate
+reviewed-fact join remains a composition check, not a validator of new prose.
+No retry, hosted call, or canonical write.
 
 ### Next trial: print-studio sleeves
 

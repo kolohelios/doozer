@@ -1077,13 +1077,16 @@ def show_source(path, source_id, *, at_position=None):
     wb.validate("#ID", source_id)
     state, positions = _reader_state(path, at_position)
     status = _source_status(state, source_id, at_position)
-    record = _retained_source_view(state["received"][source_id]) if status == "processed" else None
-    return _reader_result({"source_id": source_id, "status": status, "record": record,
-                           "boundary": "Retained source only; not a verdict about authority or support."}, positions)
+    result = {"source_id": source_id, "status": status, "record": None,
+              "boundary": "Retained source only; not a verdict about authority or support."}
+    if status == "processed":
+        record = state["received"][source_id]
+        result.update(record=_retained_source_view(record), source_record_sha256=source_record_digest(source_id, record))
+    return _reader_result(result, positions)
 
 
 def source_span(path, source_id, *, start, end, expected_source_record_sha256, at_position=None):
-    """Read exact retained UTF-8 bytes from a processed whole-text source."""
+    """Read a processed whole-text range or a range inside one retained excerpt."""
     wb.validate("#ID", source_id)
     expected = expected_source_record_sha256
     if not isinstance(expected, str) or len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
@@ -1097,19 +1100,28 @@ def source_span(path, source_id, *, start, end, expected_source_record_sha256, a
     if status != "processed":
         return _reader_result(result, positions)
     record = state["received"][source_id]
-    if "excerpts" in record:
-        return _reader_result({**result, "status": "unsupported-excerpts"}, positions)
     if source_record_digest(source_id, record) != expected:
         return _reader_result({**result, "status": "source-record-mismatch"}, positions)
-    raw = record["text"].encode()
-    if end > len(raw):
-        return _reader_result({**result, "status": "invalid-byte-range"}, positions)
+    excerpt_info = {}
+    if "excerpts" in record:
+        wb.citation_passages(record)
+        excerpt = next((row for row in record["excerpts"] if row["startByte"] <= start < end <= row["endByte"]), None)
+        if excerpt is None:
+            return _reader_result({**result, "status": "range-not-retained"}, positions)
+        offset = excerpt["startByte"]
+        raw = excerpt["text"].encode()
+        excerpt_info = {"basis": "recorded-source-bytes",
+                        "excerpt": {key: excerpt[key] for key in ("startByte", "endByte", "sha256")}}
+    else:
+        offset, raw = 0, record["text"].encode()
+        if end > len(raw):
+            return _reader_result({**result, "status": "invalid-byte-range"}, positions)
     try:
-        quote = raw[start:end].decode()
+        quote = raw[start - offset:end - offset].decode()
     except UnicodeDecodeError:
         return _reader_result({**result, "status": "invalid-byte-range"}, positions)
     return _reader_result({**result, "status": "source-span", "anchor": record["anchor"],
-                           "source_record_sha256": expected, "quote": quote}, positions)
+                           "source_record_sha256": expected, "quote": quote, **excerpt_info}, positions)
 
 
 def _source_processing_history(state, source_id):

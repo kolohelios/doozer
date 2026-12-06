@@ -674,8 +674,19 @@ class SourceInboxTests(unittest.TestCase):
                              "sha256": hashlib.sha256(data).hexdigest()})
         source = {**SOURCE, "excerpts": excerpts, "text": "\n\n".join(row["text"] for row in excerpts)}
         inbox.receive(self.path, "count-one", source)
-        self.assertEqual(inbox.show_source(self.path, "count-one")["status"], "pending")
-        self.assertIsNone(inbox.show_source(self.path, "count-one")["record"])
+        pending_source = inbox.show_source(self.path, "count-one")
+        self.assertEqual(pending_source["status"], "pending")
+        self.assertIsNone(pending_source["record"])
+        self.assertNotIn("source_record_sha256", pending_source)
+        digest = inbox.source_record_digest("count-one", source)
+
+        def lookup(start, end, *, at_position=None, expected=digest):
+            return inbox.source_span(self.path, "count-one", start=start, end=end,
+                                     expected_source_record_sha256=expected, at_position=at_position)
+
+        pending_span = lookup(128, 130)
+        self.assertEqual(pending_span["status"], "pending")
+        self.assertNotIn("quote", pending_span)
         prepared = inbox.prepare_batch(self.path, ["count-one"])
         retained = {key: value for key, value in source.items() if key != "text"}
         self.assertEqual(prepared["incoming"], {"count-one": retained})
@@ -692,15 +703,27 @@ class SourceInboxTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires whole retained text"):
             inbox.compare_sources(self.path, "count-one", "count-two")
         physical = self.path.read_bytes()
-        span = inbox.source_span(self.path, "count-one", start=0, end=5,
-                                 expected_source_record_sha256=inbox.source_record_digest("count-one", source))
-        self.assertEqual(span["status"], "unsupported-excerpts")
-        self.assertNotIn("quote", span)
+        span = lookup(128, 130, at_position=1)
+        self.assertEqual((span["status"], span["basis"], span["quote"]), ("source-span", "recorded-source-bytes", "é"))
+        self.assertEqual(span["positions"], {"reconciliation": 1, "intake": None})
+        self.assertEqual(span["source_record_sha256"], digest)
+        self.assertEqual(span["excerpt"], {key: excerpts[1][key] for key in ("startByte", "endByte", "sha256")})
+        self.assertEqual(lookup(0, 5)["quote"], "Count")
+        self.assertEqual(lookup(128, excerpts[1]["endByte"])["quote"], excerpts[1]["text"])
+        failures = ((lookup(0, 130), "range-not-retained"), (lookup(75, 76), "range-not-retained"),
+                    (lookup(128, excerpts[1]["endByte"] + 1), "range-not-retained"),
+                    (lookup(129, 130), "invalid-byte-range"), (lookup(0, 5, expected="0" * 64), "source-record-mismatch"),
+                    (lookup(0, 5, at_position=0), "not-in-prefix"))
+        for failure, status in failures:
+            self.assertEqual(failure["status"], status)
+            for field in ("quote", "excerpt", "anchor", "source_record_sha256"):
+                self.assertNotIn(field, failure)
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(inbox.main(["--db", str(self.path), "show-source", "--source-id", "count-one"]), 0)
         result = json.loads(output.getvalue())
         self.assertEqual(result["status"], "processed")
         self.assertEqual(result["record"], {key: value for key, value in source.items() if key != "text"})
+        self.assertEqual(result["source_record_sha256"], digest)
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(inbox.main(["--db", str(self.path), "evidence", "--claim", "claim-count-one", "--quote-locations"]), 0)
         citation, = json.loads(output.getvalue())["citations"]

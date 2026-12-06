@@ -96,7 +96,22 @@ citable as unresolved context, and a missing file never falls back to the
 pinned original. Selecting both exact originals restores the reviewed view.
 
 This is a pinned, authored reader control, not an extraction result or a new
-review queue. Changed fixture bytes do not inherit the review. No inbox writes.
+review queue. Changed fixture bytes do not inherit the review. Snapshot reads
+do not write the inbox.
+
+The [durable lifecycle check](../tests/test_pickup_inbox_view.py) exercises
+this projection against a disposable SQLite inbox. Only the exact, explicitly
+selected fixture key record has a reviewed dependency boundary: while it is
+pending, the notice still supports the before-chime route, and no pending text
+is shown. Unknown pending records hold the whole current view. A record with
+the same text but a different anchor does not inherit the scope binding.
+Processing the changed key makes its bytes citable as unresolved context;
+it does not renew its review. Restore reopens the key as pending, and replay
+recovers the same processed-but-unreviewed view. The pinned earlier read still
+answers from the original records, without reconstructing historical intake.
+Each quote is checked through `source_span` against its stored record and exact
+byte range. This is an authored dependency test, not a policy for guessing
+which routes arbitrary new intake can affect.
 
 ### Next trial: print-studio sleeves
 

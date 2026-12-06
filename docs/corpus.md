@@ -1,5 +1,77 @@
 # Corpus and model-role experiments
 
+## Case index
+
+Start here to choose a case or find what was actually tested. The linked
+inventories, fixtures, and reviewed records are versioned. Paths under `runs/`
+are local evidence locators, not required files in a fresh checkout. Evaluator
+keys and raw local responses are not model inputs.
+
+| Case | What it tests and what happened | Where to look |
+| --- | --- | --- |
+| **HTTP Problem Details: pre-removal discussion** | **Recommended next candidate.** Does a conditional reply belong in the reader's main explanation, or only in its evidence trail? The historical evidence and a development reference exist; the action-selection test has not run. | [Candidate brief](#next-candidate-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
+| **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Result and evidence pointers](#result-problem-details-draft-04-to-05) |
+| **CSS Cascade Layers** | **Unchanged control.** Later layers win for normal declarations, earlier layers for important ones, within the same origin and context when this step decides. A new publication does not imply a change or browser support. | [Originals and replay](#css-cascade-layers-no-change-control) |
+| **HTTP caching: `must-understand` and `no-store`** | **Completeness control.** A cited answer initially omitted the default rule. The corrected view keeps storage and reuse prohibitions, the conditional exception, and the privacy caveat. Draft upload, publication, and deployment are separate. | [Originals and replay](#http-caching-authored-replay-against-the-originals), [history inventory](../corpus/standards/http-cache-history.cue) |
+| **HTML dialog `closedBy`** | **Partial-change control.** The getter changed from reflection to a computed keyword; the selected state algorithm is unchanged. The merge does not show browser shipment. | [Originals and replay](#html-dialogs-getter-changes-state-algorithm-stays-the-same) |
+| **WCAG focus and March 29 reply** | **Authority and timing control.** Criterion numbers depend on version. At the reply cutoff the evidence trail gains one person's agreement, not a group rationale or new guidance. The existing read-only view shows that distinction. | [Focus replay and decision trail](#wcag-22-criterion-numbers-are-scoped-to-a-publication), [inventory](../corpus/standards/wcag-focus.cue) |
+| **Parcel routing** | **Positive model-selected control.** One response retired a redundant paraphrase while keeping the marked-parcel exception and historical access. The other used a warranted no-op. One pair, not a reliability estimate. | [Setup and evaluation](workbench.md#held-out-parcel-intake-pair), [recorded pair](../experiments/workbench/results/parcel-maintenance-pair.json) |
+| **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
+| **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
+
+### Next candidate: Problem Details before the new draft
+
+**Reader question:** As of January 25, 2023 at 12:00 UTC, should I still
+see the field as part of the available draft? What has changed in the
+prospect of keeping it, and what remains unresolved?
+
+Use the existing [January 25 cutoff (`checkpoint-04`)](../corpus/standards/http-field.cue),
+not the draft 04 → 05 transition. Start from the reader's version-specific
+view of draft 04. One participant [suggests removing the field and possibly
+reintroducing it separately](https://github.com/ietf-wg-httpapi/rfc7807bis/issues/67#issuecomment-1402805495).
+The [next comment](https://github.com/ietf-wg-httpapi/rfc7807bis/issues/67#issuecomment-1403213007)
+is conditionally accepting and disappointed, and discusses a technical
+alternative. Neither comment changes the available draft or establishes
+consensus. The later draft, removal commit, and release are not inputs.
+
+Two presentations are worth comparing: **leave the published and draft
+views alone and link the discussion**, or **add a clearly attributed,
+cutoff-scoped discussion note beside the draft guidance**. The latter may
+answer a reader tracking likely changes; it must not alter the instructions
+for a reader looking up what draft 04 actually says. Check whether readers can
+find the condition and the alternative without mistaking either for adoption.
+If the existing dated view already answers both tasks with the same evidence,
+treat this as another control; don't run a model just to add a note. Otherwise,
+freeze both baselines and ask for a bounded choice plus exact citations, not
+patch syntax. No generation is authorized by this index.
+
+### Result: Problem Details draft 04 to 05
+
+Draft 04 §4 proposes a limited Problem HTTP field in headers or trailers.
+Draft 05 moves from §3.2 to §4, “Defining New Problem Types,” and drops the
+standalone field proposal. The [pinned capture](../corpus/standards/http-field/capture.json)
+retains the original source records and ranges. This says nothing about a
+universal prohibition, release status, or deployment behavior.
+
+The first local attempt timed out before returning a proposal. A separately
+approved Qwen2.5-7B-Instruct attempt finished offline in about 12 minutes
+(186 output tokens; not truncated). Its JSON repeated the protected draft 04
+claim and did not address draft 05. The patch gate rejected its accounting
+shape; the proposal also used a stale revision and an occupied claim ID.
+No change was applied. The reviewed side-by-side comparison answers the
+frozen questions more directly than the append-only view while preserving
+old evidence. That is an authored result, not observed reader savings.
+
+Exact local evidence, if the original run directories are available:
+
+- Proposal evaluation and inspection: `runs/standards-local-result.vwdQZU/`
+  (`evaluation.md`, `inspection.json`, `transport.json`).
+- Side-by-side view, unchanged baseline, and original byte ranges:
+  `runs/standards-reader-check.5eiVWQ/` (`side-by-side.md`,
+  `append-only-baseline.json`, `evidence.json`).
+- WCAG cutoff control: the same directory's `wcag-before.json` and
+  `wcag-at.json`. No newer draft entered when the reply became eligible.
+
 ## Hypothesis and limits
 
 A small evolving corpus can reveal lossy reconciliation before we choose a
@@ -141,8 +213,8 @@ the [bounded local adapter](workbench.md#bounded-standards-batches-in-the-local-
 now receives eligible source artifacts, protects current claims/cited excerpts,
 and applies saved patches through the existing commit/recovery APIs. It does not
 transfer full-context reference approval to its partial input or call a model.
-Next inspect a separately authorized, byte/token/cost-bounded proposal protocol
-and test an actual source-version update, not another judging layer.
+For the later source-version trial and its limits, see the
+[draft 04 → 05 result](#result-problem-details-draft-04-to-05).
 
 ### Additional web standards candidates
 

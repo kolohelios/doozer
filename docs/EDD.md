@@ -946,6 +946,10 @@ publication, or paid execution.
 
 ## 17. Current evidence and next milestone
 
+The [case index](corpus.md#case-index) links the current controls, outcomes, and
+recommended next action-selection case. It distinguishes versioned evidence
+from local run artifacts.
+
 | Evidence level at v0.8 | What it establishes | What it does not establish |
 | --- | --- | --- |
 | Authored local maintenance playback | Known patches can amend/consolidate the retry fixture, retain old access paths, and exercise rollback/exact replay; the same additions with retirements ablated accumulate more active claims. | A model choosing a correct or useful transformation, or a calibrated semantic preservation score. |

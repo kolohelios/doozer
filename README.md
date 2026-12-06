@@ -9,7 +9,7 @@ This repository begins with two living design documents:
 - [Product requirements](docs/PRD.md) — **why** Doozers exists, what it must do, and what success means.
 - [Engineering design](docs/EDD.md) — **how** we propose to implement and test it, including open hypotheses.
 
-The [synthetic CUE corpus and model-role experiment guide](docs/corpus.md) define initial expected and forbidden outcomes. Run `nix develop --command just corpus-check` to validate fixture integrity offline; this is not yet a semantic engine evaluation.
+**Start with the [case index](docs/corpus.md#case-index)** to find the current results, original evidence, controls, and recommended next case. The [corpus guide](docs/corpus.md) defines initial expected and forbidden outcomes. Run `nix develop --command just corpus-check` to validate fixture integrity offline; this is not yet a semantic engine evaluation.
 
 The [bounded retrieval experiment](docs/retrieval.md) compares lexical, vector, and hybrid ranking plus explicit-link expansion against a corpus much larger than its evidence budget. Run `nix develop --command just retrieval runs/retrieval-lexical.json` for an offline baseline; real embedding construction is opt-in and cached.
 

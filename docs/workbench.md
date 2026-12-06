@@ -1,5 +1,7 @@
 # Retry-safety reconciliation workbench
 
+Looking for a case rather than a command? Start with the [case index](corpus.md#case-index).
+
 ## Hypothesis
 
 Separate routing, analysis, retrieval, and reasoning behind explicit contracts;

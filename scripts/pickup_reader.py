@@ -3,6 +3,7 @@
 import argparse
 from hashlib import sha256
 import json
+from pathlib import Path
 
 from scripts import reviewed_scope_join as join
 from scripts.workbench import ROOT
@@ -11,9 +12,11 @@ from scripts.workbench import ROOT
 FIXTURE = ROOT / "experiments/workbench/pickup-fact-extraction.json"
 FIXTURE_SHA256 = "558e74465e440add87904ef5f7e8d44238781b17161d4e2ffd95f9764cb99866"
 STAGES = ("unreviewed", "notice", "both")
+SOURCE_IDS = ("route-notice", "pickup-key")
+SOURCE_LIMIT = 8192
 
 
-def _project(raw, query, *, stage):
+def _project(raw, query, *, stage, current=None):
     if sha256(raw).hexdigest() != FIXTURE_SHA256:
         raise ValueError("pickup fixture changed; no source review transfers")
     if stage not in STAGES:
@@ -22,18 +25,35 @@ def _project(raw, query, *, stage):
     axes = data["axes"]
     # Omitting a query axis means unknown, not that the rule ignores it.
     cases = join._expand(axes, {k: [v] for k, v in query.items()})
-    sources = {row["id"]: row["text"] for row in data["sources"]}
+    pinned = {row["id"]: row["text"].encode() for row in data["sources"]}
+    blobs = pinned if current is None else current
+    if set(blobs) - set(SOURCE_IDS):
+        raise ValueError("unknown pickup source")
+    selected = {"unreviewed": (), "notice": ("route-notice",), "both": SOURCE_IDS}[stage]
+    statuses, sources = {}, {}
+    for id_ in SOURCE_IDS:
+        body = blobs.get(id_)
+        if body is None:
+            statuses[id_] = "unavailable"
+            continue
+        if not isinstance(body, bytes) or not 0 < len(body) <= SOURCE_LIMIT:
+            raise ValueError("invalid pickup source bytes or size")
+        sources[id_] = body.decode("utf-8")
+        statuses[id_] = ("changed" if body != pinned[id_] else "reviewed" if id_ in selected else "not-reviewed")
 
     def cite(id_, quote=None):
-        return join._span(sources, {"source": id_, "quote": sources[id_] if quote is None else quote})
+        ref = join._span(sources, {"source": id_, "quote": sources[id_] if quote is None else quote})
+        return {**ref, "source_status": statuses[id_]}
 
-    refs = {
-        "notice": cite("route-notice"),
-        "key": cite("pickup-key"),
-        "plain-before": cite("route-notice", "Until the closing chime, keep using the service counter."),
-        "plain-after": cite("route-notice", "Pickups that have not been verified still go to the service counter."),
-        "exception": cite("route-notice", "Once it sounds, collect verified pickups from the reserve shelf. This applies at both locations."),
-    }
+    context = [cite(id_) for id_ in SOURCE_IDS if id_ in sources]
+    notice_reviewed = statuses["route-notice"] == "reviewed"
+    key_reviewed = statuses["pickup-key"] == "reviewed"
+    if notice_reviewed:
+        before = cite("route-notice", "Until the closing chime, keep using the service counter.")
+        after = cite("route-notice", "Pickups that have not been verified still go to the service counter.")
+        exception = cite("route-notice", "Once it sounds, collect verified pickups from the reserve shelf. This applies at both locations.")
+    if key_reviewed:
+        key = cite("pickup-key")
     # Independent interpretations of this exact synthetic fixture. These are
     # selected as review controls, never promoted from a saved model response.
     in_window = join._expand(axes, {"phase": ["after-chime"]})
@@ -42,35 +62,50 @@ def _project(raw, query, *, stage):
     branches = []
     for case in sorted(cases):
         when = dict(zip(axes, case, strict=True))
-        if stage == "unreviewed":
-            answer = {"status": "unresolved", "reason": "routing-not-reviewed", "evidence": [refs["notice"], refs["key"]]}
+        if not notice_reviewed:
+            answer = {"status": "unresolved", "reason": "routing-not-reviewed", "evidence": context}
         elif case not in in_window:
-            answer = {"status": "routed", "destination": "service counter", "evidence": [refs["plain-before"]]}
-        elif stage == "notice":
-            answer = {"status": "unresolved", "reason": "classification-not-reviewed", "evidence": [refs["exception"], refs["key"]]}
+            answer = {"status": "routed", "destination": "service counter", "evidence": [before]}
+        elif not key_reviewed:
+            answer = {"status": "unresolved", "reason": "classification-not-reviewed",
+                      "evidence": [exception, *(ref for ref in context if ref["source"] == "pickup-key")]}
         elif case in members:
-            answer = {"status": "routed", "destination": "reserve shelf", "evidence": [refs["exception"], refs["key"]]}
+            answer = {"status": "routed", "destination": "reserve shelf", "evidence": [exception, key]}
         else:
-            answer = {"status": "routed", "destination": "service counter", "evidence": [refs["plain-after"], refs["key"]]}
+            answer = {"status": "routed", "destination": "service counter", "evidence": [after, key]}
         branches.append({"when": when, **answer})
     return {"stage": stage, "fixture_sha256": FIXTURE_SHA256, "conditional": len(branches) > 1,
-            "branches": branches, "canonical_acceptance": False,
+            "source_status": statuses, "branches": branches, "canonical_acceptance": False,
             "boundary": "Fixture-only source review control; unresolved evidence is not guidance."}
 
 
-def project(query, *, stage="unreviewed"):
-    return _project(FIXTURE.read_bytes(), query, stage=stage)
+def project(query, *, stage="unreviewed", current=None):
+    """Use pinned originals by default; explicit current bytes never fall back."""
+    return _project(FIXTURE.read_bytes(), query, stage=stage, current=current)
+
+
+def _read_sources(directory):
+    snapshots = {}
+    for id_ in SOURCE_IDS:
+        try:
+            with (directory / (id_ + ".txt")).open("rb") as stream:
+                snapshots[id_] = stream.read(SOURCE_LIMIT + 1)
+        except FileNotFoundError:
+            continue
+    return snapshots
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stage", choices=STAGES, default="unreviewed", help="Select an authored review control (default: no reviewed facts)")
+    parser.add_argument("--source-dir", type=Path, help="Use current .txt source snapshots; missing files are unavailable")
     for axis, values in json.loads(FIXTURE.read_bytes())["axes"].items():
         parser.add_argument("--" + axis, choices=values, help="Omit if unknown")
     args = vars(parser.parse_args(argv))
-    stage = args.pop("stage")
+    stage, directory = args.pop("stage"), args.pop("source_dir")
     try:
-        report = project({k: v for k, v in args.items() if v is not None}, stage=stage)
+        current = None if directory is None else _read_sources(directory)
+        report = project({k: v for k, v in args.items() if v is not None}, stage=stage, current=current)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))

@@ -87,6 +87,14 @@ nix develop --command python -m scripts.pickup_reader --stage notice \
   --location mobile --token handwritten --endorsement lead-signed
 ```
 
+Use `--source-dir` with `route-notice.txt` and `pickup-key.txt` to compare
+current source snapshots with the reviewed originals. With `--stage both`, a
+changed or missing key withholds only the after-chime route. A changed or
+missing notice withholds both routes. Even when an old quotation survives in
+a changed document, its review does not carry over. Changed bytes remain
+citable as unresolved context, and a missing file never falls back to the
+pinned original. Selecting both exact originals restores the reviewed view.
+
 This is a pinned, authored reader control, not an extraction result or a new
 review queue. Changed fixture bytes do not inherit the review. No inbox writes.
 

@@ -1167,17 +1167,21 @@ def search_sources(path, query, *, limit=10, at_position=None, with_usage=False)
     if with_usage:
         usage_limit = 8
         hits = {hit["source_id"]: hit for hit in result["hits"]}
-        for hit in hits.values():
+        for source_id, hit in hits.items():
+            hit["source_match_terms"] = sorted(terms & wb.discovery_terms(state["received"][source_id]["text"]))
             hit["usage"] = {membership: {"claims": [], "truncated": False} for membership in ("active", "historical")}
         for source_id, membership, key, scope in sorted(_claim_citations(state, hits.keys())):
             group = hits[source_id]["usage"][membership]
             if len(group["claims"]) < usage_limit:
-                group["claims"].append({"id": key, "scope": scope})
+                quote_terms = set().union(*(wb.discovery_terms(c["quote"]) for c in state["history"][key]["evidence"]
+                                            if c["source"] == source_id))
+                group["claims"].append({"id": key, "scope": scope, "quote_match_terms": sorted(terms & quote_terms)})
             else:
                 group["truncated"] = True
         result.update(usage_limit_per_membership=usage_limit,
-                      usage_boundary="Direct citations only. Historical links are not current guidance. "
-                                     "A source match does not establish scope, applicability, or support for the query.",
+                      usage_boundary="Direct citations only. Quote matches consider only quotations for the displayed source. "
+                                     "Word overlap may span multiple quotations; it is not a phrase match or an entailment check. "
+                                     "Historical links are not current guidance.",
                       pending_count=(len(state["received"].keys() - set(state["processed"]))
                                      if at_position is None else None))
     return _reader_result(result, positions)

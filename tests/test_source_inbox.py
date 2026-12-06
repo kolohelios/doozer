@@ -1366,7 +1366,9 @@ print('ack')
         self.assertEqual(len(inbox.snapshot(self.path)["state"]["journal"]), 3)
 
     def test_source_search_with_usage_finds_evidence_only_wording_across_recovery(self):
-        inbox.receive(self.path, "count-one", SOURCE)
+        source_text = SOURCE["text"] + " The checklist is filed under copper."
+        query = "lanterns copper"
+        inbox.receive(self.path, "count-one", {**SOURCE, "text": source_text})
         first = reconciliation()
         original = {**first["analysis"]["assertions"][0], "text": "Take two passes over the stock list."}
         first["analysis"]["assertions"] = [original]
@@ -1380,20 +1382,23 @@ print('ack')
                                               "reason": "Equivalent instruction."}]})
         inbox.receive(self.path, "count-pending", {**SOURCE, "text": "Count the lanterns three times."})
         physical = self.path.read_bytes()
-        self.assertEqual(inbox.discover(self.path, "lanterns")["hits"], [])
+        self.assertEqual(inbox.discover(self.path, query)["hits"], [])
         with patch.object(inbox, "_reader_state", wraps=inbox._reader_state) as read_state, redirect_stdout(io.StringIO()) as output:
-            self.assertEqual(inbox.main(["--db", str(self.path), "search-sources", "--query", "lanterns", "--with-usage"]), 0)
+            self.assertEqual(inbox.main(["--db", str(self.path), "search-sources", "--query", query, "--with-usage"]), 0)
         read_state.assert_called_once_with(str(self.path), None)
         report = json.loads(output.getvalue())
         self.assertEqual(report["positions"], {"reconciliation": 2, "intake": 2})
         self.assertEqual(report["pending_count"], 1)
         hit, = report["hits"]
         self.assertEqual(hit["source_id"], "count-one")
-        active = {"id": updated["id"], "scope": "inventory"}
-        historical = {"id": original["id"], "scope": "inventory"}
+        self.assertEqual(hit["source_match_terms"], ["copper", "lanterns"])
+        active = {"id": updated["id"], "scope": "inventory", "quote_match_terms": ["lanterns"]}
+        historical = {"id": original["id"], "scope": "inventory", "quote_match_terms": ["lanterns"]}
         self.assertEqual(hit["usage"], {"active": {"claims": [active], "truncated": False},
                                        "historical": {"claims": [historical], "truncated": False}})
-        self.assertNotIn("usage", inbox.search_sources(self.path, "lanterns")["hits"][0])
+        plain, = inbox.search_sources(self.path, query)["hits"]
+        self.assertNotIn("usage", plain)
+        self.assertNotIn("source_match_terms", plain)
         pending_only = inbox.search_sources(self.path, "three", with_usage=True)
         self.assertEqual((pending_only["hits"], pending_only["pending_count"]), ([], 1))
         for text in (SOURCE["text"], original["text"], updated["text"], "Count the lanterns three times."):
@@ -1404,20 +1409,20 @@ print('ack')
         self.assertEqual(linked["status"], "historical-claim")
         self.assertEqual(linked["resolved_reference"]["claim"], updated)
         source = inbox.show_source(self.path, hit["source_id"])
-        self.assertEqual(source["record"]["text"], SOURCE["text"])
-        pinned = inbox.search_sources(self.path, "lanterns", at_position=1, with_usage=True)
+        self.assertEqual(source["record"]["text"], source_text)
+        pinned = inbox.search_sources(self.path, query, at_position=1, with_usage=True)
         self.assertIsNone(pinned["pending_count"])
         self.assertEqual(pinned["positions"], {"reconciliation": 1, "intake": None})
         self.assertEqual(pinned["hits"][0]["usage"]["active"]["claims"], [historical])
         self.assertEqual(pinned["hits"][0]["usage"]["historical"]["claims"], [])
         inbox.restore(self.path, "undo-condense", base_position=2,
                       request={"baseRevision": 2, "targetPosition": 1, "reason": "Check discovery after restore."})
-        restored = inbox.search_sources(self.path, "lanterns", with_usage=True)
+        restored = inbox.search_sources(self.path, query, with_usage=True)
         self.assertEqual(restored["hits"][0]["usage"]["active"]["claims"], [historical])
         self.assertEqual(restored["hits"][0]["usage"]["historical"]["claims"], [active])
         inbox.replay(self.path, "redo-condense", base_position=3, journal_position=1, base_revision=3)
-        self.assertEqual(inbox.search_sources(self.path, "lanterns", with_usage=True)["hits"], report["hits"])
-        self.assertEqual(inbox.search_sources(self.path, "lanterns", at_position=1, with_usage=True), pinned)
+        self.assertEqual(inbox.search_sources(self.path, query, with_usage=True)["hits"], report["hits"])
+        self.assertEqual(inbox.search_sources(self.path, query, at_position=1, with_usage=True), pinned)
 
     def test_source_search_usage_limit_is_separate_from_source_limit(self):
         inbox.receive(self.path, "count-one", SOURCE)
@@ -1431,9 +1436,27 @@ print('ack')
         report = inbox.search_sources(self.path, "lanterns", limit=1, with_usage=True)
         self.assertFalse(report["truncated"])
         usage = report["hits"][0]["usage"]
-        self.assertEqual(usage["active"], {"claims": [{"id": c["id"], "scope": c["scope"]} for c in claims[:8]],
-                                          "truncated": True})
+        self.assertEqual(usage["active"], {"claims": [
+            {"id": c["id"], "scope": c["scope"], "quote_match_terms": ["lanterns"]} for c in claims[:8]],
+            "truncated": True})
         self.assertEqual(usage["historical"], {"claims": [], "truncated": False})
+
+    def test_source_search_quote_matches_do_not_leak_between_cited_records(self):
+        first = {**SOURCE, "text": SOURCE["text"] + " Use the copper checklist."}
+        second = {**SOURCE, "text": "Copper checklist: verify two passes."}
+        inbox.receive(self.path, "count-one", first)
+        inbox.receive(self.path, "count-two", second)
+        request = reconciliation()
+        claim, = request["analysis"]["assertions"]
+        claim["evidence"].append({"source": "count-two", "quote": second["text"]})
+        request["batch"].append("count-two")
+        request["patch"]["accounting"]["count-two"] = request["patch"]["accounting"]["count-one"]
+        inbox.commit(self.path, "record-two-sources", **request)
+        report = inbox.search_sources(self.path, "copper", with_usage=True)
+        self.assertEqual({hit["source_id"]: hit["source_match_terms"] for hit in report["hits"]},
+                         {"count-one": ["copper"], "count-two": ["copper"]})
+        self.assertEqual({hit["source_id"]: hit["usage"]["active"]["claims"][0]["quote_match_terms"]
+                          for hit in report["hits"]}, {"count-one": [], "count-two": ["copper"]})
 
     def test_durable_source_free_consolidation_preserves_history_and_replays(self):
         for key in ("count-one", "count-two", "count-three"):

@@ -9,6 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
+| **Reading-room desk routing** | **Next action-selection trial, prepared offline.** An incoming note changes one route; the affected readers are identified by joining the notice with an earlier packet key and guide. | [Trial brief](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
 | **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Result and evidence pointers](#result-problem-details-draft-04-to-05) |
 | **CSS Cascade Layers** | **Unchanged control.** Later layers win for normal declarations, earlier layers for important ones, within the same origin and context when this step decides. A new publication does not imply a change or browser support. | [Originals and replay](#css-cascade-layers-no-change-control) |
@@ -18,6 +19,24 @@ keys and raw local responses are not model inputs.
 | **Parcel routing** | **Positive model-selected control.** One response retired a redundant paraphrase while keeping the marked-parcel exception and historical access. The other used a warranted no-op. One pair, not a reliability estimate. | [Setup and evaluation](workbench.md#held-out-parcel-intake-pair), [recorded pair](../experiments/workbench/results/parcel-maintenance-pair.json) |
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
 | **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
+
+### Next trial: reading-room desk routing
+
+The [synthetic inputs](../experiments/workbench/desk-action-choice.json) give a
+current handover rule, a document explaining packet markings, and a new routing
+notice. The notice and the reader's question describe the affected packets in
+different terms. Simply appending the notice leaves the old answer in front of
+the reader; replacing it wholesale would also change routes the notice keeps.
+The task tests whether a model can decide which guidance to change, preserve the
+rest, and cite the source passages that justify the distinction.
+
+The model selects an action and proposes a reader view, rationale, and exact
+citations, not a write patch. Compare the view with append-only on the same four
+questions, including what to do when handover status is unknown. Judge meaning
+and evidence before presentation. No canonical change or inference about reader
+effort follows from a single response. The local preview, baseline, and separate
+evaluator key are under `runs/desk-action-choice.uCuI5r/`; approval is required
+before the one bounded offline completion. No completion has run.
 
 ### Result: Problem Details before the new draft
 

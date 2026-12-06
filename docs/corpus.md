@@ -318,9 +318,14 @@ old evidence. That is an authored result, not observed reader savings.
 but not in the maintained claim. Source search finds draft 04 and links its
 draft-scoped claim without implying that the claim quotes the example. The
 literal range opens at bytes `[20601, 20612)`; a range across omitted text
-opens nothing. Draft 05 stays pending in the current read, and the pinned
-read does not reconstruct historical intake. Reproduce the complete check
-from a fresh checkout using the retained capture, no local artifacts needed:
+opens nothing. While draft 05 is pending, its text stays out of search. Once
+draft 05 and RFC 9457 are processed, both match the separate words `credit`
+and `left`, but neither has a literal `credit_left` match in the retained
+passages. Draft 04 still opens the same example and links only the draft-scoped
+claim. A separate search for `application/problem+json` finds the released RFC
+9457 claim with a quotation containing those words. The pinned earlier read is
+unchanged and does not reconstruct historical intake. Reproduce the check from
+a fresh checkout using the retained capture, no local artifacts needed:
 
 ```sh
 nix develop --command python -m unittest discover -s tests \

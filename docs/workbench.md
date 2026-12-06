@@ -1192,7 +1192,10 @@ not expand the citation list. Review a candidate with
 explicitly with `--evidence-id`. This read-only lookup shows processed records
 only. For disjoint excerpts, it preserves each retained passage and its byte
 range and digest, rather than presenting the joined search text as a quotation.
-`--at-position N` limits the lookup to the recorded reconciliation prefix.
+Copy the `source_record_sha256` from that result and a byte range inside one
+excerpt to [verify the selected bytes](#item-timeline) with `source-span`. The
+offsets are relative to the original document, not the joined search text.
+Use the same `--at-position N` on both reads to pin the reconciliation prefix.
 Batch preparation uses the same excerpt view for incoming and processed
 sources. A quotation must fit inside one retained excerpt; it cannot cross a gap. The 128 KiB envelope fails
 rather than trimming evidence. This is not a completeness claim. Keep the
@@ -2491,10 +2494,13 @@ nix develop --command python -m scripts.source_inbox --db INBOX.sqlite \
 ```
 
 `source-span` returns only the selected quote and its provenance. The range is
-half-open and measured in UTF-8 bytes. A record mismatch, unprocessed source,
-excerpt set, or out-of-bounds or split UTF-8 range returns no quote and exits 2.
-This is a literal check of one source, not a replay of the full timeline or
-its intake coverage.
+half-open and measured in UTF-8 bytes. For excerpt-backed sources, the range
+must fall inside a single retained excerpt in original-document coordinates;
+the result includes that excerpt's range and digest. A range outside or
+across retained excerpts returns `range-not-retained`, never joined text.
+Record mismatches, unprocessed sources, and out-of-bounds or split UTF-8
+ranges return no quote and exit 2. This is a literal check of one source, not
+a replay of the full timeline or its intake coverage.
 
 The adapter does not choose the newest version or infer that it supersedes another.
 The current view withholds while intake is pending, even if the query still
@@ -2502,7 +2508,8 @@ selects the old documents. Pending text never enters the compiler. After
 processing, the selected sources reproduce the explicit-snapshot timelines.
 An older reconciliation prefix reproduces its own timeline without exposing
 later versions or claiming to reconstruct historical intake. Reads do not
-change the database. Only standalone, whole-text documents are supported.
+change the database. The condition timeline adapter still supports only
+standalone, whole-text documents.
 
 A recovery check restores the contested prefix after convergence. The guide
 revision becomes pending again without another intake receipt. The current

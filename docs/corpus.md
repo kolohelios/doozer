@@ -9,7 +9,7 @@ keys and raw local responses are not model inputs.
 
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
-| **HTTP Problem Details: pre-removal discussion** | **Recommended next candidate.** Does a conditional reply belong in the reader's main explanation, or only in its evidence trail? The historical evidence and a development reference exist; the action-selection test has not run. | [Candidate brief](#next-candidate-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
+| **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
 | **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Result and evidence pointers](#result-problem-details-draft-04-to-05) |
 | **CSS Cascade Layers** | **Unchanged control.** Later layers win for normal declarations, earlier layers for important ones, within the same origin and context when this step decides. A new publication does not imply a change or browser support. | [Originals and replay](#css-cascade-layers-no-change-control) |
 | **HTTP caching: `must-understand` and `no-store`** | **Completeness control.** A cited answer initially omitted the default rule. The corrected view keeps storage and reuse prohibitions, the conditional exception, and the privacy caveat. Draft upload, publication, and deployment are separate. | [Originals and replay](#http-caching-authored-replay-against-the-originals), [history inventory](../corpus/standards/http-cache-history.cue) |
@@ -18,6 +18,32 @@ keys and raw local responses are not model inputs.
 | **Parcel routing** | **Positive model-selected control.** One response retired a redundant paraphrase while keeping the marked-parcel exception and historical access. The other used a warranted no-op. One pair, not a reliability estimate. | [Setup and evaluation](workbench.md#held-out-parcel-intake-pair), [recorded pair](../experiments/workbench/results/parcel-maintenance-pair.json) |
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
 | **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
+
+### Result: Problem Details before the new draft
+
+[Original candidate brief](#next-candidate-problem-details-before-the-new-draft)
+
+At the January 25, 2023 noon UTC cutoff, both authored views show the same
+published reference (RFC 7807), working draft (draft 04), and discussion note.
+Only the placement of the note changes. The cutoff replay admits the two cited
+comments but not draft 05, the removal commit, or RFC 9457. Byte ranges and hashes
+were verified against the two pinned documents and captured comment bodies.
+
+| Reader task | Guide with a discussion link | Guide with an adjacent, labeled discussion note |
+| --- | --- | --- |
+| What does the available draft say? | Answers directly. Draft 04 §4 still proposes a limited field for headers or trailers; the published RFC does not define it. | Gives the same answer. The note adds no authority to it. |
+| What might change, and what's unsettled? | The reader follows the link for the removal proposal, possible separate reintroduction, and the conditional, disappointed response that still discusses Link header syntax. | Shows that same note beside the guidance, explicitly as discussion. Neither the premise that removal was blocking publication nor an adopted alternative or consensus is established. |
+
+**Disposition:** Keep the guidance unchanged. For draft lookup, use the link;
+for change tracking, show the attributed note as a separate section. The reader's
+question supplies the distinction; this comparison did not identify a reason to
+ask a model to pick one universal placement or write a claim. Close this as a
+read-only control. It is a content comparison, not measured reader effort or an
+autonomous selection result.
+
+Local evidence: `runs/standards-discussion-placement.SPEBJj/` contains
+`guidance-with-link.md`, `discussion.md`, `guidance-with-note.md`, and
+`evidence.json` (exact ranges, hashes, notices, and visibility limits).
 
 ### Next candidate: Problem Details before the new draft
 
@@ -34,16 +60,13 @@ is conditionally accepting and disappointed, and discusses a technical
 alternative. Neither comment changes the available draft or establishes
 consensus. The later draft, removal commit, and release are not inputs.
 
-Two presentations are worth comparing: **leave the published and draft
-views alone and link the discussion**, or **add a clearly attributed,
-cutoff-scoped discussion note beside the draft guidance**. The latter may
-answer a reader tracking likely changes; it must not alter the instructions
-for a reader looking up what draft 04 actually says. Check whether readers can
-find the condition and the alternative without mistaking either for adoption.
-If the existing dated view already answers both tasks with the same evidence,
-treat this as another control; don't run a model just to add a note. Otherwise,
-freeze both baselines and ask for a bounded choice plus exact citations, not
-patch syntax. No generation is authorized by this index.
+The candidate compared two placements with the same guidance and evidence.
+See the [result and stop rule](#result-problem-details-before-the-new-draft).
+For the next action-selection test, look for an incoming source that changes
+what a reader should do **within a recognizable scope**, but where matching
+version, topic, or wording alone cannot decide whether to revise guidance,
+keep distinct rules, or withhold an answer. Ask for that choice and exact
+citations, not patch syntax. No generation is authorized by this index.
 
 ### Result: Problem Details draft 04 to 05
 

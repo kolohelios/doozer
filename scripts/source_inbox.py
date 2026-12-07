@@ -10,7 +10,7 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 
-from scripts import provenance, workbench as wb
+from scripts import provenance, source_search_text, workbench as wb
 
 
 MAX_SOURCE_BYTES = 256 * 1024
@@ -1444,6 +1444,8 @@ def main(argv=None):
     source_search.add_argument("--source-id", help="Restrict the search to one exact source record")
     source_search.add_argument("--with-usage", action="store_true", help="Show bounded active and historical citing claim links")
     source_search.add_argument("--locate-literal", action="store_true", help="Locate exact query bytes in each nominated source")
+    source_search.add_argument("--format", choices=("json", "text"), default="json",
+                               help="Text includes citation links and literal locations")
     for reader in (trail, search, browse_mode, scope_list, usage, versions, source_view, span, source_search, source_diff):
         reader.add_argument("--at-position", type=int, help="Read a recorded reconciliation prefix, not historical intake")
     comparison = modes.add_parser("compare", help="Compare lexical search or exact scope at two reconciliation positions")
@@ -1567,9 +1569,11 @@ def main(argv=None):
     elif args.mode == "claim-timeline":
         print(json.dumps(claim_timeline(args.db, args.claim), indent=2))
     elif args.mode == "search-sources":
-        print(json.dumps(search_sources(args.db, args.query, limit=args.limit, at_position=args.at_position,
-                                        with_usage=args.with_usage, locate_literal=args.locate_literal,
-                                        source_id=args.source_id), indent=2))
+        text = args.format == "text"
+        result = search_sources(args.db, args.query, limit=args.limit, at_position=args.at_position,
+                                with_usage=args.with_usage or text, locate_literal=args.locate_literal or text,
+                                source_id=args.source_id)
+        print(source_search_text.render(result) if text else json.dumps(result, indent=2))
     elif args.mode == "source-versions":
         print(json.dumps(source_versions(args.db, args.anchor, limit=args.limit, with_usage=args.with_usage,
                                          at_position=args.at_position), indent=2))

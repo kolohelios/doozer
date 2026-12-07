@@ -190,6 +190,26 @@ class StandardsMaintenanceTests(unittest.TestCase):
             unknown = inbox.search_sources(release, "credit_left", source_id="unknown-version", **query)
             self.assertEqual((unknown["hits"], unknown["selected_source"]["status"]), ([], "unknown-source"))
             self.assertEqual(inbox.discover(release, "credit_left", scope="RFC 9457")["hits"], [])
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(inbox.main(["--db", str(release), "search-sources", "--query", "credit_left",
+                                             "--at-position", "1", "--format", "text"]), 0)
+            text = output.getvalue()
+            for line in ("historical intake and pending coverage are unknown", "Source words: credit, left",
+                         "Literal query (original-document UTF-8 bytes): [20601, 20612)", hit["source_record_sha256"],
+                         "not a released requirement", "query words in its quotes from this source: none",
+                         "--byte-range START END --at-position 1"):
+                self.assertIn(line, text)
+            self.assertNotIn('"draft-05"', text)
+            self.assertNotIn('"rfc9457"', text)
+            for source_id, expected, absent in (
+                ("rfc9457", "No lexical matches in the selected processed sources", "was not searchable"),
+                ("unknown-version", "The selected record was not searchable", "No lexical matches"),
+            ):
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(inbox.main(["--db", str(release), "search-sources", "--query", "orchard pruning",
+                                                 "--source-id", source_id, "--format", "text"]), 0)
+                self.assertIn(expected, output.getvalue())
+                self.assertNotIn(absent, output.getvalue())
             self.assertEqual(release.read_bytes(), release_bytes)
 
     def test_real_cutoff_intake_preserves_whole_artifacts_actor_ranges_and_rights(self):

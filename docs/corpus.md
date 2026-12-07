@@ -425,6 +425,23 @@ and scores were reproduced from saved vectors. Local artifacts:
 `runs/rfc9457-semantic.nIEtja/` (`local-binding.json`, `comparison.json`,
 `transport.json`). No hosted calls or existing inbox changes.
 
+**Hybrid diagnostic.** Reuse the saved vectors and the existing equal-weight
+reciprocal rank fusion (constant 60, up to 100 candidates per ranker). Keep the
+same RFC, query set, and three-passage budget. The replay reproduced both
+baseline rankings. Fusion found one of five targets in budget, the same target
+as cosine. It raised the advisory-status passage from cosine rank 9 to rank 5,
+but lost the top-three hit that weighted lexical already provided. It also
+inherited cosine's three candidates for the unrelated control. No threshold or
+weight was tuned. Local replay: `runs/rfc9457-hybrid.6ozUit/` (`probe.py`,
+`comparison.json`).
+
+**Disposition:** Keep the current ranking and exact-version filter. Close this
+RFC comparison as a retrieval control rather than resampling or tuning on the
+same questions. Neither fusion nor cosine earned a change to the reader's
+default path. Any future ranking change should beat weighted lexical on fresh
+scoped tasks and show that related but insufficient passages remain clearly
+labeled. No new inference, reader-effort result, or existing inbox change.
+
 Exact local evidence, if the original run directories are available:
 
 - Proposal evaluation and inspection: `runs/standards-local-result.vwdQZU/`

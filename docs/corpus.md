@@ -366,10 +366,20 @@ show any RFC 9457 passage. Smaller units alone did not improve this comparison.
 Every returned range opened against its exact processed source record. This
 checks traceability and retrieval against selected targets, not answer quality
 or reader effort. Keep the existing ranking; these few tasks do not justify a
-new retrieval policy. A future comparison should preserve any explicit version
-constraint before comparing lexical and semantic ranking. Local reproduction:
-`runs/http-field-passage-probe.SFthkJ/` (`tasks.json`, `probe.py`,
-`comparison.json`). No model call or existing inbox change.
+new retrieval policy. Local reproduction: `runs/http-field-passage-probe.SFthkJ/`
+(`tasks.json`, `probe.py`, `comparison.json`).
+
+**Explicit version follow-up.** Select RFC 9457 for the same two RFC questions
+before ranking, with the same three-passage budget and word-overlap scorer.
+The unfiltered baseline reproduced exactly. The media-type target moved into
+the budget at rank 2. The stack-dump target remained out of budget at rank 19,
+even though all returned passages now came from the requested RFC. Filtering
+fixes the version mix-up, not weak ranking within a version. Every returned
+range still verifies against its stored source record. This compares a reader's
+explicit selection, not inferred version intent or measured reader effort.
+Keep the filter and use the remaining miss as a control for a different retrieval
+method on fresh questions. Local evidence: `runs/http-field-scoped-passage.c853NF/`
+(`probe.py`, `comparison.json`). No model call or existing inbox change.
 
 Exact local evidence, if the original run directories are available:
 

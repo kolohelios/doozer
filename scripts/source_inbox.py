@@ -1166,16 +1166,24 @@ def source_usage(path, source_id, *, at_position=None, processing_history=False)
     return _reader_result(result, positions)
 
 
-def search_sources(path, query, *, limit=10, at_position=None, with_usage=False, locate_literal=False):
-    """Nominate processed sources, with optional citation links and literal query ranges."""
+def search_sources(path, query, *, limit=10, at_position=None, with_usage=False, locate_literal=False, source_id=None):
+    """Nominate processed sources, optionally within one explicitly selected record."""
     if type(limit) is not int or not 1 <= limit <= 64:
         raise ValueError("source search limit must be between 1 and 64")
     terms = wb.discovery_terms(query)
     if not terms:
         raise ValueError("source search requires a nonempty lexical query")
+    if source_id is not None:
+        wb.validate("#ID", source_id)
     state, positions = _reader_state(path, at_position)
     cited = {c["source"] for claim in state["claims"].values() for c in claim["evidence"]}
-    result = _rank_sources(state, terms, cited=cited, limit=limit)
+    result = _rank_sources(state, terms, cited=cited, limit=limit, only=source_id)
+    if source_id is not None:
+        status = _source_status(state, source_id, at_position)
+        if status == "processed" and state["received"][source_id]["kind"] == "projection":
+            status = "excluded-projection"
+        result.update(selected_source={"id": source_id, "status": status},
+                      selection_boundary="One exact record only. No version inference or fallback.")
     if locate_literal:
         for hit in result["hits"]:
             source_id = hit["source_id"]
@@ -1207,9 +1215,11 @@ def search_sources(path, query, *, limit=10, at_position=None, with_usage=False,
     return _reader_result(result, positions)
 
 
-def _rank_sources(state, terms, *, cited, limit, exclude=()):
+def _rank_sources(state, terms, *, cited, limit, exclude=(), only=None):
     hits = []
     for key in state["processed"]:
+        if only is not None and key != only:
+            continue
         source = state["received"][key]
         if key in exclude or source["kind"] == "projection":
             continue
@@ -1431,6 +1441,7 @@ def main(argv=None):
     source_search = modes.add_parser("search-sources", help="Find processed sources by words in their retained text")
     source_search.add_argument("--query", required=True)
     source_search.add_argument("--limit", type=int, default=10)
+    source_search.add_argument("--source-id", help="Restrict the search to one exact source record")
     source_search.add_argument("--with-usage", action="store_true", help="Show bounded active and historical citing claim links")
     source_search.add_argument("--locate-literal", action="store_true", help="Locate exact query bytes in each nominated source")
     for reader in (trail, search, browse_mode, scope_list, usage, versions, source_view, span, source_search, source_diff):
@@ -1557,7 +1568,8 @@ def main(argv=None):
         print(json.dumps(claim_timeline(args.db, args.claim), indent=2))
     elif args.mode == "search-sources":
         print(json.dumps(search_sources(args.db, args.query, limit=args.limit, at_position=args.at_position,
-                                        with_usage=args.with_usage, locate_literal=args.locate_literal), indent=2))
+                                        with_usage=args.with_usage, locate_literal=args.locate_literal,
+                                        source_id=args.source_id), indent=2))
     elif args.mode == "source-versions":
         print(json.dumps(source_versions(args.db, args.anchor, limit=args.limit, with_usage=args.with_usage,
                                          at_position=args.at_position), indent=2))

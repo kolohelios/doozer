@@ -99,6 +99,11 @@ class StandardsMaintenanceTests(unittest.TestCase):
             physical = later.read_bytes()
             self.assertEqual(inbox.discover(later, "credit_left")["hits"], [])
             self.assertEqual(inbox.show_source(later, "draft-05")["status"], "pending")
+            for position, status in ((None, "pending"), (1, "not-in-prefix")):
+                selected = inbox.search_sources(later, "Problem Types", source_id="draft-05", at_position=position,
+                                                with_usage=True, locate_literal=True)
+                self.assertEqual((selected["selected_source"], selected["hits"], selected["matching_sources"]),
+                                 ({"id": "draft-05", "status": status}, [], 0))
             reports = [inbox.search_sources(later, "credit_left", with_usage=True, locate_literal=True,
                                             at_position=position) for position in (None, 1)]
             current, pinned = reports
@@ -173,6 +178,17 @@ class StandardsMaintenanceTests(unittest.TestCase):
             self.assertEqual((release_claim["id"], release_claim["scope"]), ("release-media-type", "RFC 9457"))
             self.assertEqual(release_claim["quote_match_terms"], ["application", "json", "problem"])
             self.assertTrue(release_hit["literal_locations"]["matches"])
+            version_query = ["--db", str(release), "search-sources", "--query", "application/problem+json",
+                             "--source-id", "rfc9457", "--with-usage", "--locate-literal"]
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(inbox.main(version_query), 0)
+            scoped = json.loads(output.getvalue())
+            self.assertEqual((scoped["selected_source"], scoped["hits"], scoped["matching_sources"], scoped["truncated"]),
+                             ({"id": "rfc9457", "status": "processed"}, [release_hit], 1, False))
+            miss = inbox.search_sources(release, "orchard harvest pruning", source_id="rfc9457", **query)
+            self.assertEqual((miss["hits"], miss["selected_source"]["status"]), ([], "processed"))
+            unknown = inbox.search_sources(release, "credit_left", source_id="unknown-version", **query)
+            self.assertEqual((unknown["hits"], unknown["selected_source"]["status"]), ([], "unknown-source"))
             self.assertEqual(inbox.discover(release, "credit_left", scope="RFC 9457")["hits"], [])
             self.assertEqual(release.read_bytes(), release_bytes)
 

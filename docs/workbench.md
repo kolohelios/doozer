@@ -1179,8 +1179,11 @@ result. Each list shows up to eight links and flags any truncation;
 --claim ID --follow-reference` to read a historical claim and its recorded
 replacement, if any, without presenting the historical claim as current.
 
-`--limit` bounds the displayed sources; `--at-position` restricts the search
-to a recorded reconciliation prefix. The opt-in view reports the current
+`--source-id ID` restricts search to one exact record, for example `rfc9457`.
+A processed record with no lexical hit is distinct from a pending, unknown,
+or out-of-prefix record. There is no fallback to another version. `--limit`
+bounds the displayed sources; `--at-position` restricts the search to a
+recorded reconciliation prefix. The usage view reports the current
 pending count, or `null` for a pinned prefix. It never matches pending text.
 A lexical match or citation link does not establish support, independence, or
 applicability. Add `--locate-literal` to find up to eight exact, case-sensitive

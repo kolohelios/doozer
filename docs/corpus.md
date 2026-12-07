@@ -379,7 +379,27 @@ range still verifies against its stored source record. This compares a reader's
 explicit selection, not inferred version intent or measured reader effort.
 Keep the filter and use the remaining miss as a control for a different retrieval
 method on fresh questions. Local evidence: `runs/http-field-scoped-passage.c853NF/`
-(`probe.py`, `comparison.json`). No model call or existing inbox change.
+(`probe.py`, `comparison.json`).
+
+**Lexical weighting within RFC 9457.** Keep the explicit version selection,
+103 retained paragraphs, and the three-passage budget. Compare plain word
+overlap with inverse document frequency weighting, with and without a simple
+plural normalization. Four fresh evidence questions, an unrelated query, and
+the old stack-dump diagnostic were fixed before scoring. Rarity weights moved
+the default-type target from rank 12 to rank 2. Both variants kept the status
+and detail-parsing targets first. Neither recovered the unfamiliar-extension
+target in the top three: exact-token variants never nominated it, and plural
+normalization put it at rank 25. All arms returned no unrelated candidates.
+The old stack-dump target moved from rank 19 to rank 2 with weights alone and
+rank 1 with normalization; it is a diagnostic, not fresh evidence.
+
+Keep these rankings experimental: this small selected corpus shows a benefit
+from weighting, but not from adding plural normalization on the fresh tasks.
+The remaining extension miss is a better reason to compare semantic retrieval
+against the weighted baseline than to keep tuning this query. Results and
+reproduction: `runs/rfc9457-lexical-weights.BYEzqB/` (`tasks.json`, `probe.py`,
+`comparison.json`). All displayed ranges resolved to their exact retained
+records. No ranking change, model call, or existing inbox change.
 
 Exact local evidence, if the original run directories are available:
 

@@ -401,6 +401,30 @@ reproduction: `runs/rfc9457-lexical-weights.BYEzqB/` (`tasks.json`, `probe.py`,
 `comparison.json`). All displayed ranges resolved to their exact retained
 records. No ranking change, model call, or existing inbox change.
 
+**Local semantic comparison.** A pinned Nomic Embed Text v1.5 Q8_0 model
+embedded the same 103 retained RFC 9457 passages and seven queries offline.
+The two arms used the same three-passage limit and explicit RFC selection.
+Ranks refer to the preselected evidence passages, not answer quality:
+
+| Fresh question | Weighted lexical rank | Cosine rank |
+| --- | ---: | ---: |
+| Status in the payload versus the HTTP response code | 1 | 9 |
+| Fields a client does not recognize | 17 | 4 |
+| Automatically fetching the type URI | 2 | 1 |
+| Resolving a relative instance URI | 19 | 5 |
+| Default for an omitted `type` | 10 | 7 |
+
+Weighted lexical found two targets in budget; cosine found one. Cosine brought
+some missed targets closer but displaced the advisory-status passage. Both
+returned three candidates for the unsupported provider question. With no
+threshold, cosine also returned three candidates for the unrelated orchard
+control, while lexical returned none. Candidates are not answers or evidence
+of absence. Keep the existing ranking; this small trial does not justify a
+vector-only switch. All 103 passage ranges verified against the pinned original,
+and scores were reproduced from saved vectors. Local artifacts:
+`runs/rfc9457-semantic.nIEtja/` (`local-binding.json`, `comparison.json`,
+`transport.json`). No hosted calls or existing inbox changes.
+
 Exact local evidence, if the original run directories are available:
 
 - Proposal evaluation and inspection: `runs/standards-local-result.vwdQZU/`

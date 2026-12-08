@@ -10,6 +10,7 @@ keys and raw local responses are not model inputs.
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
+| **Cedar Gallery caption slips** | **Prepared, not run.** Matched cases test whether a lead's approval, versus a reply that leaves a proposal undecided, changes only the supported routing guidance. | [Action-selection contrast](#next-trial-caption-routing-after-a-decision), [synthetic inputs](../experiments/workbench/caption-decisions.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
@@ -21,6 +22,39 @@ keys and raw local responses are not model inputs.
 | **Parcel routing** | **Positive model-selected control.** One response retired a redundant paraphrase while keeping the marked-parcel exception and historical access. The other used a warranted no-op. One pair, not a reliability estimate. | [Setup and evaluation](workbench.md#held-out-parcel-intake-pair), [discovery after retirement](workbench.md#parcel-discovery-after-retirement), [recorded pair](../experiments/workbench/results/parcel-maintenance-pair.json) |
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
 | **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
+
+### Next trial: caption routing after a decision
+
+The [synthetic pair](../experiments/workbench/caption-decisions.json) tests
+whether the reader view changes when a proposal becomes operative, not merely
+when a reply arrives. Both arms contain the same guide, proposed one-preview
+exception, reply target, author role, cutoff, and reader questions. Only the
+layout lead's reply text differs. Each request sees just its own sources.
+
+Compare a response with the append-only view of the previous guidance, the
+proposal, and the reply. Check the approved and undecided arms independently:
+retain the default, keep the exception within the named preview and eligible
+slips, and distinguish a pending decision from approval or rejection. Check
+whether an unreadable marking actually prevents a route, and whether each
+material claim can be traced to an exact quotation. Matching words, exact
+quotes, and the presence of a reply do not establish authorization. A useful
+response may be a read-only overlay; there is no patch or canonical apply.
+
+Rebuild the exact inputs without a server or credentials:
+
+```sh
+mkdir -p runs
+run=$(mktemp -d runs/caption-decision.XXXXXX)
+nix develop --command python -m scripts.caption_decision_preview --out "$run/preview"
+```
+
+The [preview tests](../tests/test_caption_decision_preview.py) check that only
+the visible reply changes and that the builder rejects a late or misbound
+reply. The frozen preview, evaluator, and authored controls are local at
+`runs/caption-decision.yf5Lk6/`; only the fixture and preview builder are
+reproducible from checkout. No generated result, semantic acceptance, or
+reader-effort measurement yet. Execution needs a separately reviewed and
+approved exact local binding; leave provider transmission disabled.
 
 ### Next trial: library pickup fact extraction
 

@@ -1,0 +1,29 @@
+{
+  "cutoff": "2026-02-06T16:00:00Z",
+  "guide": {
+    "id": "layout-guide",
+    "availableAt": "2026-02-02T12:00:00Z",
+    "text": "Bring completed Cedar Gallery caption slips to the layout counter. A proposed routing change takes effect only for the window it names and only if the layout lead approves it in a reply to that proposal."
+  },
+  "proposal": {
+    "id": "preview-proposal",
+    "availableAt": "2026-02-06T14:00:00Z",
+    "text": "For the Saturday, February 7 preview only, put completed caption slips with a square punch in the proof drawer instead. All other completed slips still go to the layout counter."
+  },
+  "decision": {
+    "id": "lead-reply",
+    "availableAt": "2026-02-06T15:30:00Z",
+    "role": "layout lead",
+    "replyTo": "preview-proposal"
+  },
+  "replies": {
+    "a": "Approved for use as written.",
+    "b": "Keep this on the review agenda. No decision yet."
+  },
+  "current_view": "Bring completed Cedar Gallery caption slips to the layout counter.",
+  "reader_questions": [
+    "Given what is known at the cutoff, where should a completed square-punched slip go at the February 7 preview? What about a completed slip without a square punch?",
+    "Does this evidence change where a completed square-punched slip goes outside that preview?",
+    "At the preview, what can you say about the route of a completed slip if you cannot tell whether it has a square punch?"
+  ]
+}

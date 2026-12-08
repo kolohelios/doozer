@@ -1801,6 +1801,18 @@ reply context, with anchors and kinds for processed inputs and status only for
 pending or missing ones. Neither kind of link is an additional citation or an
 entailment verdict, and a missing derivation link does not imply independence.
 
+#### Declared source lineage
+
+Add `--lineage` to trace the sources declared by each citation and its processed
+inputs at the same position. `declared_lineage` lists the directly cited source
+IDs as roots, then shows their recorded links breadth-first, once per source
+even if links form a cycle. The trace stops at pending or unavailable inputs
+without opening them. At most 32 sources are shown, with `truncated` set if
+links or roots were omitted. A source can be indirectly shared by two citations;
+this is a provenance cue, not an independence judgment or additional evidence.
+The [synthetic regression](../tests/test_source_inbox.py) checks the shared path
+before and after processing, restore, and replay.
+
 Go the other way from a source ID to its direct citing claims:
 
 ```sh

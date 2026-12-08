@@ -133,6 +133,57 @@ class ParcelTrialTests(unittest.TestCase):
                     self.assertEqual({key: citation[key] for key in ("source", "anchor", "quote")} | span,
                                      result["exact_shared_citation"])
 
+    def test_recorded_retirement_keeps_old_wording_and_exception_discoverable(self):
+        archive = wb.ROOT / "experiments/workbench/results/parcel-maintenance-pair.json"
+        saved = json.loads(archive.read_bytes())["cases"]["parcel-a"]["response_content"].encode()
+        with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
+            db = Path(directory) / "parcel.sqlite"
+            checkpoint = inbox_trial.seed(db, "parcel-a")
+            before = inbox.snapshot(db)["state"]
+            inspected = inbox_trial.inspect(checkpoint, saved)
+            self.assertEqual(inspected["status"], "applicable-in-isolated-copy")
+            receipt = handoff.apply(db, "replay-saved-parcel", inspected, inspection_sha256=inspected["inspection_sha256"])
+            self.assertEqual(receipt["position"], 2)
+
+            def read_trail():
+                physical = db.read_bytes()
+                # “Place” only occurs in the retired paraphrase, not in the card.
+                hit, = inbox.discover(db, "place", scope=SCOPE)["hits"]
+                self.assertEqual(hit["claim"], before["claims"]["green-rack"])
+                self.assertEqual(hit["historical_matches"], ["sealed-parcels"])
+                self.assertEqual(inbox.search_sources(db, "place")["hits"], [])
+                historic = inbox.evidence(db, "sealed-parcels", locate_quotes=True, follow_reference=True)
+                self.assertEqual(historic["status"], "historical-claim")
+                self.assertEqual(historic["claim"], before["claims"]["sealed-parcels"])
+                self.assertEqual(historic["reference_path"], ["sealed-parcels", "green-rack"])
+                self.assertEqual(historic["resolved_reference"]["claim"], hit["claim"])
+                pinned = inbox.evidence(db, "sealed-parcels", at_position=1)
+                self.assertEqual((pinned["status"], pinned["claim"]), ("active-claim", historic["claim"]))
+
+                query = "even if they are sealed"
+                source, = inbox.search_sources(db, query, with_usage=True, locate_literal=True)["hits"]
+                self.assertEqual(source["source_id"], "card")
+                self.assertEqual([r["id"] for r in source["usage"]["active"]["claims"]], ["green-rack", "priority-handoff"])
+                self.assertEqual([r["id"] for r in source["usage"]["historical"]["claims"]], ["sealed-parcels"])
+                location, = source["literal_locations"]["matches"]
+                span = inbox.source_span(db, source["source_id"], start=location["startByte"], end=location["endByte"],
+                                         expected_source_record_sha256=source["source_record_sha256"],
+                                         at_position=historic["positions"]["reconciliation"])
+                self.assertEqual((span["status"], span["quote"]), ("source-span", query))
+                priority = inbox.evidence(db, "priority-handoff")
+                self.assertEqual((priority["status"], priority["claim"]), ("active-claim", before["claims"]["priority-handoff"]))
+                self.assertIn("without a priority tag", hit["claim"]["text"])
+                self.assertIn("even if they are sealed", priority["claim"]["text"])
+                self.assertEqual(db.read_bytes(), physical)
+                return hit, source
+
+            condensed = read_trail()
+            restored = inbox.restore(db, "undo-saved-parcel", base_position=2, request={
+                "baseRevision": receipt["revision"], "targetPosition": 1, "reason": "Verify access after recovery."})
+            self.assertEqual(inbox.evidence(db, "sealed-parcels")["status"], "active-claim")
+            inbox.replay(db, "redo-saved-parcel", base_position=3, journal_position=1, base_revision=restored["revision"])
+            self.assertEqual(read_trail(), condensed)
+
     def test_same_quote_wrong_retirement_passes_inspection_but_hides_priority_guidance(self):
         with TemporaryDirectory() as directory:
             db = Path(directory) / "contrast.sqlite"

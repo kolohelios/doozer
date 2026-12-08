@@ -1934,6 +1934,17 @@ an independent reader study, a reliability estimate, or evidence of transfer
 to cases with disjoint sources. The native reports remain local at
 `runs/parcel-a-live.json` and `runs/parcel-b-live.json`.
 
+The [offline discovery regression](../tests/test_parcel_trial.py) applies the
+unaltered archived A response in a disposable inbox. Searching for `place`,
+wording found only in the retired paraphrase, reaches the active rack claim
+through the historical match. Source search for that word finds nothing.
+Searching sources for `even if they are sealed` instead opens the exact bytes
+in the intake card. The card's citation links include both active claims and
+the retired paraphrase; those links do not say that the rack route applies to
+tagged parcels. The distinct attendant instruction is still active. Restore
+makes the old claim active again; replay recovers the same discovery trail.
+This tests preservation after the recorded choice, not a new model result.
+
 ### Held-out room booking pair: distinct citation paths
 
 The parcel test shared an exact quote. This follow-up asks whether the same

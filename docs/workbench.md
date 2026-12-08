@@ -1206,7 +1206,13 @@ for excerpt-backed sources and in retained-text UTF-8 bytes otherwise.
 Use `search-sources --format text` for a terminal view that includes both
 citation links and literal locations. It distinguishes source word overlap,
 words in each linked claim's quotes, and exact occurrences that `source-span`
-can open. Ranking and the default JSON output are unchanged.
+can open. The usage and text views also show the recorded processing
+position and disposition on the selected reconciliation branch. For example,
+`dependent-no-op` describes how the source was processed, not whether it
+supports guidance now. Restore can return to an earlier disposition, and
+replay records a new processing position. Use `source-usage --source-id ID
+--processing-history` for the full event trail. Ranking and the default JSON
+output are unchanged.
 
 Add
 `--nominate-evidence` to `prepare-batch` to see up to eight additional processed

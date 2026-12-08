@@ -27,6 +27,8 @@ def render(report):
     for hit in report["hits"]:
         lines.extend(("", f"{quote(hit['source_id'])} — {quote(hit['anchor'])}",
                       "Source words: " + ", ".join(hit["source_match_terms"])))
+        if processing := hit.get("processing"):
+            lines.append(f"Recorded disposition: {processing['mode']} at position {processing['position']} ({processing['kind']}).")
         literal = hit["literal_locations"]
         if literal["matches"]:
             basis = "original-document" if literal["basis"] == "recorded-source-bytes" else "retained-text"
@@ -51,4 +53,6 @@ def render(report):
         lines.extend(("", f"To open an occurrence: source-span --source-id ID --expected-source-record-sha256 HASH "
                       f"--byte-range START END --at-position {position}"))
     lines.extend(("", "Search matches are navigation, not support or applicability. Historical citations are not current guidance."))
+    if any(hit.get("processing") for hit in report["hits"]):
+        lines.append("Processing dispositions describe past reconciliation, not current support.")
     return "\n".join(lines)

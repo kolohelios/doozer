@@ -916,23 +916,27 @@ def _reader_result(result, positions):
     if positions["intake"] is None:
         if "pending" in result:
             result["pending"] = None
-        for field in ("reply_context", "derivation_inputs"):
-            for entry in result.get(field, {}).values():
+        lineage_sources = result.get("declared_lineage", {}).get("sources", {})
+        for entries in (result.get("reply_context", {}), result.get("derivation_inputs", {}), lineage_sources):
+            for entry in entries.values():
                 if entry["status"] == "missing":
                     entry["status"] = "not-in-prefix"
         result["position_boundary"] = "Recorded reconciliation prefix only; historical intake and pending coverage are not reconstructed."
     return {**result, "positions": positions}
 
 
-def evidence(path, claim_id, *, at_position=None, locate_quotes=False, follow_reference=False):
+def evidence(path, claim_id, *, at_position=None, locate_quotes=False, follow_reference=False, lineage=False):
     state, positions = _reader_state(path, at_position)
-    result = _reader_result(wb.claim_evidence(state, claim_id, locate_quotes=locate_quotes), positions)
+
+    def trail(key):
+        return _reader_result(wb.claim_evidence(state, key, locate_quotes=locate_quotes, lineage=lineage), positions)
+
+    result = trail(claim_id)
     if follow_reference:
         path_ids = wb.reference_path(state, claim_id) if result["status"] == "historical-claim" else []
         target = state["claims"].get(path_ids[-1]) if len(path_ids) > 1 else None
         result["reference_path"] = path_ids if len(path_ids) > 1 else []
-        result["resolved_reference"] = (_reader_result(wb.claim_evidence(state, target["id"], locate_quotes=locate_quotes), positions)
-                                        if target is not None else None)
+        result["resolved_reference"] = trail(target["id"]) if target is not None else None
         result["missing_exact_citations"] = (wb.missing_exact_citations(result["claim"], target)
                                              if target is not None else None)
         result["reference_boundary"] = "Recorded navigation only. The target does not establish applicability to the original scope."
@@ -1408,6 +1412,7 @@ def main(argv=None):
     trail = modes.add_parser("evidence", help="Read a claim's citations and recorded reply context")
     trail.add_argument("--claim", required=True, help="Exact active or historical claim ID")
     trail.add_argument("--quote-locations", action="store_true", help="List byte ranges for literal quotation matches")
+    trail.add_argument("--lineage", action="store_true", help="Trace bounded declared source derivations, not additional citations")
     trail.add_argument("--follow-reference", action="store_true", help="Also show evidence for a historical claim's resolved target")
     search = modes.add_parser("discover", help="Search a read-only snapshot of committed inbox state")
     search.add_argument("--query", help="Lexical search terms")
@@ -1571,7 +1576,8 @@ def main(argv=None):
         print(json.dumps(refresh_projection(args.db)))
     elif args.mode == "evidence":
         print(json.dumps(evidence(args.db, args.claim, at_position=args.at_position,
-                                  locate_quotes=args.quote_locations, follow_reference=args.follow_reference), indent=2))
+                                  locate_quotes=args.quote_locations, follow_reference=args.follow_reference,
+                                  lineage=args.lineage), indent=2))
     elif args.mode == "claim-timeline":
         print(json.dumps(claim_timeline(args.db, args.claim), indent=2))
     elif args.mode == "search-sources":

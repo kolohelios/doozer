@@ -449,7 +449,40 @@ def quote_locations(source, quote):
     return result
 
 
-def claim_evidence(state, claim_id, *, locate_quotes=False):
+MAX_LINEAGE_SOURCES = 32
+
+
+def declared_lineage(state, source_ids):
+    """Trace declared inputs breadth-first without opening unprocessed records."""
+    received, processed = state["received"], set(state["processed"])
+    queue, known, sources = [], set(), {}
+    truncated = False
+
+    def admit(key):
+        nonlocal truncated
+        if key not in known:
+            if len(known) >= MAX_LINEAGE_SOURCES:
+                truncated = True
+                return False
+            known.add(key)
+            queue.append(key)
+        return True
+
+    roots = list(dict.fromkeys(key for key in source_ids if admit(key)))
+    for key in queue:
+        if key not in processed:
+            sources[key] = {"status": "pending" if key in received else "missing"}
+            continue
+        source = received[key]
+        parents = [parent for parent in dict.fromkeys(source.get("derivedFrom", [])) if admit(parent)]
+        sources[key] = {"status": "processed", "anchor": source["anchor"], "kind": source["kind"],
+                        "declared_derived_from": parents}
+    return {"roots": roots, "sources": sources, "truncated": truncated,
+            "boundary": "Declared derivation only. Pending or missing records are not expanded. "
+                        "Shared lineage is not additional support; absent links do not establish independence."}
+
+
+def claim_evidence(state, claim_id, *, locate_quotes=False, lineage=False):
     """Read literal citations and one hop of recorded reply context for an exact claim ID."""
     active = claim_id in state["claims"]
     claim = state["claims"].get(claim_id) if active else state["history"].get(claim_id)
@@ -457,6 +490,8 @@ def claim_evidence(state, claim_id, *, locate_quotes=False):
               "claim": copy.deepcopy(claim), "citations": [], "reply_context": {}, "derivation_inputs": {},
               "boundary": "Recorded citations are not entailment verdicts. Reply context and declared lineage are not additional support; "
                           "an absent derivation link does not establish independence."}
+    if lineage:
+        result["declared_lineage"] = declared_lineage(state, (row["source"] for row in claim["evidence"]) if claim else ())
     if claim is None:
         return result
     received, processed = state["received"], set(state["processed"])

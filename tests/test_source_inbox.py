@@ -45,6 +45,59 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(state["revision"], 0)
         self.assertIn("unreconciled", wb.project(state)["handbook"])
 
+    def test_declared_lineage_follows_processed_links_without_counting_them_as_citations(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        middle = {**SOURCE, "text": "Summary canary.", "anchor": "fixture://summary/2",
+                  "derivedFrom": ["count-one", "digest", "unknown-input"]}
+        leaf = {**SOURCE, "anchor": "fixture://digest/3", "derivedFrom": ["summary"]}
+        inbox.receive(self.path, "summary", middle)
+        inbox.receive(self.path, "digest", leaf)
+        request = reconciliation("digest", base_position=1, revision=1)
+        claim, = request["analysis"]["assertions"]
+        claim["evidence"].append({"source": "count-one", "quote": SOURCE["text"]})
+        inbox.commit(self.path, "apply-digest", **request)
+        self.assertNotIn("declared_lineage", inbox.evidence(self.path, claim["id"]))
+        pending = inbox.evidence(self.path, claim["id"], lineage=True)["declared_lineage"]
+        self.assertEqual(pending["sources"]["summary"], {"status": "pending"})
+        self.assertNotIn(middle["text"], json.dumps(pending))
+        self.assertNotIn(middle["anchor"], json.dumps(pending))
+        self.assertNotIn("unknown-input", pending["sources"])
+        pinned = inbox.evidence(self.path, claim["id"], at_position=2, lineage=True)["declared_lineage"]
+        self.assertEqual(pinned["sources"]["summary"], {"status": "not-in-prefix"})
+
+        request = reconciliation("summary", base_position=2, revision=2)
+        summary, = request["analysis"]["assertions"]
+        summary.update(text=middle["text"], evidence=[{"source": "summary", "quote": middle["text"]}])
+        inbox.commit(self.path, "process-summary", **request)
+        physical = self.path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "evidence", "--claim", claim["id"], "--lineage"]), 0)
+        result = json.loads(output.getvalue())
+        lineage = result["declared_lineage"]
+        self.assertEqual([row["source"] for row in result["citations"]], ["digest", "count-one"])
+        self.assertEqual(lineage["roots"], ["digest", "count-one"])
+        self.assertEqual(lineage["sources"]["digest"]["declared_derived_from"], ["summary"])
+        self.assertEqual(lineage["sources"]["summary"]["declared_derived_from"], ["count-one", "digest", "unknown-input"])
+        self.assertEqual(lineage["sources"]["unknown-input"], {"status": "missing"})
+        self.assertFalse(lineage["truncated"])  # The cycle visits the digest only once.
+        self.assertEqual(len(lineage["sources"]), 4)
+        self.assertIn("do not establish independence", lineage["boundary"])
+        with patch.object(wb, "MAX_LINEAGE_SOURCES", 2):
+            capped = inbox.evidence(self.path, claim["id"], lineage=True)["declared_lineage"]
+        self.assertTrue(capped["truncated"])
+        self.assertEqual(set(capped["sources"]), {"digest", "count-one"})
+        self.assertEqual(capped["sources"]["digest"]["declared_derived_from"], [])
+        self.assertEqual(self.path.read_bytes(), physical)
+
+        restored = inbox.restore(self.path, "undo-summary", base_position=3, request={
+            "baseRevision": 3, "targetPosition": 2, "reason": "Check lineage across incomplete processing."})
+        self.assertEqual(inbox.evidence(self.path, claim["id"], lineage=True)["declared_lineage"], pending)
+        inbox.replay(self.path, "redo-summary", base_position=restored["position"], journal_position=2,
+                     base_revision=restored["revision"])
+        self.assertEqual(inbox.evidence(self.path, claim["id"], lineage=True)["declared_lineage"], lineage)
+        self.assertEqual(inbox.evidence(self.path, claim["id"], at_position=2, lineage=True)["declared_lineage"], pinned)
+
     def test_discover_reads_committed_state_and_pending_coverage_without_refresh(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.refresh_projection(self.path)

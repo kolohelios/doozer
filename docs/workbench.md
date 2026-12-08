@@ -1829,10 +1829,14 @@ nix develop --command python -m scripts.source_inbox --db runs/bird-closure-01.s
 The report separates active and historical claim IDs, gives a processed
 source's anchor, and distinguishes pending from unknown sources. It does not
 count reply or derivation links as citations. Add `--processing-history` to see
-recorded dispositions (including a `dependent-no-op` for a retelling) and changes
-in coverage from restore or replay. A disposition describes what a commit did,
-not whether the source is true or supports a current claim. Use `--at-position N` to limit the
-lookup to a recorded reconciliation prefix, not reconstruct historical intake.
+recorded dispositions and coverage changes from restore or replay. The separate
+`effective_processing` field identifies the accounting on the selected branch,
+or is null if the source is unprocessed there. For `dependent-no-op` it shows
+up to eight recorded basis citations, with exact locations and record hashes
+for processed sources. To open an occurrence with `source-span`, use the basis
+source ID, its hash and byte range, and the report's reconciliation position.
+Basis links are not current claim citations or support judgments. Use
+`--at-position N` for a recorded prefix, not reconstructed historical intake.
 
 Follow a citing claim's recorded membership and reference changes with
 `claim-timeline --claim ID` on the same inbox. It lists only positions where

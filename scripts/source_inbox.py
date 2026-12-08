@@ -1162,6 +1162,28 @@ def _effective_source_processing(state, source_ids):
     return result
 
 
+def _effective_processing_basis(state, source_id, at_position):
+    """Locate the effective accounting basis without exposing other branches' text."""
+    if _source_status(state, source_id, at_position) != "processed":
+        return None
+    result = _effective_source_processing(state, {source_id}).get(source_id)
+    if result is None or result["mode"] != "dependent-no-op":
+        return result
+    entry = state["journal"][result["position"] - 1]
+    basis = entry["patch"]["accounting"][source_id]["basis"]
+    citations = []
+    for item in basis[:8]:
+        key = item["source"]
+        status = _source_status(state, key, at_position)
+        row = {"source_id": key, "status": status}
+        if status == "processed":
+            source = state["received"][key]
+            row.update(anchor=source["anchor"], source_record_sha256=source_record_digest(key, source),
+                       quote_locations=wb.quote_locations(source, item["quote"]))
+        citations.append(row)
+    return {**result, "basis": {"citations": citations, "truncated": len(basis) > 8}}
+
+
 def _claim_citations(state, source_ids):
     for key, claim in state["history"].items():
         matches = {citation["source"] for citation in claim["evidence"]} & source_ids
@@ -1185,7 +1207,8 @@ def source_usage(path, source_id, *, at_position=None, processing_history=False)
               "boundary": "Direct citations only; not reply links, derivation, or evidence of entailment."}
     if processing_history:
         result["processing_history"] = _source_processing_history(state, source_id)
-        result["processing_boundary"] = "Recorded dispositions and coverage changes, not truth or current support."
+        result["effective_processing"] = _effective_processing_basis(state, source_id, at_position)
+        result["processing_boundary"] = "Recorded dispositions and basis locations, not truth or current support."
     return _reader_result(result, positions)
 
 

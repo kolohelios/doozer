@@ -644,13 +644,32 @@ class SourceInboxTests(unittest.TestCase):
         pending = search()
         self.assertEqual(pending["selected_source"]["status"], "pending")
         self.assertEqual(pending["hits"], [])
+        self.assertIsNone(inbox.source_usage(self.path, "echo", processing_history=True)["effective_processing"])
         inbox.commit(self.path, "different-accounting", **reconciliation("echo", base_position=back["position"],
                                                                         revision=back["revision"]))
-        self.assertEqual(search()["hits"][0]["processing"], {"position": 4, "kind": "patch", "mode": "represented"})
+        represented = {"position": 4, "kind": "patch", "mode": "represented"}
+        self.assertEqual(search()["hits"][0]["processing"], represented)
+        self.assertEqual(inbox.source_usage(self.path, "echo", processing_history=True)["effective_processing"], represented)
         restored = inbox.restore(self.path, "return-to-first-accounting", base_position=4, request={
             "baseRevision": 3, "targetPosition": 2, "reason": "Recover the original disposition."})
         self.assertEqual(search()["hits"][0]["processing"], first)
         self.assertEqual(search()["hits"][0]["usage"]["historical"]["claims"][0]["id"], "claim-echo")
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "source-usage", "--source-id", "echo",
+                                         "--processing-history"]), 0)
+        usage = json.loads(output.getvalue())
+        basis = usage["effective_processing"]["basis"]
+        citation, = basis["citations"]
+        match, = citation["quote_locations"]["matches"]
+        self.assertEqual(citation["source_id"], "count-one")
+        self.assertEqual(citation["source_record_sha256"], inbox.source_record_digest("count-one", SOURCE))
+        self.assertFalse(basis["truncated"])
+        self.assertNotIn(SOURCE["text"], output.getvalue())
+        span = inbox.source_span(self.path, citation["source_id"], start=match["startByte"], end=match["endByte"],
+                                 expected_source_record_sha256=citation["source_record_sha256"],
+                                 at_position=usage["positions"]["reconciliation"])
+        self.assertEqual((span["status"], span["quote"]), ("source-span", SOURCE["text"]))
+        self.assertEqual(usage["active"], [])  # An accounting basis is not a citation to echo.
         reopened = inbox.restore(self.path, "reopen-for-replay", base_position=restored["position"], request={
             "baseRevision": restored["revision"], "targetPosition": 1, "reason": "Replay the original receipt."})
         inbox.replay(self.path, "redo-first-accounting", base_position=reopened["position"], journal_position=1,
@@ -658,6 +677,10 @@ class SourceInboxTests(unittest.TestCase):
         physical = self.path.read_bytes()
         self.assertEqual(search()["hits"][0]["processing"], {**first, "kind": "replay", "position": 7})
         self.assertEqual(search(2)["hits"][0]["processing"], first)
+        self.assertEqual(inbox.source_usage(self.path, "echo", processing_history=True)["effective_processing"],
+                         {**first, "position": 7, "kind": "replay", "basis": basis})
+        self.assertEqual(inbox.source_usage(self.path, "echo", at_position=2, processing_history=True)["effective_processing"],
+                         {**first, "basis": basis})
         plain, = inbox.search_sources(self.path, "lanterns", source_id="echo")["hits"]
         self.assertNotIn("processing", plain)
         with redirect_stdout(io.StringIO()) as output:

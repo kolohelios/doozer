@@ -1303,6 +1303,23 @@ revalidates the request. The preview is not a semantic
 verdict or an authenticated approval, and it does not change the standalone
 commit contract.
 
+#### Exact projection echo preview
+
+`preview-projection-echo --source-id ID --output FILE` uses the same batch
+inspection and apply gate without a saved proposal or model. It selects a
+processing-only `dependent-no-op` for one pending projection with one declared
+processed input. The projection, input, and exactly one active claim must
+have identical whole text and scope, and that claim must cite the full text
+from the declared input. The rule declines excerpts and extra context on the
+projection. It does not authenticate the lineage or match paraphrases.
+
+A nonmatch stays pending and writes no inspection. On a match, review the
+new inspection before applying it with `apply-batch`. The selected request
+adds no citation and changes no active claim; restore reopens processing,
+and replay recovers the recorded basis. The synthetic controls keep changed
+text, another scope, missing lineage, a new reply context, and a non-projection
+pending for ordinary reconciliation.
+
 To watch the whole handoff on a disposable synthetic inbox:
 
 ```sh

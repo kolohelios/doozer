@@ -20,6 +20,7 @@ keys and raw local responses are not model inputs.
 | **Python packaging license metadata** | **Deprecation, not removal.** PEP 639 gives an explicit cross-field rule that the selected PyPA sections do not restate. An empty `license-files` array still triggers that rule. | [Compatibility comparison](#python-packaging-license-deprecation-is-not-removal), [March documentation merge](#what-the-march-pypa-merge-changed) |
 | **CommonMark `textarea`** | **Version-scoped change.** A standalone opening tag shifts from type 7 to type 1; the shared paragraph-interruption rule is unchanged, but now yields a different result. | [Comparison and byte ranges](#commonmark-textarea-changes-block-type) |
 | **HTML dialog `closedBy`** | **Partial-change control.** The getter changed from reflection to a computed keyword; the selected state algorithm is unchanged. The merge does not show browser shipment. | [Originals and replay](#html-dialogs-getter-changes-state-algorithm-stays-the-same) |
+| **Unicode grapheme boundaries** | **Coverage is not behavior.** GB9c changes a selected extended-grapheme boundary, but none of the identical sequences in the two conformance files changes its expected boundaries. | [Rule and test coverage comparison](#unicode-grapheme-rules-versus-test-coverage) |
 | **WCAG focus and March 29 reply** | **Authority and timing control.** Criterion numbers depend on version. At the reply cutoff the evidence trail gains one person's agreement, not a group rationale or new guidance. The existing read-only view shows that distinction. | [Focus replay and decision trail](#wcag-22-criterion-numbers-are-scoped-to-a-publication), [inventory](../corpus/standards/wcag-focus.cue) |
 | **Parcel routing** | **Positive model-selected control.** One response retired a redundant paraphrase while keeping the marked-parcel exception and historical access. The other used a warranted no-op. One pair, not a reliability estimate. | [Setup and evaluation](workbench.md#held-out-parcel-intake-pair), [discovery after retirement](workbench.md#parcel-discovery-after-retirement), [recorded pair](../experiments/workbench/results/parcel-maintenance-pair.json) |
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
@@ -876,6 +877,82 @@ PY
 
 The original downloads and the separate JSON example check are local at
 `runs/commonmark-versions.MHkW6B/`. No parser or model ran, and no inbox changed.
+
+#### Unicode grapheme rules versus test coverage
+
+Unicode 15.0 and 15.1 do differ on the same input under the default
+**extended grapheme** rules. Take the code points U+0915, U+094D, U+0924
+in that order. In 15.0 the letters have `Grapheme_Cluster_Break=Other`
+(the default), and the virama is `Extend`. [UAX #29 revision 41](https://www.unicode.org/reports/tr29/tr29-41.html#Grapheme_Cluster_Boundary_Rules)
+keeps the first letter with the virama under GB9 and breaks before the
+second letter under GB999. In 15.1, the two letters have
+`Indic_Conjunct_Break=Consonant` and the virama has `Linker`.
+[Revision 43's GB9c](https://www.unicode.org/reports/tr29/tr29-43.html#GB9c)
+prevents the boundary before the second letter. Without the linker, the
+15.1 test for the two letters alone still has a break between them.
+GB9c applies to extended clusters, not legacy clusters; it does not join
+arbitrary consonants or apply to other kinds of segmentation.
+
+The old file does **not** contain that three-code-point test. Of 601 distinct
+sequences in the 15.0 file and 1,185 in the 15.1 file, all 601 shared sequences
+have identical expected boundaries. The changed answer for the example is
+an authored reading of the two rules and property tables, checked against
+15.1's expectation only. It is not a changed row observed in both test files
+or a run of an implementation. A no-difference result on the intersection
+would miss this change; treating new rows as changed results would invent one.
+
+The [inventory](../corpus/standards/web-standards-inventory.cue) pins the six
+Unicode originals and links their terms. The originals are link-only in the
+repository; downloaded copies stayed in `runs/unicode-grapheme.fPoR9n/`.
+In the exact data files, `gcb-15.0.txt` lines 17 and 115 give the default and
+virama properties, `dcp-15.1.txt` lines 12613 and 12626 give the linker and
+consonant properties, and `gbt-15.1.txt` lines 1201–1202 give the two test
+outcomes. These are file coordinates, not evidence of runtime support.
+
+To reproduce the coverage comparison, download the six inventory URLs into
+a new directory under `runs/`, using the inventory IDs as filenames with
+`.html` for reports and `.txt` for data. From the repository root, substitute
+the path for `DIRECTORY`:
+
+```sh
+nix develop --command python - DIRECTORY <<'PY'
+from hashlib import sha256
+from pathlib import Path
+import sys
+from scripts import workbench as wb
+
+inventory = wb.export_cue([Path('corpus/standards/web-standards-inventory.cue')])
+arc, = (row for row in inventory['webStandardsScout']['candidates']
+        if row['id'] == 'unicode-grapheme-boundaries')
+files = {}
+for row in arc['artifacts']:
+    suffix = '.html' if row['kind'] == 'published-specification' else '.txt'
+    raw = (Path(sys.argv[1]) / (row['id'] + suffix)).read_bytes()
+    assert (len(raw), sha256(raw).hexdigest()) == (row['bytes'], row['sha256'])
+    files[row['id']] = raw
+
+def tests(key):
+    result = {}
+    for line in files[key].decode('utf-8').splitlines():
+        fields = line.partition('#')[0].split()
+        if fields:
+            marks = tuple(fields[::2])
+            assert len(fields) % 2 == 1 and set(marks) <= {'÷', '×'}
+            sequence = tuple(int(value, 16) for value in fields[1::2])
+            assert result.setdefault(sequence, marks) == marks
+    return result
+
+a, b = tests('gbt-15.0'), tests('gbt-15.1')
+shared = a.keys() & b.keys()
+assert (len(a), len(b), len(shared)) == (601, 1185, 601)
+assert all(a[key] == b[key] for key in shared)
+example = (0x0915, 0x094D, 0x0924)
+assert example not in a and b[example] == ('÷', '×', '×', '÷')
+assert b[(0x0915, 0x0924)] == ('÷', '÷', '÷')
+PY
+```
+
+No model, segmentation engine, or inbox update was needed.
 
 #### HTTP caching: authored replay against the originals
 

@@ -2,7 +2,7 @@ package standards
 
 #WebScoutArtifact: {
 	id:        string
-	kind:      "working-draft" | "candidate-recommendation" | "published-rfc" | "internet-draft" | "merged-source" | "published-specification"
+	kind:      "working-draft" | "candidate-recommendation" | "published-rfc" | "internet-draft" | "merged-source" | "published-specification" | "final-pep" | "specification-source"
 	dateLabel: string
 	url:       string & =~"^https://"
 	bytes:     int & >0
@@ -75,6 +75,22 @@ webStandardsScout: {
 			questions: [
 				"For an unindented standalone textarea opening tag that is outside any existing HTML block, what ends the raw block in each edition, and can it start while a paragraph is open?",
 				"Does the selected published spec or its example establish what a named deployed Markdown renderer does?",
+			]
+		},
+		{
+			id: "python-packaging-license"
+			artifacts: [
+				{id: "pep-621", kind: "final-pep", dateLabel: "6 December 2023 (source commit)", url: "https://raw.githubusercontent.com/python/peps/f8f3b5eec54b7e78031e01af0a9909e0d69c425e/peps/pep-0621.rst", bytes: 30167, sha256: "ebf02993fb35b92e8df2cb4fda32db4631fee968503ae9f796815e253d04cae2"},
+				{id: "pep-639", kind: "final-pep", dateLabel: "24 January 2025 (source commit)", url: "https://raw.githubusercontent.com/python/peps/7c650b756dcb7c6541e02b99a9d187c089cd8497/peps/pep-0639.rst", bytes: 33887, sha256: "0143e14bdeb02b95d43484df7a29990e2d25376d81fdb119b9afef7433769f94"},
+				{id: "pyproject-jan", kind: "specification-source", dateLabel: "7 January 2025 (source commit)", url: "https://raw.githubusercontent.com/pypa/packaging.python.org/b55403272c274eef06f6003992c35a9358c5da06/source/specifications/pyproject-toml.rst", bytes: 18596, sha256: "244d1e69a41b9f88162118242a7a710425ba0d177554c2c933dfb81b2bfa6397"},
+				{id: "pyproject-toml", kind: "specification-source", dateLabel: "18 November 2026 (source commit)", url: "https://raw.githubusercontent.com/pypa/packaging.python.org/4e564b4daf1cae8270b4c61138ae2bb3f4aa8ccf/source/specifications/pyproject-toml.rst", bytes: 26288, sha256: "d0119909fd8bc618ad37c6c5f5330da492ef0c4d7562792a6362368947c462d2"},
+			]
+			locators: ["https://peps.python.org/pep-0621/#license", "https://peps.python.org/pep-0639/#deprecate-license-key-table-subkeys", "https://packaging.python.org/en/latest/specifications/pyproject-toml/#license"]
+			// PEP notice only; the PyPA source snapshots are link-only.
+			reuseReference: "https://peps.python.org/pep-0639/#copyright"
+			questions: [
+				"Was the table form removed or deprecated? Does license-files = [] count as absent for the amendment's compatibility rule?",
+				"Which source states the compatibility rule, and do the PyPA snapshots establish a repeal or tool support?",
 			]
 		},
 	]

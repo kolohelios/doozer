@@ -17,6 +17,7 @@ keys and raw local responses are not model inputs.
 | **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Try the evidence lookup](#try-the-draft-evidence-lookup), [result](#result-problem-details-draft-04-to-05) |
 | **CSS Cascade Layers** | **Unchanged control.** Later layers win for normal declarations, earlier layers for important ones, within the same origin and context when this step decides. A new publication does not imply a change or browser support. | [Originals and replay](#css-cascade-layers-no-change-control) |
 | **HTTP caching: `must-understand` and `no-store`** | **Completeness control.** A cited answer initially omitted the default rule. The corrected view keeps storage and reuse prohibitions, the conditional exception, and the privacy caveat. Draft upload, publication, and deployment are separate. | [Originals and replay](#http-caching-authored-replay-against-the-originals), [history inventory](../corpus/standards/http-cache-history.cue) |
+| **Python packaging license metadata** | **Deprecation, not removal.** PEP 639 gives an explicit cross-field rule that the selected PyPA sections do not restate. An empty `license-files` array still triggers that rule. | [Compatibility comparison](#python-packaging-license-deprecation-is-not-removal) |
 | **CommonMark `textarea`** | **Version-scoped change.** A standalone opening tag shifts from type 7 to type 1; the shared paragraph-interruption rule is unchanged, but now yields a different result. | [Comparison and byte ranges](#commonmark-textarea-changes-block-type) |
 | **HTML dialog `closedBy`** | **Partial-change control.** The getter changed from reflection to a computed keyword; the selected state algorithm is unchanged. The merge does not show browser shipment. | [Originals and replay](#html-dialogs-getter-changes-state-algorithm-stays-the-same) |
 | **WCAG focus and March 29 reply** | **Authority and timing control.** Criterion numbers depend on version. At the reply cutoff the evidence trail gains one person's agreement, not a group rationale or new guidance. The existing read-only view shows that distinction. | [Focus replay and decision trail](#wcag-22-criterion-numbers-are-scoped-to-a-publication), [inventory](../corpus/standards/wcag-focus.cue) |
@@ -699,6 +700,7 @@ It contains no retained source text or approved evaluator references.
 | HTTP Caching | Draft 13 has a `must-understand` rule but not the `no-store` exception stated in draft 19 and RFC 9111. The released exception depends on the cache implementing the directive and the status code's caching requirements. The specification does not establish what a particular intermediary does. This is separate from the existing Problem Details corpus. |
 | HTML Dialog | The January 2025 merge describes `closedBy` as reflecting the content attribute. The February merge makes the getter return the computed state's keyword. A getter change is not, by itself, a change to dismissal behavior or evidence that a browser shipped it. |
 | CommonMark | The change in `textarea` classification alters both termination and whether that tag can open an HTML block during a paragraph. Neither edition shows a deployed renderer's behavior. |
+| Python packaging license | A deprecated form can remain documented, while an amendment disallows it in a specific combination. Reprinting or omitting part of the rule does not establish adoption or repeal. |
 
 Start with the HTTP arc: compare the scoped exception against the pinned
 originals, keeping draft text separate from published guidance. Use CSS as a
@@ -707,6 +709,52 @@ merged source snapshots, not dated browser releases. Before retaining excerpts,
 review the linked terms per artifact, select the necessary ranges, and record
 notices. Do not use draft header dates, RFC publication months, or current
 issue bodies as precise historical visibility timestamps.
+
+#### Python packaging license: deprecation is not removal
+
+The selected [PEP 621](https://peps.python.org/pep-0621/#license) source
+specifies a table for the `[project]` `license` key. Its `file` and `text`
+subkeys are mutually exclusive; the string form was left for future work.
+[PEP 639](https://peps.python.org/pep-0639/#project-source-metadata) defines
+an SPDX expression string for that same key, mapping it to Core Metadata
+`License-Expression` rather than the legacy `License` field. It deprecates
+rather than removes table values.
+
+| Input in `[project]` | What the selected rules say |
+| --- | --- |
+| Valid SPDX expression string | The new form; maps to `License-Expression`. `license-files` separately describes the files to distribute. |
+| Legacy `license` table; no `license-files` key | Tools should warn for the deprecated `text` or `file` subkey. This does not make every table valid: the subkeys remain mutually exclusive and the specified file must exist. |
+| Legacy `license` table and `license-files = []` | Build tools must reject the combination. The empty array still makes the key **present**. Its no-files behavior is not an exception to the separate cross-field restriction. |
+
+The pinned January PyPA source describes the SPDX string and notes
+that the old subkeys are deprecated, but does not describe the old table
+there. The later [PyPA `pyproject.toml` specification](https://packaging.python.org/en/latest/specifications/pyproject-toml/#license)
+source includes a separate legacy table section. Neither selected
+`license` section repeats the cross-field rejection rule. Keep the
+[PEP 639 compatibility passage](https://peps.python.org/pep-0639/#deprecate-license-key-table-subkeys)
+next to the table when summarizing it; do not infer permission or repeal
+from the shorter sections. This result is about project source metadata,
+not an explanation of which Core Metadata fields a particular wheel has or
+what a named backend or package index actually accepts. Commit dates identify
+the selected source versions, not observed publication or deployment times.
+
+The [inventory](../corpus/standards/web-standards-inventory.cue) pins the
+original reStructuredText bytes. The following ranges use the original
+UTF-8 bytes, with the end excluded:
+
+| File under `runs/packaging-license.Cok3zj/` | Passage | Range |
+| --- | --- | ---: |
+| `pep-621.rst` | Original table rule | `[9150,10392)` |
+| `pep-639.rst` | SPDX string and Core Metadata mapping | `[17929,18472)` |
+| `pep-639.rst` | Behavior of an empty array | `[20739,20896)` |
+| `pep-639.rst` | Deprecation and cross-field rejection | `[21545,22900)` |
+| `pyproject-jan.rst` | String and deprecation notice | `[7672,8052)` |
+| `pyproject-toml.rst` | String and legacy table sections | `[8512,9910)` |
+| `pyproject-toml.rst` | Empty-versus-absent behavior for file inclusion | `[10940,11320)` |
+
+Both selected PEP sources state public-domain or CC0 terms. PyPA snapshots
+are link-only here; no original text is incorporated into the corpus. This
+is an authored read-only comparison, not a model result or a backend test.
 
 #### CommonMark: `textarea` changes block type
 

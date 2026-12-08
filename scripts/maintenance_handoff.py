@@ -136,7 +136,7 @@ def _ordered_subset(citations, available):
     return all(any(candidate == citation for candidate in remaining) for citation in citations)
 
 
-def preview_duplicates(path, *, citation_supersets=False):
+def preview_duplicates(path, *, citation_supersets=False, query=None, scope=None):
     """Inspect exact duplicates or opt in to existing ordered citation supersets."""
     saved = inbox.snapshot(path)
     state = saved["state"]
@@ -173,7 +173,7 @@ def preview_duplicates(path, *, citation_supersets=False):
              "rationale": ("Retire identical assertions whose exact citations are carried in order by surviving claims."
                            if citation_supersets else
                            "Retire exact duplicate active records without changing wording, scope, attribution, or citations.")}
-    return inspect_snapshot(saved, json.dumps(patch, allow_nan=False).encode())
+    return inspect_snapshot(saved, json.dumps(patch, allow_nan=False).encode(), query=query, scope=scope)
 
 
 def inspect(path, raw, *, prepared=None, query=None, scope=None):
@@ -265,6 +265,8 @@ def main(argv=None):
     duplicates = modes.add_parser("duplicates", help="Preview retirements of exact duplicate active records")
     duplicates.add_argument("--output", required=True, help="New inspection artifact if duplicates are found")
     duplicates.add_argument("--citation-supersets", action="store_true", help="Also compare ordered citations of identical assertions")
+    duplicates.add_argument("--query", help="Compare local lexical search before and after cleanup")
+    duplicates.add_argument("--scope", help="Compare this exact scope, optionally filtered by --query")
     compact = modes.add_parser("compact-duplicates", help="Commit one bounded cleanup of exact duplicate active records")
     compact.add_argument("--max-retirements", type=int, required=True, help="Refuse cleanup if more records would be retired")
     review = modes.add_parser("inspect")
@@ -288,7 +290,8 @@ def main(argv=None):
         report = prepare(args.db)
         digest_key = "preparation_sha256"
     elif args.mode == "duplicates":
-        report = preview_duplicates(args.db, citation_supersets=args.citation_supersets)
+        report = preview_duplicates(args.db, citation_supersets=args.citation_supersets,
+                                    query=args.query, scope=args.scope)
         if report is None:
             print("No matching active records; no inspection file written." if args.citation_supersets else
                   "No exact duplicate active records; no inspection file written.")

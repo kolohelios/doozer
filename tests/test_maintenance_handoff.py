@@ -268,11 +268,18 @@ class MaintenanceHandoffTests(unittest.TestCase):
         lost = json.loads(stdout.getvalue())
         self.assertEqual(lost["lost_hit_ids"], ["claim-count-one"])
         self.assertEqual(lost["gained_hit_ids"], [])
+        self.assertEqual(lost["after"]["hits"], [])
+        self.assertEqual(lost["historical_access"], [{"claim_id": "claim-count-one", "current_reference": {
+            "id": record["current_reference"]["id"], "scope": "storage inventory"}}])
         self.assertEqual(lost["before"]["positions"], {"reconciliation": 1, "intake": None})
         self.assertIsNone(lost["after"]["pending"])
         regained = inbox.compare(self.path, "lanterns", from_position=2, to_position=3, scope="inventory")
         self.assertEqual(regained["gained_hit_ids"], ["claim-count-one"])
         self.assertEqual(regained["lost_hit_ids"], [])
+        rolled_back = inbox.compare(self.path, "lanterns", from_position=2, to_position=3, scope="storage inventory")
+        self.assertEqual(rolled_back["after"]["hits"], [])
+        self.assertEqual(rolled_back["historical_access"], [
+            {"claim_id": record["current_reference"]["id"], "current_reference": None}])
         with self.assertRaisesRegex(ValueError, "increasing reconciliation positions"):
             inbox.compare(self.path, "lanterns", from_position=2, to_position=1)
         self.assertEqual(self.path.read_bytes(), physical)
@@ -490,6 +497,61 @@ class MaintenanceHandoffTests(unittest.TestCase):
         inbox.replay(self.path, "redo-duplicates", base_position=restored["position"], journal_position=2,
                      base_revision=restored["revision"])
         self.assertEqual(wb.material(inbox.snapshot(self.path)["state"]), wb.material(after))
+
+    def test_duplicate_chooser_exposes_distinct_guidance_at_same_result_budget(self):
+        query, scope, budget = "lanterns", "inventory", 2
+        original = inbox.snapshot(self.path)["state"]["claims"]["claim-count-one"]
+        duplicate = {**original, "id": "duplicate-count"}
+        note = {**SOURCE, "anchor": "fixture://lantern/thread/2", "text": "Count cracked lanterns separately."}
+        distinct = {**original, "id": "separate-cracks", "text": note["text"],
+                    "evidence": [{"source": "cracked-note", "quote": note["text"]}]}
+        inbox.receive(self.path, "cracked-note", note)
+        request = reconciliation("cracked-note", base_position=1, revision=1)
+        request["analysis"]["assertions"] = [duplicate, distinct]
+        request["patch"]["operations"] = [{"op": "add", "assertion": claim} for claim in (duplicate, distinct)]
+        request["patch"]["accounting"]["cracked-note"]["claims"] = [distinct["id"]]
+        inbox.commit(self.path, "record-copies-and-exception", **request)
+
+        physical = self.path.read_bytes()
+        artifact = self.path.with_suffix(".inspection.json")
+        args = ["--db", str(self.path), "duplicates", "--query", query, "--scope", scope, "--output", str(artifact)]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(handoff.main(args), 0)
+        self.assertEqual(self.path.read_bytes(), physical)
+        report = json.loads(artifact.read_bytes())
+        inspection = report["inspection"]
+        self.assertEqual(report["semantic_judgment"], "not-evaluated")
+        self.assertEqual(inspection["request"], handoff.preview_duplicates(self.path)["inspection"]["request"])
+
+        def prefix(view):
+            return [row["claim"] for row in view["hits"][:budget]]
+
+        comparison = inspection["reader_comparison"]
+        self.assertEqual(prefix(comparison["before"]), [original, duplicate])
+        self.assertEqual(comparison["before"]["hits"][2]["claim"], distinct)
+        self.assertEqual(prefix(comparison["after"]), [original, distinct])
+        self.assertEqual(comparison["lost_hit_ids"], [duplicate["id"]])
+        self.assertEqual(comparison["historical_access"], [
+            {"claim_id": duplicate["id"], "current_reference": {"id": original["id"], "scope": scope}}])
+        applied = handoff.apply(self.path, "apply-reader-control", report, inspection_sha256=report["inspection_sha256"])
+
+        def check_after():
+            self.assertEqual(prefix(inbox.discover(self.path, query, scope=scope)), [original, distinct])
+            historical = inbox.evidence(self.path, duplicate["id"], follow_reference=True)
+            self.assertEqual((historical["status"], historical["claim"], historical["reference_path"]),
+                             ("historical-claim", duplicate, [duplicate["id"], original["id"]]))
+            cite, = inbox.evidence(self.path, distinct["id"], locate_quotes=True)["citations"]
+            self.assertEqual((cite["source"], cite["anchor"], cite["quote"]), ("cracked-note", note["anchor"], note["text"]))
+            self.assertEqual(cite["quote_locations"]["matches"], [{"startByte": 0, "endByte": len(note["text"].encode())}])
+            self.assertIsNone(handoff.preview_duplicates(self.path, query=query, scope=scope))
+
+        check_after()
+        restored = inbox.restore(self.path, "undo-reader-control", base_position=applied["position"], request={
+            "baseRevision": applied["revision"], "targetPosition": 2, "reason": "Restore the original result list."})
+        self.assertEqual(prefix(inbox.discover(self.path, query, scope=scope)), [original, duplicate])
+        inbox.replay(self.path, "redo-reader-control", base_position=restored["position"], journal_position=2,
+                     base_revision=restored["revision"])
+        check_after()
 
     def test_citation_superset_preview_keeps_order_scope_wording_and_history(self):
         original = inbox.snapshot(self.path)["state"]["claims"]["claim-count-one"]

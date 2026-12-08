@@ -635,6 +635,12 @@ def historical_reference_changes(before, after, *, scope=None):
     return changes
 
 
+def _historical_access(state, removed_ids):
+    return {"historical_access": [{"claim_id": key, "current_reference": _current_reference(state, key)}
+                                  for key in removed_ids if key in state["history"] and key not in state["claims"]],
+            "historical_boundary": "Use the original claim ID to inspect history. A reference does not establish applicability to the earlier scope."}
+
+
 def compare_reader_views(before, after, query=None, *, scope=None):
     if query is not None:
         return compare_discovery(before, after, query, scope=scope)
@@ -644,10 +650,8 @@ def compare_reader_views(before, after, query=None, *, scope=None):
     removed = sorted(old_ids - new_ids)
     return {"exact_scope": scope, "before": earlier, "after": later,
             "removed_claim_ids": removed, "added_claim_ids": sorted(new_ids - old_ids),
-            "historical_access": [{"claim_id": key, "current_reference": _current_reference(after, key)}
-                                  for key in removed if key in after["history"]],
             "historical_reference_changes": historical_reference_changes(before, after, scope=scope),
-            "historical_boundary": "Use the original claim ID to inspect history. A reference does not establish applicability to the earlier scope."}
+            **_historical_access(after, removed)}
 
 
 def compare_discovery(before, after, query, *, scope=None):
@@ -658,8 +662,10 @@ def compare_discovery(before, after, query, *, scope=None):
     later = discover(after, query, scope=scope)
     old_ids = {hit["claim"]["id"] for hit in earlier["hits"]}
     new_ids = {hit["claim"]["id"] for hit in later["hits"]}
+    lost = sorted(old_ids - new_ids)
     return {"query": query, "exact_scope": scope, "before": earlier, "after": later,
-            "lost_hit_ids": sorted(old_ids - new_ids), "gained_hit_ids": sorted(new_ids - old_ids)}
+            "lost_hit_ids": lost, "gained_hit_ids": sorted(new_ids - old_ids),
+            **_historical_access(after, lost)}
 
 
 def process_batch(state, batch, backend, step_id):

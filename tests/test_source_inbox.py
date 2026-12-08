@@ -603,6 +603,59 @@ class SourceInboxTests(unittest.TestCase):
                                                          "current_reference": historical["current_reference"]}])
         self.assertEqual(historical["current_reference"], {"id": "claim-count-two", "scope": "storage inventory"})
 
+    def test_projection_echo_chooser_preserves_guidance_and_recovery(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        echo = {**SOURCE, "kind": "projection", "anchor": "fixture://handbook/1", "derivedFrom": ["count-one"]}
+        inbox.receive(self.path, "echo", echo)
+        controls = {
+            "edited": {**echo, "text": "Count the lanterns once."},
+            "new-scope": {**echo, "scope": "warehouse inventory"},
+            "missing-parent": {**echo, "derivedFrom": ["absent-source"]},
+            "new-context": {**echo, "replyTo": "count-one"},
+            "another-document": {**echo, "kind": "document"},
+        }
+        inbox.receive_batch(self.path, [{"source_id": key, "source": source} for key, source in controls.items()])
+        physical = self.path.read_bytes()
+        for key in controls:
+            with self.subTest(source=key):
+                self.assertIsNone(inbox.preview_projection_echo(self.path, key))
+        self.assertEqual(self.path.read_bytes(), physical)
+        artifact = self.path.with_suffix(".inspection.json")
+        args = ["--db", str(self.path), "preview-projection-echo", "--output", str(artifact), "--source-id"]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(inbox.main([*args, "edited"]), 0)
+        self.assertFalse(artifact.exists())
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main([*args, "echo"]), 0)
+        report = json.loads(artifact.read_bytes())
+        self.assertEqual(output.getvalue().strip(), report["inspection_sha256"])
+        self.assertEqual(report["request"]["patch"]["operations"], [])
+        self.assertEqual(report["request"]["patch"]["accounting"]["echo"]["basis"],
+                         [{"source": "count-one", "quote": SOURCE["text"]}])
+        self.assertEqual(self.path.read_bytes(), physical)
+        before = inbox.snapshot(self.path)["state"]
+        receipt = inbox.apply_batch(self.path, "process-exact-echo", report, inspection_sha256=report["inspection_sha256"])
+
+        def check_processed():
+            after = inbox.snapshot(self.path)["state"]
+            self.assertEqual(after["claims"], before["claims"])
+            self.assertEqual(after["history"], before["history"])
+            self.assertEqual(set(after["processed"]), {"count-one", "echo"})
+            self.assertEqual(set(after["received"]) - set(after["processed"]), set(controls))
+            usage = inbox.source_usage(self.path, "echo", processing_history=True)
+            self.assertEqual(usage["effective_processing"]["mode"], "dependent-no-op")
+            self.assertEqual((usage["active"], usage["historical"]), ([], []))
+
+        self.assertEqual(receipt["revision"], before["revision"])
+        check_processed()
+        restored = inbox.restore(self.path, "undo-exact-echo", base_position=receipt["position"], request={
+            "baseRevision": receipt["revision"], "targetPosition": 1, "reason": "Reopen the echo."})
+        self.assertEqual(inbox.source_usage(self.path, "echo")["status"], "pending")
+        inbox.replay(self.path, "redo-exact-echo", base_position=restored["position"], journal_position=1,
+                     base_revision=restored["revision"])
+        check_processed()
+
     def test_inspect_batch_rehearses_processing_only_recovery(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

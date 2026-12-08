@@ -2,7 +2,7 @@ package standards
 
 #WebScoutArtifact: {
 	id:        string
-	kind:      "working-draft" | "candidate-recommendation" | "published-rfc" | "internet-draft" | "merged-source" | "published-specification" | "final-pep" | "specification-source"
+	kind:      "working-draft" | "candidate-recommendation" | "published-rfc" | "internet-draft" | "merged-source" | "published-specification" | "final-pep" | "specification-source" | "published-data"
 	dateLabel: string
 	url:       string & =~"^https://"
 	bytes:     int & >0
@@ -22,6 +22,23 @@ webStandardsScout: {
 	status:      "metadata-only-not-a-replay-or-reuse-approval"
 	inspectedOn: "2026-12-05"
 	candidates: [...#WebScoutCandidate] & [
+		{
+			id: "unicode-grapheme-boundaries"
+			artifacts: [
+				{id: "uax29-41", kind: "published-specification", dateLabel: "26 August 2022 (report header)", url: "https://www.unicode.org/reports/tr29/tr29-41.html", bytes: 131045, sha256: "11c4f0a61ae1a2dccfc8c703160f813948591c916ccf345d731857f3707cb1e0"},
+				{id: "uax29-43", kind: "published-specification", dateLabel: "16 August 2023 (report header)", url: "https://www.unicode.org/reports/tr29/tr29-43.html", bytes: 135846, sha256: "086f6152d971488920651524539d5464bfeb8f4e130c50064b4720c5cf2c6781"},
+				{id: "gbt-15.0", kind: "published-data", dateLabel: "Unicode 15.0.0 test data", url: "https://www.unicode.org/Public/15.0.0/ucd/auxiliary/GraphemeBreakTest.txt", bytes: 83691, sha256: "0d2080d0def294a4b7660801cc03ddfe5866ff300c789c2cc1b50fd7802b2d97"},
+				{id: "gbt-15.1", kind: "published-data", dateLabel: "Unicode 15.1.0 test data", url: "https://www.unicode.org/Public/15.1.0/ucd/auxiliary/GraphemeBreakTest.txt", bytes: 188211, sha256: "ed9c5e92fd0911ccbeeb63c97cb19c519ea272ff1112ce843abd991582dd848f"},
+				{id: "gcb-15.0", kind: "published-data", dateLabel: "Unicode 15.0.0 property data", url: "https://www.unicode.org/Public/15.0.0/ucd/auxiliary/GraphemeBreakProperty.txt", bytes: 96863, sha256: "5a0f8748575432f8ff95e1dd5bfaa27bda1a844809e17d6939ee912bba6568a1"},
+				{id: "dcp-15.1", kind: "published-data", dateLabel: "Unicode 15.1.0 property data", url: "https://www.unicode.org/Public/15.1.0/ucd/DerivedCoreProperties.txt", bytes: 1072686, sha256: "f55d0db69123431a7317868725b1fcbf1eab6b265d756d1bd7f0f6d9f9ee108b"},
+			]
+			locators: ["https://www.unicode.org/reports/tr29/tr29-41.html#Grapheme_Cluster_Boundary_Rules", "https://www.unicode.org/reports/tr29/tr29-43.html#GB9c"]
+			reuseReference: "https://www.unicode.org/terms_of_use.html"
+			questions: [
+				"Can a linker produce a different extended grapheme boundary in the selected editions? Does that rule apply to legacy clusters?",
+				"Do the two conformance files contain an identical input sequence with changed expected boundaries?",
+			]
+		},
 		{
 			id: "css-cascade-layer-order"
 			artifacts: [

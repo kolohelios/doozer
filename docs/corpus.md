@@ -13,7 +13,7 @@ keys and raw local responses are not model inputs.
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
-| **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Result and evidence pointers](#result-problem-details-draft-04-to-05) |
+| **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Try the evidence lookup](#try-the-draft-evidence-lookup), [result](#result-problem-details-draft-04-to-05) |
 | **CSS Cascade Layers** | **Unchanged control.** Later layers win for normal declarations, earlier layers for important ones, within the same origin and context when this step decides. A new publication does not imply a change or browser support. | [Originals and replay](#css-cascade-layers-no-change-control) |
 | **HTTP caching: `must-understand` and `no-store`** | **Completeness control.** A cited answer initially omitted the default rule. The corrected view keeps storage and reuse prohibitions, the conditional exception, and the privacy caveat. Draft upload, publication, and deployment are separate. | [Originals and replay](#http-caching-authored-replay-against-the-originals), [history inventory](../corpus/standards/http-cache-history.cue) |
 | **HTML dialog `closedBy`** | **Partial-change control.** The getter changed from reflection to a computed keyword; the selected state algorithm is unchanged. The merge does not show browser shipment. | [Originals and replay](#html-dialogs-getter-changes-state-algorithm-stays-the-same) |
@@ -331,6 +331,60 @@ a fresh checkout using the retained capture, no local artifacts needed:
 nix develop --command python -m unittest discover -s tests \
   -p test_standards_maintenance.py -k draft_example_search -v
 ```
+
+#### Try the draft evidence lookup
+
+Run from the repository root. This example creates two disposable inboxes,
+records one authored draft-scoped claim, and receives later sources without
+processing them. It needs no downloaded originals, API key, or saved run.
+
+```sh
+mkdir -p runs
+run=$(mktemp -d runs/problem-details-lookup.XXXXXX)
+nix develop --command python - "$run" <<'PY'
+from pathlib import Path
+import json
+import sys
+from scripts import source_inbox as inbox, standards_maintenance as loop
+
+root = Path(sys.argv[1])
+early, later = root / "early.sqlite", root / "later.sqlite"
+loop.stage_inbox("checkpoint-02", early)
+batch = loop.prepare("checkpoint-02", from_db=early, source_id="draft-04")
+claim = {"id": "draft-four-field", "text": "Draft 04 defines a Problem HTTP field.",
+         "scope": "Draft 04 only; not a released requirement", "attribution": "expressed",
+         "evidence": [{"source": "draft-04", "quote": "4.  The Problem HTTP Field"}]}
+patch = {"baseRevision": 0, "rationale": "Record the proposal with its draft scope.",
+         "operations": [{"op": "add", "assertion": claim}],
+         "accounting": {"draft-04": {"mode": "represented", "claims": [claim["id"]],
+                                     "reason": "Cites the draft heading."}}}
+report = loop.inspect_proposal(batch, json.dumps(patch).encode())
+assert report["status"] == "applied-in-isolated-copy"
+inbox.commit(early, "record-draft-four", **report["durable_request"])
+loop.stage_inbox("checkpoint-06", later, from_db=early)
+PY
+nix develop --command python -m scripts.source_inbox --db "$run/later.sqlite" \
+  search-sources --query credit_left --format text
+```
+
+The search shows pending coverage, a draft 04 literal occurrence, and the
+linked claim's scope. It reports no query words in the claim's quotation
+because the claim cites the heading, not the example. Use the range, record
+hash, and reconciliation position from that result. Set `HASH` to the displayed
+**Record SHA-256**, then run:
+
+```sh
+nix develop --command python -m scripts.source_inbox --db "$run/later.sqlite" \
+  source-span --source-id draft-04 --expected-source-record-sha256 "$HASH" \
+  --byte-range 20601 20612 --at-position 1
+nix develop --command python -m scripts.source_inbox --db "$run/later.sqlite" \
+  evidence --claim draft-four-field --quote-locations --at-position 1
+```
+
+The first command opens `credit_left`; the second opens the actual claim
+citation and labels it draft-only. Both reads are pinned to reconciliation
+position 1, not a reconstruction of what had arrived then. You can remove the
+new run directory when finished. This is a walkthrough, not a reader study.
 
 #### Problem Details discovery by description
 

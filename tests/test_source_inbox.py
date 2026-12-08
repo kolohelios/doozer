@@ -624,6 +624,49 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), physical)
         self.assertEqual(inbox.pending(self.path)["pending_count"], 1)
 
+    def test_source_search_disposition_follows_selected_branch_after_restore_and_replay(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        inbox.receive(self.path, "echo", SOURCE)
+        inbox.commit(self.path, "apply-echo", base_position=1, batch=["echo"], analysis=reconciliation()["analysis"],
+                     route={"action": "analyze"}, patch={"baseRevision": 1, "operations": [], "rationale": "Record coverage.",
+                         "accounting": {"echo": {"mode": "dependent-no-op", "claims": ["claim-count-one"],
+                                                 "reason": "Repeated wording.",
+                                                 "basis": [{"source": "count-one", "quote": SOURCE["text"]}]}}})
+
+        def search(position=None):
+            return inbox.search_sources(self.path, "lanterns", source_id="echo", with_usage=True, at_position=position)
+
+        first = {"position": 2, "kind": "processing-only", "mode": "dependent-no-op"}
+        self.assertEqual(search()["hits"][0]["processing"], first)
+        back = inbox.restore(self.path, "undo-first-accounting", base_position=2, request={
+            "baseRevision": 1, "targetPosition": 1, "reason": "Reopen processing."})
+        pending = search()
+        self.assertEqual(pending["selected_source"]["status"], "pending")
+        self.assertEqual(pending["hits"], [])
+        inbox.commit(self.path, "different-accounting", **reconciliation("echo", base_position=back["position"],
+                                                                        revision=back["revision"]))
+        self.assertEqual(search()["hits"][0]["processing"], {"position": 4, "kind": "patch", "mode": "represented"})
+        restored = inbox.restore(self.path, "return-to-first-accounting", base_position=4, request={
+            "baseRevision": 3, "targetPosition": 2, "reason": "Recover the original disposition."})
+        self.assertEqual(search()["hits"][0]["processing"], first)
+        self.assertEqual(search()["hits"][0]["usage"]["historical"]["claims"][0]["id"], "claim-echo")
+        reopened = inbox.restore(self.path, "reopen-for-replay", base_position=restored["position"], request={
+            "baseRevision": restored["revision"], "targetPosition": 1, "reason": "Replay the original receipt."})
+        inbox.replay(self.path, "redo-first-accounting", base_position=reopened["position"], journal_position=1,
+                     base_revision=reopened["revision"])
+        physical = self.path.read_bytes()
+        self.assertEqual(search()["hits"][0]["processing"], {**first, "kind": "replay", "position": 7})
+        self.assertEqual(search(2)["hits"][0]["processing"], first)
+        plain, = inbox.search_sources(self.path, "lanterns", source_id="echo")["hits"]
+        self.assertNotIn("processing", plain)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "search-sources", "--source-id", "echo", "--query", "lanterns",
+                                         "--format", "text", "--at-position", "2"]), 0)
+        self.assertIn("Recorded disposition: dependent-no-op at position 2 (processing-only).", output.getvalue())
+        self.assertIn("not current support", output.getvalue())
+        self.assertEqual(self.path.read_bytes(), physical)
+
     def test_inspect_batch_rejects_unshown_processed_citation(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

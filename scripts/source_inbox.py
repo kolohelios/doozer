@@ -1143,6 +1143,25 @@ def _source_processing_history(state, source_id):
     return events
 
 
+def _effective_source_processing(state, source_ids):
+    """Find processing records on the effective branch of the selected prefix."""
+    remaining = set(source_ids)
+    journal = state["journal"]
+    position = len(journal)
+    result = {}
+    while position and remaining:
+        entry = journal[position - 1]
+        if entry["kind"] == "restore":
+            position = entry["request"]["targetPosition"]
+            continue
+        accounting = entry["patch"]["accounting"]
+        for key in remaining.intersection(entry["batch"]):
+            result[key] = {"position": position, "kind": _entry_kind(entry), "mode": accounting[key]["mode"]}
+        remaining.difference_update(entry["batch"])
+        position -= 1
+    return result
+
+
 def _claim_citations(state, source_ids):
     for key, claim in state["history"].items():
         matches = {citation["source"] for citation in claim["evidence"]} & source_ids
@@ -1199,7 +1218,9 @@ def search_sources(path, query, *, limit=10, at_position=None, with_usage=False,
     if with_usage:
         usage_limit = 8
         hits = {hit["source_id"]: hit for hit in result["hits"]}
+        processing = _effective_source_processing(state, hits)
         for source_id, hit in hits.items():
+            hit["processing"] = processing.get(source_id)
             hit["source_match_terms"] = sorted(terms & wb.discovery_terms(state["received"][source_id]["text"]))
             hit["usage"] = {membership: {"claims": [], "truncated": False} for membership in ("active", "historical")}
         for source_id, membership, key, scope in sorted(_claim_citations(state, hits.keys())):
@@ -1214,6 +1235,7 @@ def search_sources(path, query, *, limit=10, at_position=None, with_usage=False,
                       usage_boundary="Direct citations only. Quote matches consider only quotations for the displayed source. "
                                      "Word overlap may span multiple quotations; it is not a phrase match or an entailment check. "
                                      "Historical links are not current guidance.",
+                      processing_boundary="Recorded disposition on the selected reconciliation branch, not current support or truth.",
                       pending_count=(len(state["received"].keys() - set(state["processed"]))
                                      if at_position is None else None))
     return _reader_result(result, positions)

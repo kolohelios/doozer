@@ -502,28 +502,42 @@ def discover_scope_history(state, scope):
             "boundary": "Inactive assertions only. A current reference does not establish applicability to the historical scope."}
 
 
-def discover(state, query, *, scope=None):
+def discover(state, query, *, scope=None, match_details=False):
     terms = discovery_terms(query)
+
+    def matching_fields(key, claim):
+        return {field: terms.intersection(re.findall(r"[a-z0-9]+", value.lower()))
+                for field, value in (("id", key), ("text", claim["text"]), ("scope", claim["scope"]))}
+
     hits = []
     for claim_id, claim in scoped_claims(state, scope).items():
-        aliases = [key for key in state["redirects"]
-                   if (scope is None or state["history"][key]["scope"] == scope) and resolve(state, key)["id"] == claim_id]
-        former = [state["history"][key] for key in aliases]
-        haystack = " ".join([claim_id, claim["text"], claim["scope"], *aliases,
-                             *(item["text"] + " " + item["scope"] for item in former)]).lower()
-        score = len(terms & set(re.findall(r"[a-z0-9]+", haystack)))
+        current = matching_fields(claim_id, claim)
+        former = {key: matching_fields(key, state["history"][key]) for key in state["redirects"]
+                  if (scope is None or state["history"][key]["scope"] == scope) and resolve(state, key)["id"] == claim_id}
+        current_words = set().union(*current.values())
+        score = len(current_words.union(*(words for fields in former.values() for words in fields.values())))
         if score:
-            hits.append({
+            hit = {
                 "score": score, "claim": copy.deepcopy(claim),
-                "historical_matches": [item["id"] for item in former if terms & set(re.findall(r"[a-z0-9]+", (item["text"] + " " + item["scope"]).lower()))],
+                "historical_matches": [key for key, fields in former.items() if fields["text"] or fields["scope"]],
                 "sources": {c["source"]: state["received"][c["source"]]["anchor"] for c in claim["evidence"]},
-            })
+            }
+            if match_details:
+                hit["match_details"] = {
+                    "current": {field: sorted(words) for field, words in current.items()},
+                    "historical": [{"claim_id": key, **{field: sorted(words) for field, words in fields.items()}}
+                                   for key, fields in former.items() if any(fields.values())],
+                    "historical_only": not current_words,
+                }
+            hits.append(hit)
     return {
         "revision": state["revision"],
         "pending": sorted(set(state["received"]) - set(state["processed"])),
         "status": "matches" if hits else "no-matching-knowledge",
         "coverage": {"processed_sources": list(state["processed"]),
                      "boundary": "Bounded local lexical search; no match does not establish global absence.",
+                     **({"match_boundary": "Matching words and redirects are navigation, not evidence of support or applicability."}
+                        if match_details else {}),
                      **({"exact_scope": scope, "scope_boundary": "Scope selection does not infer applicability or supersession."}
                         if scope is not None else {})},
         "hits": sorted(hits, key=lambda item: (-item["score"], item["claim"]["id"])),

@@ -234,6 +234,16 @@ candidate lookup, not generated answers or a demonstration of general fuzzy
 understanding. Results expose pending inputs, processed-source coverage, and the
 boundary that no local match does not establish global absence.
 
+Add `discover --query 'implementation' --match-details` to see matched words
+separately for the current claim's text, scope label, and ID, and for each
+matching historical claim. `historical_only` means none of the current fields
+matched; a `false` value may mean only the current label or ID matched, not its
+text. Unlike the legacy `historical_matches` list, the detailed view includes
+ID-only historical matches. Ranking, exact-scope filtering, and default
+output are unchanged. Use `evidence --claim ID --follow-reference` to inspect
+both claims and their citations; neither word overlap nor a redirect shows
+that the replacement answers the question.
+
 **Critical limit:** the patches and consolidation are hand-authored playback,
 not a model autonomously discovering a correct maintenance plan. A deliberate
 counterexample retains every citation and passes the reference gate while
@@ -1934,16 +1944,23 @@ an independent reader study, a reliability estimate, or evidence of transfer
 to cases with disjoint sources. The native reports remain local at
 `runs/parcel-a-live.json` and `runs/parcel-b-live.json`.
 
+#### Parcel discovery after retirement
+
 The [offline discovery regression](../tests/test_parcel_trial.py) applies the
 unaltered archived A response in a disposable inbox. Searching for `place`,
 wording found only in the retired paraphrase, reaches the active rack claim
-through the historical match. Source search for that word finds nothing.
+through the historical match. `discover --match-details` marks that hit
+historical-only. Source search for that word finds nothing.
 Searching sources for `even if they are sealed` instead opens the exact bytes
 in the intake card. The card's citation links include both active claims and
 the retired paraphrase; those links do not say that the rack route applies to
 tagged parcels. The distinct attendant instruction is still active. Restore
 makes the old claim active again; replay recovers the same discovery trail.
-This tests preservation after the recorded choice, not a new model result.
+The wrong-retirement control shows why the distinction matters: `desk attendant`
+can still find the rack claim via the retired priority rule and the current
+scope label, even though the active rack claim no longer contains the attendant
+instruction. This tests discovery after a recorded choice or authored control,
+not a new model result or a semantic validation gate.
 
 ### Held-out room booking pair: distinct citation paths
 

@@ -1413,6 +1413,23 @@ IDs and original records in history. If nothing matches, no inspection file is
 written. This is exact-record cleanup, not a finding about semantic equivalence
 or whether other maintenance is warranted.
 
+#### Reader comparison for exact duplicate cleanup
+
+Add `--query 'lanterns' --scope inventory` to `duplicates` to compare search
+before and after the proposed cleanup. With `--scope` alone, compare all
+active claims at that exact label. These options change the inspection, not
+the selected patch or the saved commit request. With no matching records,
+the preview still writes no inspection.
+
+In the [synthetic reader regression](../tests/test_maintenance_handoff.py),
+the first two `lanterns` hits originally repeat the same instruction. The
+chooser retires only the duplicate, bringing the unchanged instruction to
+count cracked lanterns separately into those first two hits. Its exact
+citation remains accessible, as does the retired ID. Restore recovers the
+original result list, and replay recovers the shorter one. This is a fixed
+result-budget check under the existing ranker, not a measure of reader
+speed or evidence that paraphrase retirement is safe.
+
 Add `--citation-supersets` to `duplicates` for an offline preview that also
 considers claims identical apart from ID and citations. A survivor must already
 carry every exact source-and-quote pair from the retired claim in the same
@@ -1861,7 +1878,11 @@ removed claim IDs listed separately. In both comparison and inspection,
 recorded redirect to a current claim, including its exact scope. A null
 reference means the old claim is still inspectable by ID but has no current
 redirect. A cross-scope redirect does not make the new claim guidance for the
-old scope. `historical_reference_changes` shows when an already-inactive claim
+old scope. In query comparisons, `lost_hit_ids` means IDs missing from the
+later result list. `historical_access` still links any of those IDs that remain
+inspectable as inactive claims. A reference target can be outside the selected
+scope or not match the query; the link does not add it to the result list.
+`historical_reference_changes` in scope comparisons shows when an already-inactive claim
 resolves to a different current reference, even if active membership is unchanged.
 The comparison reports net changes, not semantic equivalence or intermediate events.
 

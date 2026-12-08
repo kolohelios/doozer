@@ -17,7 +17,7 @@ keys and raw local responses are not model inputs.
 | **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Try the evidence lookup](#try-the-draft-evidence-lookup), [result](#result-problem-details-draft-04-to-05) |
 | **CSS Cascade Layers** | **Unchanged control.** Later layers win for normal declarations, earlier layers for important ones, within the same origin and context when this step decides. A new publication does not imply a change or browser support. | [Originals and replay](#css-cascade-layers-no-change-control) |
 | **HTTP caching: `must-understand` and `no-store`** | **Completeness control.** A cited answer initially omitted the default rule. The corrected view keeps storage and reuse prohibitions, the conditional exception, and the privacy caveat. Draft upload, publication, and deployment are separate. | [Originals and replay](#http-caching-authored-replay-against-the-originals), [history inventory](../corpus/standards/http-cache-history.cue) |
-| **Python packaging license metadata** | **Deprecation, not removal.** PEP 639 gives an explicit cross-field rule that the selected PyPA sections do not restate. An empty `license-files` array still triggers that rule. | [Compatibility comparison](#python-packaging-license-deprecation-is-not-removal) |
+| **Python packaging license metadata** | **Deprecation, not removal.** PEP 639 gives an explicit cross-field rule that the selected PyPA sections do not restate. An empty `license-files` array still triggers that rule. | [Compatibility comparison](#python-packaging-license-deprecation-is-not-removal), [March documentation merge](#what-the-march-pypa-merge-changed) |
 | **CommonMark `textarea`** | **Version-scoped change.** A standalone opening tag shifts from type 7 to type 1; the shared paragraph-interruption rule is unchanged, but now yields a different result. | [Comparison and byte ranges](#commonmark-textarea-changes-block-type) |
 | **HTML dialog `closedBy`** | **Partial-change control.** The getter changed from reflection to a computed keyword; the selected state algorithm is unchanged. The merge does not show browser shipment. | [Originals and replay](#html-dialogs-getter-changes-state-algorithm-stays-the-same) |
 | **WCAG focus and March 29 reply** | **Authority and timing control.** Criterion numbers depend on version. At the reply cutoff the evidence trail gains one person's agreement, not a group rationale or new guidance. The existing read-only view shows that distinction. | [Focus replay and decision trail](#wcag-22-criterion-numbers-are-scoped-to-a-publication), [inventory](../corpus/standards/wcag-focus.cue) |
@@ -755,6 +755,62 @@ UTF-8 bytes, with the end excluded:
 Both selected PEP sources state public-domain or CC0 terms. PyPA snapshots
 are link-only here; no original text is incorporated into the corpus. This
 is an authored read-only comparison, not a model result or a backend test.
+
+##### What the March PyPA merge changed
+
+[PyPA PR #1838](https://github.com/python/packaging.python.org/pull/1838)
+merged on March 26, 2025. Comparing the merged `pyproject-toml.rst` with
+its first parent locates the change precisely: the `license` section now
+links to the dedicated SPDX expression specification and again describes
+the legacy table. It retains the deprecation, maps the table to `License`,
+and spells out the mutually exclusive `file` and `text` subkeys. The rest
+of this file, including the `license-files` section, is byte-identical.
+The PR also touched other files; this comparison is not a verdict on them.
+
+The merged section still does not state the PEP 639 cross-field rejection
+rule. For a reader asking about `license-files = []` with a legacy table,
+keep the same [PEP 639 passage](https://peps.python.org/pep-0639/#deprecate-license-key-table-subkeys)
+before and after. For a reader tracking the documentation, link both PyPA
+versions separately. A [review comment](https://github.com/python/packaging.python.org/pull/1838#discussion_r2014301107)
+suggested marking the text with a Sphinx version or deprecation directive;
+that suggestion is not a compatibility decision. The merge verifies a
+source change, not when a page was served or a backend changed behavior.
+
+| Pinned source file | `license` bytes | `license-files` bytes |
+| --- | ---: | ---: |
+| `pyproject-before-1838.rst` | `[7826,8235)` | `[8235,9645)` |
+| `pyproject-merge-1838.rst` | `[7826,8891)` | `[8891,10301)` |
+
+The [inventory](../corpus/standards/web-standards-inventory.cue) binds both
+originals; ranges are end-exclusive original UTF-8 byte coordinates. With
+both files downloaded from the inventory to a new directory under `runs/`,
+substitute its path for `DIRECTORY` and run from the repository root:
+
+```sh
+nix develop --command python - DIRECTORY <<'PY'
+from hashlib import sha256
+from pathlib import Path
+import sys
+from scripts import workbench as wb
+
+inventory = wb.export_cue([Path('corpus/standards/web-standards-inventory.cue')])
+arc, = (row for row in inventory['webStandardsScout']['candidates']
+        if row['id'] == 'python-packaging-license')
+sources = {row['id']: row for row in arc['artifacts']}
+def load(key):
+    raw = (Path(sys.argv[1]) / (key + '.rst')).read_bytes()
+    row = sources[key]
+    assert (len(raw), sha256(raw).hexdigest()) == (row['bytes'], row['sha256'])
+    return raw
+a, b = load('pyproject-before-1838'), load('pyproject-merge-1838')
+assert a[:7826] == b[:7826] and a[8235:] == b[8891:]
+assert b'Legacy specification' not in a[7826:8235]
+assert b'Legacy specification' in b[7826:8891]
+PY
+```
+
+The reviewed downloads are local at `runs/packaging-license-merge.I1LHd7/`.
+No inbox update, backend run, or generated result was needed.
 
 #### CommonMark: `textarea` changes block type
 

@@ -63,6 +63,11 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(hit["claim"]["id"], "claim-count-one")
         self.assertEqual(hit["sources"], {"count-one": SOURCE["anchor"]})
         self.assertEqual(inbox.discover(self.path, "canary")["hits"], [])
+        miss = inbox.discover(self.path, "canary", match_details=True)
+        self.assertEqual((miss["status"], miss["hits"], miss["pending"]),
+                         ("no-matching-knowledge", [], ["pending-note"]))
+        with self.assertRaisesRegex(ValueError, "match details require claim search"):
+            inbox.discover(self.path, "lanterns", find_scopes=True, match_details=True)
         self.assertEqual(inbox.discover(self.path, "lanterns", find_scopes=True)["options"],
                          [{"scope": "inventory", "matched_claim_ids": ["claim-count-one"]}])
         self.assertEqual(inbox.discover(self.path, scope_history="inventory")["records"], [])

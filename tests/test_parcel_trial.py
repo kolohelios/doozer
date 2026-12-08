@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -148,9 +150,26 @@ class ParcelTrialTests(unittest.TestCase):
             def read_trail():
                 physical = db.read_bytes()
                 # “Place” only occurs in the retired paraphrase, not in the card.
-                hit, = inbox.discover(db, "place", scope=SCOPE)["hits"]
+                args = ["--db", str(db), "discover", "--query", "place", "--scope", SCOPE, "--match-details"]
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(inbox.main(args), 0)
+                report = json.loads(output.getvalue())
+                self.assertIn("not evidence of support or applicability", report["coverage"]["match_boundary"])
+                hit, = report["hits"]
                 self.assertEqual(hit["claim"], before["claims"]["green-rack"])
                 self.assertEqual(hit["historical_matches"], ["sealed-parcels"])
+                self.assertEqual(hit["match_details"], {
+                    "current": {"id": [], "text": [], "scope": []},
+                    "historical": [{"claim_id": "sealed-parcels", "id": [], "text": ["place"], "scope": []}],
+                    "historical_only": True,
+                })
+                self.assertEqual(inbox.discover(db, "place", scope=SCOPE)["hits"],
+                                 [{k: v for k, v in hit.items() if k != "match_details"}])
+                pinned_hit, = inbox.discover(db, "place", at_position=1, match_details=True)["hits"]
+                self.assertEqual(pinned_hit["claim"]["id"], "sealed-parcels")
+                self.assertEqual(pinned_hit["match_details"], {
+                    "current": {"id": [], "text": ["place"], "scope": []}, "historical": [], "historical_only": False,
+                })
                 self.assertEqual(inbox.search_sources(db, "place")["hits"], [])
                 historic = inbox.evidence(db, "sealed-parcels", locate_quotes=True, follow_reference=True)
                 self.assertEqual(historic["status"], "historical-claim")
@@ -198,7 +217,21 @@ class ParcelTrialTests(unittest.TestCase):
             self.assertEqual(detail["citation_impact"]["changes"], [])
             request = detail["request"]
             after = wb.maintain(checkpoint["snapshot"]["state"], request["patch"], request["analysis"], request["route"])
-            hit, = wb.discover(after, "desk attendant", scope=SCOPE)["hits"]
+            hit, = wb.discover(after, "desk attendant", scope=SCOPE, match_details=True)["hits"]
             self.assertEqual(hit["historical_matches"], ["priority-handoff"])
             self.assertEqual(hit["claim"]["id"], "green-rack")
             self.assertNotIn("desk attendant", hit["claim"]["text"])
+            self.assertEqual(hit["score"], 2)  # “desk” overlaps in multiple fields but counts once.
+            self.assertEqual(hit["match_details"], {
+                "current": {"id": [], "text": [], "scope": ["desk"]},
+                "historical": [{"claim_id": "priority-handoff", "id": [],
+                                "text": ["attendant", "desk"], "scope": ["desk"]}],
+                "historical_only": False,
+            })
+            hit, = wb.discover(after, "handoff", scope=SCOPE, match_details=True)["hits"]
+            self.assertEqual(hit["historical_matches"], [])  # Legacy field excludes ID-only matches.
+            self.assertEqual(hit["match_details"], {
+                "current": {"id": [], "text": [], "scope": []},
+                "historical": [{"claim_id": "priority-handoff", "id": ["handoff"], "text": [], "scope": []}],
+                "historical_only": True,
+            })

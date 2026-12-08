@@ -17,6 +17,7 @@ keys and raw local responses are not model inputs.
 | **HTTP Problem Details: draft 04 → 05** | **Closed as a read-only control.** The new draft omits the proposed field; omission is not a ban. The local model proposal was rejected and did not identify the change. The reviewed comparison answers it without a write. | [Try the evidence lookup](#try-the-draft-evidence-lookup), [result](#result-problem-details-draft-04-to-05) |
 | **CSS Cascade Layers** | **Unchanged control.** Later layers win for normal declarations, earlier layers for important ones, within the same origin and context when this step decides. A new publication does not imply a change or browser support. | [Originals and replay](#css-cascade-layers-no-change-control) |
 | **HTTP caching: `must-understand` and `no-store`** | **Completeness control.** A cited answer initially omitted the default rule. The corrected view keeps storage and reuse prohibitions, the conditional exception, and the privacy caveat. Draft upload, publication, and deployment are separate. | [Originals and replay](#http-caching-authored-replay-against-the-originals), [history inventory](../corpus/standards/http-cache-history.cue) |
+| **CommonMark `textarea`** | **Version-scoped change.** A standalone opening tag shifts from type 7 to type 1; the shared paragraph-interruption rule is unchanged, but now yields a different result. | [Comparison and byte ranges](#commonmark-textarea-changes-block-type) |
 | **HTML dialog `closedBy`** | **Partial-change control.** The getter changed from reflection to a computed keyword; the selected state algorithm is unchanged. The merge does not show browser shipment. | [Originals and replay](#html-dialogs-getter-changes-state-algorithm-stays-the-same) |
 | **WCAG focus and March 29 reply** | **Authority and timing control.** Criterion numbers depend on version. At the reply cutoff the evidence trail gains one person's agreement, not a group rationale or new guidance. The existing read-only view shows that distinction. | [Focus replay and decision trail](#wcag-22-criterion-numbers-are-scoped-to-a-publication), [inventory](../corpus/standards/wcag-focus.cue) |
 | **Parcel routing** | **Positive model-selected control.** One response retired a redundant paraphrase while keeping the marked-parcel exception and historical access. The other used a warranted no-op. One pair, not a reliability estimate. | [Setup and evaluation](workbench.md#held-out-parcel-intake-pair), [discovery after retirement](workbench.md#parcel-discovery-after-retirement), [recorded pair](../experiments/workbench/results/parcel-maintenance-pair.json) |
@@ -689,14 +690,15 @@ For the later source-version trial and its limits, see the
 ### Additional web standards candidates
 
 The [web standards inventory](../corpus/standards/web-standards-inventory.cue)
-records official URLs, byte counts, and hashes for three small development
-arcs. It contains no retained source text or approved evaluator references.
+records official URLs, byte counts, and hashes for small development arcs.
+It contains no retained source text or approved evaluator references.
 
 | Arc | What a replay could distinguish |
 | --- | --- |
 | CSS Cascade Layers | Both the selected Working Draft and Candidate Recommendation retain later-layer priority for normal declarations and reverse it for important declarations within the same origin and context. A new publication need not change that scoped rule. Neither publication establishes support in a deployed browser. |
 | HTTP Caching | Draft 13 has a `must-understand` rule but not the `no-store` exception stated in draft 19 and RFC 9111. The released exception depends on the cache implementing the directive and the status code's caching requirements. The specification does not establish what a particular intermediary does. This is separate from the existing Problem Details corpus. |
 | HTML Dialog | The January 2025 merge describes `closedBy` as reflecting the content attribute. The February merge makes the getter return the computed state's keyword. A getter change is not, by itself, a change to dismissal behavior or evidence that a browser shipped it. |
+| CommonMark | The change in `textarea` classification alters both termination and whether that tag can open an HTML block during a paragraph. Neither edition shows a deployed renderer's behavior. |
 
 Start with the HTTP arc: compare the scoped exception against the pinned
 originals, keeping draft text separate from published guidance. Use CSS as a
@@ -705,6 +707,71 @@ merged source snapshots, not dated browser releases. Before retaining excerpts,
 review the linked terms per artifact, select the necessary ranges, and record
 notices. Do not use draft header dates, RFC publication months, or current
 issue bodies as precise historical visibility timestamps.
+
+#### CommonMark: `textarea` changes block type
+
+For a bare, unindented `<textarea>` opening line outside any existing HTML
+block, CommonMark [0.29 §4.6](https://spec.commonmark.org/0.29/#html-blocks)
+classifies it under type 7, not type 1 or 6. A blank line ends the raw block,
+and type 7 cannot interrupt a paragraph. Thus, in a top-level block started
+by the tag, Markdown after a blank line is no longer part of that raw block.
+This is a reading of the 0.29 rule, not a published 0.29 `textarea` example.
+
+In [0.30 §4.6](https://spec.commonmark.org/0.30/#html-blocks) the opening tag
+qualifies for type 1 instead. Blank lines do not close it. The first line
+containing one of the specified case-insensitive end tags closes the block;
+that end tag need not match the opener. If none occurs, the enclosing block
+or document still bounds it. [Example 171](https://spec.commonmark.org/0.30/#example-171)
+shows the markup-like content between blank lines preserved as raw text in
+the HTML output. The paragraph-interruption passage is byte-identical in the
+two editions: type 1 can interrupt a paragraph, type 7 cannot. The changed
+classification, not a changed general interruption rule, explains the
+different result. An opening tag within an already-open HTML block does not
+start a nested raw block in either edition.
+
+These are version-specific parsing rules, not a comparison of all HTML
+blocks, a security guarantee, or a test of a deployed renderer. The inputs
+are the published spec pages, not parser code or release notes. Both pages
+attribute *CommonMark Spec* to John MacFarlane and identify
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Only
+metadata, ranges, and the authored comparison are versioned here; the
+full pages stayed local. The source headings give edition dates, not exact
+historical visibility times.
+
+| Retained evidence location (original HTML UTF-8 bytes, end excluded) | 0.29 | 0.30 |
+| --- | ---: | ---: |
+| Overall block boundaries | `[104094,104865)` | `[124480,125328)` |
+| Type 1 | `[104871,105327)` | `[125334,125853)` |
+| Type 6 | `[106113,107734)` | `[126629,128228)` |
+| Type 7 | `[107735,108194)` | `[128229,128708)` |
+| Existing block continuation | `[108201,108589)` | `[128715,129130)` |
+| Paragraph interruption | `[109679,109958)` | `[130224,130503)` |
+| Example 171 (input and output) | not used | `[146779,147212)` |
+
+To reproduce the byte-identical control, save the two inventory URLs as
+`0.29.html` and `0.30.html` in a new directory under `runs/`. Substitute its
+path for `DIRECTORY` and run from the repository root:
+
+```sh
+nix develop --command python - DIRECTORY <<'PY'
+import hashlib, sys
+from pathlib import Path
+from scripts import workbench as wb
+
+inventory = wb.export_cue([Path('corpus/standards/web-standards-inventory.cue')])
+arc, = (row for row in inventory['webStandardsScout']['candidates']
+        if row['id'] == 'commonmark-textarea-block')
+a, b = arc['artifacts']
+def load(row):
+    raw = (Path(sys.argv[1]) / (row['id'].removeprefix('commonmark-') + '.html')).read_bytes()
+    assert (len(raw), hashlib.sha256(raw).hexdigest()) == (row['bytes'], row['sha256'])
+    return raw
+assert load(a)[109679:109958] == load(b)[130224:130503]
+PY
+```
+
+The original downloads and the separate JSON example check are local at
+`runs/commonmark-versions.MHkW6B/`. No parser or model ran, and no inbox changed.
 
 #### HTTP caching: authored replay against the originals
 

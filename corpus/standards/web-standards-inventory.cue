@@ -2,7 +2,7 @@ package standards
 
 #WebScoutArtifact: {
 	id:        string
-	kind:      "working-draft" | "candidate-recommendation" | "published-rfc" | "internet-draft" | "merged-source"
+	kind:      "working-draft" | "candidate-recommendation" | "published-rfc" | "internet-draft" | "merged-source" | "published-specification"
 	dateLabel: string
 	url:       string & =~"^https://"
 	bytes:     int & >0
@@ -62,6 +62,19 @@ webStandardsScout: {
 			questions: [
 				"What does the closedBy IDL getter return in the selected January and February source versions? Distinguish the getter from the attribute and the actual dismissal behavior.",
 				"Do the merge snapshots establish when a named browser shipped the changed getter?",
+			]
+		},
+		{
+			id: "commonmark-textarea-block"
+			artifacts: [
+				{id: "commonmark-0.29", kind: "published-specification", dateLabel: "6 April 2019 (version label)", url: "https://spec.commonmark.org/0.29/", bytes: 514631, sha256: "e0a5fd9adb8886111b0208f7256cdccdb590fb5b081eb8b2bf621e55f60a771a"},
+				{id: "commonmark-0.30", kind: "published-specification", dateLabel: "19 June 2021 (version label)", url: "https://spec.commonmark.org/0.30/", bytes: 515296, sha256: "ff53804c4e87e1a05efecfeebcf705e12c37b240515ec8ad845a1a6c16d63571"},
+			]
+			locators: ["https://spec.commonmark.org/0.29/#html-blocks", "https://spec.commonmark.org/0.30/#html-blocks", "https://spec.commonmark.org/0.30/#example-171"]
+			reuseReference: "https://creativecommons.org/licenses/by-sa/4.0/"
+			questions: [
+				"For an unindented standalone textarea opening tag that is outside any existing HTML block, what ends the raw block in each edition, and can it start while a paragraph is open?",
+				"Does the selected published spec or its example establish what a named deployed Markdown renderer does?",
 			]
 		},
 	]

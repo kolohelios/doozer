@@ -53,8 +53,10 @@ the visible reply changes and that the builder rejects a late or misbound
 reply. The frozen preview, evaluator, and authored controls are local at
 `runs/caption-decision.yf5Lk6/`; only the fixture and preview builder are
 reproducible from checkout. No generated result, semantic acceptance, or
-reader-effort measurement yet. Execution needs a separately reviewed and
-approved exact local binding; leave provider transmission disabled.
+reader-effort measurement yet. The exact loopback-only execution binding
+and its verification are local at `runs/caption-execution.NbgvAB/review.md`.
+Verify-only exercised the binding without starting a model server. The two
+bounded attempts still require explicit approval; no hosted path is enabled.
 
 ### Next trial: library pickup fact extraction
 

@@ -960,10 +960,35 @@ from local run artifacts.
 | Bounded public-source batch integration | Authored saved patches exercise real source receipt, add/retire commits, discovery/alias preservation, projection terms, and actual rollback/replay; one artifact plus the protected current view is byte-bounded. | Model-generated maintenance, semantic entailment/completeness, first-source irrelevance, full-context approval of partial views, paid execution, or durable service. |
 | Offline projection, contract, and failure tests | Tested interfaces and conditional preservation/recovery safeguards behave as asserted for those fixtures. | General entailment/completeness, independent evidence, safe autonomous acceptance, or a production delivery service. |
 
-**Next milestone: demonstrate useful model-selected maintenance, not another
-layer of judging.** The prepared same-evidence contrast has now run; both no-ops
-leave this milestone open. Do not resample until a desired merge appears. The
-first public corpus slice now has scoped excerpt reuse/privacy review and seven
+### What the recent controls add
+
+- [Exact-record grouping](workbench.md#reader-comparison-for-exact-duplicate-cleanup)
+  can surface a distinct instruction within the same result budget without a
+  write. Retirement can also displace a still-valid instruction by changing
+  lexical scores through redirects. Check the bounded view, not just the patch.
+- The [saved parcel pair](workbench.md#parcel-discovery-after-retirement) shows
+  one useful model-selected retirement and one warranted no-op. Exact grouping
+  cannot combine the paraphrases. An authored read-only grouping nevertheless
+  reaches the same two routes at the tested budget, so the benefit does not
+  establish that retirement was necessary.
+- The [booking card](workbench.md#read-only-booking-card) preserves both routes
+  and their separate citations without a write. The
+  [exact projection echo chooser](workbench.md#exact-projection-echo-preview)
+  shows a narrowly justified processing-only action; changed or stale text
+  stays pending. Neither result establishes automatic semantic review.
+
+**Next milestone: demonstrate useful model-selected maintenance beyond these
+controls.** The [caption routing contrast](corpus.md#next-trial-caption-routing-after-a-decision)
+asks whether the model changes a scoped reader view after approval but keeps
+current guidance when a matching proposal is still undecided. Leave the frozen
+pair unrun until its exact local binding is explicitly approved. Compare each
+arm against its own append-only baseline and require the material qualifications
+and citations before judging utility. A read-only change is sufficient; don't
+require a patch to demonstrate a useful choice. Do not resample a failed arm.
+
+### Earlier development evidence
+
+The first public corpus slice has scoped excerpt reuse/privacy review and seven
 conditional cutoff previews and seven separately approved development meanings.
 The source-batch adapter now exercises real local mechanics with authored saved
 responses. A [non-executable request preview](workbench.md#draft-version-update-request-preview)

@@ -702,6 +702,55 @@ class SourceInboxTests(unittest.TestCase):
         self.assertIsNone(inbox.preview_projection_echo(self.path, "old-sentence"))
         self.assertEqual(inbox.browse(self.path, "inventory")["claims"], [updated])
 
+    def test_edited_projection_requires_separate_evidence_for_a_guidance_change(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        changed = "Correction: count the lanterns once, not twice."
+        edited = {**SOURCE, "kind": "projection", "text": changed, "anchor": "fixture://handbook/edited",
+                  "derivedFrom": ["count-one"]}
+        inbox.receive(self.path, "edited-handbook", edited)
+        self.assertIsNone(inbox.preview_projection_echo(self.path, "edited-handbook"))
+        request = reconciliation("edited-handbook", base_position=1, revision=1)
+        assertion, = request["analysis"]["assertions"]
+        assertion.update(text=changed, evidence=[{"source": "edited-handbook", "quote": changed}])
+        prepared = inbox.prepare_batch(self.path, ["edited-handbook"])
+        physical = self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "derived projections cannot corroborate canonical claims"):
+            inbox.inspect_batch(self.path, prepared, {k: request[k] for k in ("patch", "analysis", "route")})
+        self.assertEqual(self.path.read_bytes(), physical)
+        self.assertEqual(inbox.source_usage(self.path, "edited-handbook")["status"], "pending")
+        self.assertEqual(inbox.browse(self.path, "inventory")["claims"][0]["text"], SOURCE["text"])
+
+        # The separately received human correction is the new evidence, not the handbook.
+        note = {**SOURCE, "text": changed, "anchor": "fixture://lantern/correction",
+                "attributedTo": {"id": "fixture-inventory-lead", "label": "Inventory lead", "basis": "Synthetic notice author"}}
+        inbox.receive(self.path, "human-correction", note)
+        request = reconciliation("human-correction", base_position=1, revision=1)
+        corrected, = request["analysis"]["assertions"]
+        corrected.update(text=changed, evidence=[{"source": "human-correction", "quote": changed},
+                                                 {"source": "count-one", "quote": SOURCE["text"]}])
+        request["patch"]["operations"].append({"op": "retire", "id": "claim-count-one", "replacement": corrected["id"],
+                                                 "reason": "Record the human correction and preserve the original citation."})
+        reviewed = inbox.inspect_batch(self.path, inbox.prepare_batch(self.path, ["human-correction"]),
+                                       {k: request[k] for k in ("patch", "analysis", "route")})
+        inbox.apply_batch(self.path, "record-human-correction", reviewed, inspection_sha256=reviewed["inspection_sha256"])
+        self.assertEqual(inbox.browse(self.path, "inventory")["claims"], [corrected])
+        self.assertEqual(inbox.show_source(self.path, "human-correction")["record"]["attributedTo"], note["attributedTo"])
+        self.assertEqual(inbox.evidence(self.path, "claim-count-one")["status"], "historical-claim")
+        self.assertIsNone(inbox.preview_projection_echo(self.path, "edited-handbook"))
+
+        # A new projection declaring the corrected source can be accounted for safely.
+        inbox.receive(self.path, "fresh-copy", {**edited, "anchor": "fixture://handbook/corrected",
+                                               "derivedFrom": ["human-correction"]})
+        echo = inbox.preview_projection_echo(self.path, "fresh-copy")
+        inbox.apply_batch(self.path, "process-fresh-copy", echo, inspection_sha256=echo["inspection_sha256"])
+        self.assertEqual(inbox.browse(self.path, "inventory")["claims"], [corrected])
+        copy = inbox.source_usage(self.path, "fresh-copy", processing_history=True)
+        self.assertEqual((copy["active"], copy["historical"]), ([], []))
+        basis, = copy["effective_processing"]["basis"]["citations"]
+        self.assertEqual(basis["source_id"], "human-correction")
+        self.assertEqual(inbox.source_usage(self.path, "edited-handbook")["status"], "pending")
+
     def test_inspect_batch_rehearses_processing_only_recovery(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

@@ -1493,8 +1493,13 @@ Run `duplicates --query 'lanterns one silver bronze' --scope inventory
 --result-budget 1 --output FILE` to record the first ungrouped hits on each
 side of the preview. `displaced_hit_ids` lists hits that move below the budget
 but still match. The full comparison still lists `lost_hit_ids` separately.
-The budget is a review aid, not a reason to accept or reject the patch, and
-does not change the commit request.
+`grouped_before` shows the same budget on the current hits with exact grouping
+and no write. `same_ordered_records_as_after` compares those records with the
+ungrouped after results, ignoring IDs but retaining scope, wording, attribution,
+and ordered citations. The two-result lantern fixture agrees; the one-result
+ranking counterexample does not. This equality test says nothing about other
+queries, unshown results, or reader effort. The budget does not change the
+commit request.
 
 Add `--citation-supersets` to `duplicates` for an offline preview that also
 considers claims identical apart from ID and citations. A survivor must already

@@ -190,12 +190,23 @@ def inspect(path, raw, *, prepared=None, query=None, scope=None):
 
 
 def _budget_summary(comparison, limit):
-    before, after = ([hit["claim"]["id"] for hit in comparison[side]["hits"]] for side in ("before", "after"))
-    before_top, after_top = before[:limit], after[:limit]
-    displaced = set(after[limit:])
+    before, after = (comparison[side]["hits"] for side in ("before", "after"))
+
+    def ids(rows):
+        return [hit["claim"]["id"] for hit in rows]
+
+    def records(rows):
+        return [wb.claim_record_key(hit["claim"]) for hit in rows]
+
+    before_top, after_top = ids(before[:limit]), ids(after[:limit])
+    grouped = wb.group_exact_hits(before)[:limit]
+    displaced = set(ids(after[limit:]))
     return {"limit": limit, "before_hit_ids": before_top, "after_hit_ids": after_top,
             "displaced_hit_ids": [key for key in before_top if key in displaced],
-            "boundary": "Ungrouped lexical results. Displaced hits still match below the budget; this is not a meaning judgment."}
+            "grouped_before": {"hit_ids": ids(grouped),
+                               "same_ordered_records_as_after": records(grouped) == records(after[:limit])},
+            "boundary": "Before and after IDs are ungrouped. The grouped baseline changes no claims. "
+                        "Record equality ignores IDs but includes citations; it does not establish a meaning or utility judgment."}
 
 
 def inspect_snapshot(saved, raw, *, prepared=None, query=None, scope=None, result_budget=None):

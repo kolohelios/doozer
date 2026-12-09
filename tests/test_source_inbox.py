@@ -495,6 +495,74 @@ class SourceInboxTests(unittest.TestCase):
             inbox.compare_sources(self.path, "count-one", "count-two", check_citations=True)
         self.assertEqual(self.path.read_bytes(), physical)
 
+    def test_retained_quote_does_not_establish_unchanged_scope(self):
+        sentence = "Use the east counter."
+        original = {**SOURCE, "text": "For all returned frames:\n" + sentence}
+        revised_text = "For yellow-labelled returns only:\n" + sentence + "\nAll other returns go to the workroom."
+        revised_bytes = revised_text.encode()
+        revised = {**original, "text": revised_text, "excerpts": [
+            {"startByte": 128, "endByte": 128 + len(revised_bytes), "text": revised_text,
+             "sha256": hashlib.sha256(revised_bytes).hexdigest()}]}
+        inbox.receive(self.path, "old-route", original)
+        request = reconciliation("old-route")
+        claim, = request["analysis"]["assertions"]
+        claim.update(text="All returned frames go to the east counter.", evidence=[{"source": "old-route", "quote": sentence}])
+        inbox.commit(self.path, "record-old-route", **request)
+        inbox.receive(self.path, "new-route", revised)
+        physical = self.path.read_bytes()
+        comparison = inbox.compare_sources(self.path, "old-route", "new-route", citations_only=True, pending_after=True)
+        check = comparison["version_quote_check"]
+        row, = check["claims"]
+        self.assertEqual((row["checked_quotes"], row["not_observed_quotes"]), (1, 0))
+        self.assertIn("not support or supersession", check["boundary"])
+        self.assertNotIn("after_source_record_sha256", check)
+
+        # The exact sentence passes a citation check even for the unsupported, broader reading.
+        wrong = reconciliation("new-route", base_position=1, revision=1)
+        broad, = wrong["analysis"]["assertions"]
+        broad.update(text=claim["text"], evidence=[{"source": "new-route", "quote": sentence}])
+        prepared = inbox.prepare_batch(self.path, ["new-route"])
+        inspected = inbox.inspect_batch(self.path, prepared, {key: wrong[key] for key in ("patch", "analysis", "route")})
+        self.assertEqual(inspected["status"], "inspected-in-isolated-copy")
+        self.assertEqual(inspected["semantic_judgment"], "not-evaluated")
+        # Never apply the control: the retained qualifier excludes an unlabelled frame.
+        self.assertEqual(inbox.browse(self.path, "inventory")["claims"], [claim])
+        self.assertEqual(inbox.source_usage(self.path, "new-route")["status"], "pending")
+        self.assertEqual(inbox.evidence(self.path, claim["id"])["citations"][0]["source"], "old-route")
+        self.assertEqual(self.path.read_bytes(), physical)
+
+        # Review the retained context, not just the matching sentence.
+        yellow_quote = revised_text.rsplit("\n", 1)[0]
+        yellow = {**claim, "id": "yellow-route", "text": yellow_quote, "scope": "yellow-labelled frame returns",
+                  "evidence": [{"source": "new-route", "quote": yellow_quote}, *claim["evidence"]]}
+        other = {**claim, "id": "other-route", "text": "Returned frames without a yellow label go to the workroom.",
+                 "scope": "frame returns without yellow labels", "evidence": [{"source": "new-route", "quote": revised_text}]}
+        reviewed = {"route": {"action": "analyze"}, "analysis": {"assertions": [yellow, other]},
+                    "patch": {"baseRevision": 1, "rationale": "Distinguish the two routes in the revised notice.",
+                              "operations": [{"op": "add", "assertion": row} for row in (yellow, other)] + [
+                                  {"op": "retire", "id": claim["id"], "replacement": yellow["id"],
+                                   "reason": "Retain access to the old wording without extending the new rule."}],
+                              "accounting": {"new-route": {"mode": "represented", "claims": [yellow["id"], other["id"]],
+                                                           "reason": "Both routes cite the revised passage."}}}}
+        report = inbox.inspect_batch(self.path, prepared, reviewed)
+        applied = inbox.apply_batch(self.path, "record-scoped-correction", report, inspection_sha256=report["inspection_sha256"])
+        self.assertEqual(inbox.browse(self.path, "inventory")["claims"], [])
+        self.assertEqual(inbox.browse(self.path, yellow["scope"])["claims"], [yellow])
+        self.assertEqual(inbox.browse(self.path, other["scope"])["claims"], [other])
+        self.assertEqual(inbox.browse(self.path, "inventory", at_position=1)["claims"], [claim])
+        self.assertEqual(inbox.discover(self.path, "east counter", scope="inventory")["hits"], [])
+        trail = inbox.evidence(self.path, claim["id"], locate_quotes=True, follow_reference=True)
+        self.assertEqual((trail["status"], trail["claim"]), ("historical-claim", claim))
+        self.assertEqual(trail["reference_path"], [claim["id"], yellow["id"]])
+        self.assertEqual(trail["resolved_reference"]["claim"], yellow)
+        for result, expected in ((trail, sentence), (trail["resolved_reference"], yellow_quote),
+                                 (inbox.evidence(self.path, other["id"], locate_quotes=True), revised_text)):
+            citation = result["citations"][0]
+            location, = citation["quote_locations"]["matches"]
+            span = inbox.source_span(self.path, citation["source"], start=location["startByte"], end=location["endByte"],
+                                     expected_source_record_sha256=citation["source_record_sha256"], at_position=applied["position"])
+            self.assertEqual((span["status"], span["quote"]), ("source-span", expected))
+
     def test_batch_receipts_survive_lost_acknowledgment_and_redelivery(self):
         records = [{"source_id": key, "source": SOURCE} for key in ("later", "earlier")]
         artifact = self.path.with_suffix(".json")

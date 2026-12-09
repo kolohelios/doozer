@@ -1117,6 +1117,16 @@ The same anchor and processing checks still apply. A processed match can be
 opened in its original-document byte coordinates; a pending comparison has
 no openable ranges or record hash.
 
+The [scope counterexample](../tests/test_source_inbox.py) keeps the sentence
+`Use the east counter.` byte-identical while narrowing it to yellow-labelled
+returns. The quote check finds the sentence, and the mechanical inspector
+accepts a proposed broad claim citing it. The retained qualifier refutes that
+claim for other returns, so the test never applies it. The reviewed control
+records the east counter for yellow-labelled returns and the workroom for
+all other returns. The old broad claim stays inspectable with its original
+citation, but its redirect does not make the narrower rule an answer under
+the old scope. All three quotations reopen from their original source records.
+
 Watch two synthetic file versions go through intake and authored reconciliation:
 
 ```sh

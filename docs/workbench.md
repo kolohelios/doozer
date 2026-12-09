@@ -1327,6 +1327,15 @@ stays pending and the saved inspection cannot apply. Restore makes it eligible
 for a **fresh** preview; replay of the correction makes it ineligible again.
 A whole rendered handbook is not an exact sentence echo and does not qualify.
 
+A second regression holds changed handbook text pending and rejects a patch
+that cites the projection as new evidence. A separately received, attributed
+correction supports the authored update; the original quotation and claim
+history stay accessible. A new exact projection can then be processed against
+that correction only when it declares the corrected source as its input. The
+old edited artifact remains pending, even though its wording now matches.
+Recorded attribution is not authentication, and this is not automatic edit
+extraction or approval.
+
 To watch the whole handoff on a disposable synthetic inbox:
 
 ```sh

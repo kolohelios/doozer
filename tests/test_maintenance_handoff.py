@@ -518,7 +518,8 @@ class MaintenanceHandoffTests(unittest.TestCase):
 
         physical = self.path.read_bytes()
         artifact = self.path.with_suffix(".inspection.json")
-        args = ["--db", str(self.path), "duplicates", "--query", query, "--scope", scope, "--output", str(artifact)]
+        args = ["--db", str(self.path), "duplicates", "--query", query, "--scope", scope,
+                "--result-budget", str(budget), "--output", str(artifact)]
         with redirect_stdout(io.StringIO()):
             self.assertEqual(handoff.main(args), 0)
         self.assertEqual(self.path.read_bytes(), physical)
@@ -539,6 +540,8 @@ class MaintenanceHandoffTests(unittest.TestCase):
                                          "--group-exact", "--match-details", "--at-position", "2", "--limit", "2"]), 0)
         grouped = json.loads(output.getvalue())
         self.assertEqual([row["claim"] for row in grouped["hits"]], prefix(comparison["after"]))
+        self.assertEqual(comparison["result_budget"]["grouped_before"], {
+            "hit_ids": [row["claim"]["id"] for row in grouped["hits"]], "same_ordered_records_as_after": True})
         self.assertEqual((grouped["hit_limit"], grouped["matching_hits"], grouped["truncated"],
                           grouped["ungrouped_hit_count"]), (2, 2, False, 3))
         plain = inbox.discover(self.path, query, scope=scope, limit=budget, at_position=2)
@@ -614,6 +617,7 @@ class MaintenanceHandoffTests(unittest.TestCase):
         window = comparison["result_budget"]
         self.assertEqual((window["limit"], window["before_hit_ids"], window["after_hit_ids"], window["displaced_hit_ids"]),
                          (budget, [distinct["id"]], [original["id"]], [distinct["id"]]))
+        self.assertEqual(window["grouped_before"], {"hit_ids": [distinct["id"]], "same_ordered_records_as_after": False})
         self.assertEqual({k: v for k, v in comparison.items() if k != "result_budget"}, plain["inspection"]["reader_comparison"])
         self.assertEqual([(row["claim"]["id"], row["score"]) for row in comparison["before"]["hits"]],
                          [(distinct["id"], 2), (original["id"], 2), (duplicate["id"], 2)])

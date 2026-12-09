@@ -543,7 +543,8 @@ def claim_record_key(claim, *, ignore_evidence=False):
                       sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
-def _group_exact_hits(hits):
+def group_exact_hits(hits):
+    """Group already-ranked exact hits without pooling scores or reordering groups."""
     groups = {}
     for hit in hits:
         key = claim_record_key(hit["claim"])
@@ -586,7 +587,7 @@ def discover(state, query, *, scope=None, match_details=False, group_exact=False
                 }
             hits.append(hit)
     ranked = sorted(hits, key=lambda item: (-item["score"], item["claim"]["id"]))
-    rows = _group_exact_hits(ranked) if group_exact else ranked
+    rows = group_exact_hits(ranked) if group_exact else ranked
     return {
         "revision": state["revision"],
         "pending": sorted(set(state["received"]) - set(state["processed"])),

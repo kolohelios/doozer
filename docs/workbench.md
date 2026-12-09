@@ -1100,8 +1100,11 @@ Inspection also reports which active claims quote the before version and how man
 those quotes are absent verbatim from the after version. Use
 `compare-sources --check-citations` for the same read-only check without a patch.
 The check examines up to 64 distinct quotes per comparison (counted per claim)
-and reports truncation. Literal matches do not establish support, and missing
-matches do not invalidate citations to the earlier version.
+and reports truncation. For a processed after record, it also reports the
+record hash and byte ranges for matching quotes. Use the after ID, hash,
+range, and reported position with `source-span`. A pending comparison reports
+counts but does not offer openable ranges. Literal matches do not establish
+support, and missing matches do not invalidate citations to the earlier version.
 Watch two synthetic file versions go through intake and authored reconciliation:
 
 ```sh

@@ -1093,7 +1093,9 @@ def _compare_source_text(state, before_id, after_id, *, pending_after):
 
 def _version_quote_check(state, before_id, after_id):
     """Check whether active claims' literal before-source quotes occur in the after text."""
-    after_text = state["received"][after_id]["text"]  # Caller has rejected excerpt sets.
+    after = state["received"][after_id]  # Caller has rejected excerpt sets.
+    after_text = after["text"]
+    locate = after_id in state["processed"]
     rows = []
     checked = 0
     truncated = False
@@ -1102,13 +1104,20 @@ def _version_quote_check(state, before_id, after_id):
         remaining = MAX_VERSION_QUOTE_CHECKS - checked
         selected = quotes[:remaining]
         if selected:
-            rows.append({"claim_id": key, "scope": claim["scope"], "checked_quotes": len(selected),
-                         "missing_quotes": sum(quote not in after_text for quote in selected)})
+            present = [quote for quote in selected if quote in after_text]
+            row = {"claim_id": key, "scope": claim["scope"], "checked_quotes": len(selected),
+                   "missing_quotes": len(selected) - len(present)}
+            if locate:
+                row["after_quote_locations"] = [
+                    {"quote_sha256": hashlib.sha256(quote.encode()).hexdigest(), **wb.quote_locations(after, quote)}
+                    for quote in present]
+            rows.append(row)
             checked += len(selected)
         if len(quotes) > remaining:
             truncated = True
             break
     return {"claims": rows, "truncated": truncated,
+            **({"after_source_record_sha256": source_record_digest(after_id, after)} if locate else {}),
             "boundary": "Literal occurrence only, not support or supersession. Existing citations are unchanged."}
 
 

@@ -136,8 +136,18 @@ def _ordered_subset(citations, available):
     return all(any(candidate == citation for candidate in remaining) for citation in citations)
 
 
-def preview_duplicates(path, *, citation_supersets=False, query=None, scope=None):
+def _check_result_budget(query, limit):
+    if limit is None:
+        return
+    if type(limit) is not int or not 1 <= limit <= 64:
+        raise ValueError("result budget must be between 1 and 64")
+    if query is None or not wb.discovery_terms(query):
+        raise ValueError("result budget requires a nonempty lexical query")
+
+
+def preview_duplicates(path, *, citation_supersets=False, query=None, scope=None, result_budget=None):
     """Inspect exact duplicates or opt in to existing ordered citation supersets."""
+    _check_result_budget(query, result_budget)
     saved = inbox.snapshot(path)
     state = saved["state"]
     groups = {}
@@ -171,14 +181,25 @@ def preview_duplicates(path, *, citation_supersets=False, query=None, scope=None
              "rationale": ("Retire identical assertions whose exact citations are carried in order by surviving claims."
                            if citation_supersets else
                            "Retire exact duplicate active records without changing wording, scope, attribution, or citations.")}
-    return inspect_snapshot(saved, json.dumps(patch, allow_nan=False).encode(), query=query, scope=scope)
+    return inspect_snapshot(saved, json.dumps(patch, allow_nan=False).encode(), query=query, scope=scope,
+                            result_budget=result_budget)
 
 
 def inspect(path, raw, *, prepared=None, query=None, scope=None):
     return inspect_snapshot(inbox.snapshot(path), raw, prepared=prepared, query=query, scope=scope)
 
 
-def inspect_snapshot(saved, raw, *, prepared=None, query=None, scope=None):
+def _budget_summary(comparison, limit):
+    before, after = ([hit["claim"]["id"] for hit in comparison[side]["hits"]] for side in ("before", "after"))
+    before_top, after_top = before[:limit], after[:limit]
+    displaced = set(after[limit:])
+    return {"limit": limit, "before_hit_ids": before_top, "after_hit_ids": after_top,
+            "displaced_hit_ids": [key for key in before_top if key in displaced],
+            "boundary": "Ungrouped lexical results. Displaced hits still match below the budget; this is not a meaning judgment."}
+
+
+def inspect_snapshot(saved, raw, *, prepared=None, query=None, scope=None, result_budget=None):
+    _check_result_budget(query, result_budget)
     if len(raw) > inbox.MAX_COMMIT_BYTES:
         raise ValueError("saved patch exceeds local byte bound")
     proposal = proposer.parse_proposal(raw, max_depth=64)
@@ -208,6 +229,8 @@ def inspect_snapshot(saved, raw, *, prepared=None, query=None, scope=None):
               "implementation_sha256": implementation()}
     if query is not None or scope is not None:
         frozen["reader_comparison"] = wb.compare_reader_views(before, after, query, scope=scope)
+    if result_budget is not None:
+        frozen["reader_comparison"]["result_budget"] = _budget_summary(frozen["reader_comparison"], result_budget)
     if prepared is not None:
         frozen["preparation_sha256"] = prepared["preparation_sha256"]
         frozen["proposal"] = proposal
@@ -264,6 +287,7 @@ def main(argv=None):
     duplicates.add_argument("--output", required=True, help="New inspection artifact if duplicates are found")
     duplicates.add_argument("--citation-supersets", action="store_true", help="Also compare ordered citations of identical assertions")
     duplicates.add_argument("--query", help="Compare local lexical search before and after cleanup")
+    duplicates.add_argument("--result-budget", type=int, help="Show displacement within the first 1–64 ungrouped hits; requires --query")
     duplicates.add_argument("--scope", help="Compare this exact scope, optionally filtered by --query")
     compact = modes.add_parser("compact-duplicates", help="Commit one bounded cleanup of exact duplicate active records")
     compact.add_argument("--max-retirements", type=int, required=True, help="Refuse cleanup if more records would be retired")
@@ -288,8 +312,11 @@ def main(argv=None):
         report = prepare(args.db)
         digest_key = "preparation_sha256"
     elif args.mode == "duplicates":
-        report = preview_duplicates(args.db, citation_supersets=args.citation_supersets,
-                                    query=args.query, scope=args.scope)
+        try:
+            report = preview_duplicates(args.db, citation_supersets=args.citation_supersets,
+                                        query=args.query, scope=args.scope, result_budget=args.result_budget)
+        except ValueError as error:
+            duplicates.error(str(error))
         if report is None:
             print("No matching active records; no inspection file written." if args.citation_supersets else
                   "No exact duplicate active records; no inspection file written.")

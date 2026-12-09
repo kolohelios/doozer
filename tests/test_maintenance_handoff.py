@@ -469,6 +469,10 @@ class MaintenanceHandoffTests(unittest.TestCase):
         inspected = report["inspection"]
         self.assertEqual([(op["id"], op["replacement"]) for op in inspected["request"]["patch"]["operations"]],
                          [(copy["id"], original["id"]) for copy in copies])
+        groups = inbox.discover(self.path, "lanterns", group_exact=True)["hits"]
+        self.assertEqual({row["claim"]["id"] for row in groups}, {claim["id"] for claim in [original, *near]})
+        matched, = (row["also_matched"] for row in groups if row["also_matched"])
+        self.assertEqual([row["claim_id"] for row in matched], [claim["id"] for claim in copies])
         self.assertEqual(inspected["scope_impact"]["lost_active_scopes"], [])
         self.assertEqual(self.path.read_bytes(), physical)
         with self.assertRaisesRegex(ValueError, "exceed the supplied limit"):
@@ -530,6 +534,19 @@ class MaintenanceHandoffTests(unittest.TestCase):
         self.assertEqual(prefix(comparison["before"]), [original, duplicate])
         self.assertEqual(comparison["before"]["hits"][2]["claim"], distinct)
         self.assertEqual(prefix(comparison["after"]), [original, distinct])
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "discover", "--query", query, "--scope", scope,
+                                         "--group-exact", "--match-details", "--at-position", "2"]), 0)
+        grouped = json.loads(output.getvalue())
+        self.assertEqual(prefix(grouped), prefix(comparison["after"]))
+        self.assertEqual(grouped["ungrouped_hit_count"], 3)
+        matched, = grouped["hits"][0]["also_matched"]
+        self.assertEqual((matched["claim_id"], matched["score"], matched["historical_matches"]), (duplicate["id"], 1, []))
+        self.assertEqual(matched["match_details"]["current"]["text"], ["lanterns"])
+        only_id, = inbox.discover(self.path, "duplicate", group_exact=True)["hits"]
+        self.assertEqual((only_id["claim"], only_id["also_matched"]), (duplicate, []))
+        self.assertEqual(inbox.evidence(self.path, duplicate["id"])["status"], "active-claim")
+        self.assertEqual(self.path.read_bytes(), physical)
         self.assertEqual(comparison["lost_hit_ids"], [duplicate["id"]])
         self.assertEqual(comparison["historical_access"], [
             {"claim_id": duplicate["id"], "current_reference": {"id": original["id"], "scope": scope}}])

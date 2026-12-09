@@ -142,10 +142,8 @@ def preview_duplicates(path, *, citation_supersets=False, query=None, scope=None
     state = saved["state"]
     groups = {}
     operations = []
-    excluded = {"id", "evidence"} if citation_supersets else {"id"}
     for key, claim in sorted(state["claims"].items()):
-        payload = json.dumps({field: value for field, value in claim.items() if field not in excluded},
-                             sort_keys=True, separators=(",", ":"), allow_nan=False)
+        payload = wb.claim_record_key(claim, ignore_evidence=citation_supersets)
         groups.setdefault(payload, []).append(key)
     for keys in groups.values():
         if len(keys) == 1:

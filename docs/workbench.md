@@ -1465,9 +1465,17 @@ the first two `lanterns` hits originally repeat the same instruction. The
 chooser retires only the duplicate, bringing the unchanged instruction to
 count cracked lanterns separately into those first two hits. Its exact
 citation remains accessible, as does the retired ID. Restore recovers the
-original result list, and replay recovers the shorter one. This is a fixed
-result-budget check under the existing ranker, not a measure of reader
-speed or evidence that paraphrase retirement is safe.
+original result list, and replay recovers the shorter one.
+
+`discover --query 'lanterns' --scope inventory --group-exact` reaches the same
+first two instructions in this fixture without retiring anything. It groups
+only matched records identical apart from ID. The first ranked hit represents
+the group; `also_matched` keeps the other IDs, scores, and historical matches,
+plus per-member details if requested. A query that only matches one ID still
+returns that ID. Grouping neither combines scores nor hides records with
+different wording, scope, attribution, or ordered citations. This is a fixed
+result-budget check, not a measure of reader speed or evidence that paraphrase
+retirement is safe.
 
 Add `--citation-supersets` to `duplicates` for an offline preview that also
 considers claims identical apart from ID and citations. A survivor must already

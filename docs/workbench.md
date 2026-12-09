@@ -2188,6 +2188,10 @@ Omit the time to show both routes. Optionally read the saved seed with
 `--db runs/booking-a-seed.sqlite`; otherwise the command reconstructs it in
 memory. The authored grouping and applicability are pinned to this exact
 snapshot. A changed snapshot is refused, not silently assigned the same rules.
+To inspect the old card in a changed inbox, use `--db PATH --at-position 1`.
+This requires the exact reviewed reconciliation prefix and labels the result
+`historical-booking-card`. It does not reconstruct intake, show pending text,
+or fall back to the old card when a live read fails.
 Each row shows the source anchors, literal quotations and byte ranges, and which
 active claims supply them. It is a projection, not a claim or independent source.
 No model calls, intake, commits, or cache refresh are involved.

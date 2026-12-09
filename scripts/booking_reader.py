@@ -49,6 +49,14 @@ def card(state, *, booking="unpaid", minutes=None):
     return {**result, "status": "scoped-guidance"}
 
 
+def historical_card(path, at_position, *, booking="unpaid", minutes=None):
+    if type(at_position) is not int or at_position != 1:
+        raise ValueError("historical card requires reconciliation position 1 of the reviewed booking-a seed")
+    state, positions = inbox._reader_state(path, at_position)
+    return {**card(state, booking=booking, minutes=minutes), "kind": "historical-booking-card", "positions": positions,
+            "position_boundary": "Recorded reconciliation prefix only; historical intake is unknown. Not current guidance."}
+
+
 def alternative(state, *, recorded=False):
     """Construct in-memory controls; neither is written to the input inbox."""
     if recorded:
@@ -115,16 +123,22 @@ def compare(state):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db", help="Read an existing exact booking-a seed instead of reconstructing the fixture in memory")
+    parser.add_argument("--db", help="Read an existing inbox instead of reconstructing the reviewed fixture in memory")
+    parser.add_argument("--at-position", type=int, help="Open the historical card at the exact reviewed prefix (requires --db)")
     parser.add_argument("--booking", choices=("paid", "unpaid"))
     parser.add_argument("--minutes", type=int, help="Whole minutes before the session starts; omit to show both routes")
     parser.add_argument("--compare", action="store_true", help="Compare four views using the frozen task walk-through")
     args = parser.parse_args(argv)
-    if args.compare and (args.booking or args.minutes is not None):
-        parser.error("--compare does not select an individual booking or time")
+    if args.compare and (args.booking or args.minutes is not None or args.at_position is not None):
+        parser.error("--compare does not select an individual booking, time, or historical position")
+    if args.at_position is not None and args.db is None:
+        parser.error("--at-position requires --db")
     try:
-        state = read_seed(args.db)
-        result = compare(state) if args.compare else card(state, booking=args.booking or "unpaid", minutes=args.minutes)
+        if args.at_position is not None:
+            result = historical_card(args.db, args.at_position, booking=args.booking or "unpaid", minutes=args.minutes)
+        else:
+            state = read_seed(args.db)
+            result = compare(state) if args.compare else card(state, booking=args.booking or "unpaid", minutes=args.minutes)
     except ValueError as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, allow_nan=False))

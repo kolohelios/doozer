@@ -2212,6 +2212,15 @@ against the originals still involves two distinct documents. This is an authored
 task walk-through with known scope and time inputs, not a measured reader study,
 a general retrieval improvement, or a test of automatic grouping.
 
+A separate [two-row regression](../tests/test_booking_reader.py) checks the
+actual prefix for `booking portal more than 30 minutes`. Plain and exact-grouped
+search both show two portal claims and leave the desk instruction below the
+cutoff. The reviewed card shows both routes in two rows, with both original
+portal citations and the separate desk citation. The test opens all three
+passages at the pinned position and checks the 31/30-minute boundary and the
+unsupported paid case. No claims are retired. The card uses known scope and
+reviewed conditions, not inferred query intent or automatic paraphrase grouping.
+
 #### Automatic grouping under a narrow input contract
 
 Can a read-only view derive groups without a card authored for each case, and

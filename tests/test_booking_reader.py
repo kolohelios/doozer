@@ -37,6 +37,42 @@ class BookingReaderTests(unittest.TestCase):
         self.assertEqual(paid["rows"], [])
         self.assertEqual(state, before)
 
+    def test_grouped_card_keeps_both_routes_and_disjoint_citations_at_same_budget(self):
+        query, budget = "booking portal more than 30 minutes", 2
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "booking.sqlite"
+            inbox_trial.seed(path, "booking-a")
+            physical = path.read_bytes()
+            plain = inbox.discover(path, query, scope=reader.SCOPE, limit=budget)
+            exact = inbox.discover(path, query, scope=reader.SCOPE, group_exact=True, limit=budget)
+            for result in (plain, exact):
+                self.assertEqual([hit["claim"]["id"] for hit in result["hits"]], list(reader.PORTAL))
+                self.assertTrue(result["truncated"])
+            self.assertTrue(all(not hit["also_matched"] for hit in exact["hits"]))
+
+            state = reader.read_seed(path)
+            reviewed = reader.card(state)
+            self.assertEqual(len(reviewed["rows"]), budget)
+            portal, desk = reviewed["rows"]
+            self.assertEqual((portal["representative_claim_id"], desk["representative_claim_id"]),
+                             (reader.PORTAL[1], reader.DESK))
+            self.assertEqual(reader.card(state, minutes=31)["rows"], [portal])
+            self.assertEqual(reader.card(state, minutes=30)["rows"], [desk])
+            self.assertIn("Do not change it in the booking portal", desk["guidance"])
+            self.assertEqual(reader.card(state, booking="paid", minutes=31)["status"], "not-established-in-this-snapshot")
+            for row, members in ((portal, reader.PORTAL), (desk, (reader.DESK,))):
+                self.assertEqual([citation["claim_id"] for citation in row["citations"]], list(members))
+                for citation, key in zip(row["citations"], members, strict=True):
+                    source_id = citation["source"]
+                    span, = citation["quote_locations"]["matches"]
+                    original = inbox.source_span(path, source_id, start=span["startByte"], end=span["endByte"],
+                                                 expected_source_record_sha256=inbox.source_record_digest(source_id, state["received"][source_id]),
+                                                 at_position=reviewed["reconciliation_position"])
+                    self.assertEqual((original["status"], original["quote"]), ("source-span", citation["quote"]))
+                    self.assertEqual(inbox.evidence(path, key)["status"], "active-claim")
+            self.assertEqual({cite["source"] for cite in portal["citations"]}, {"guide", "notice"})
+            self.assertEqual(path.read_bytes(), physical)
+
     def test_changed_snapshot_does_not_inherit_authored_applicability(self):
         state = reader.read_seed()
         state["claims"]["desk-cutoff"]["text"] = "Use the booking portal even at the cutoff."

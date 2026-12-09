@@ -555,7 +555,9 @@ def _group_exact_hits(hits):
     return list(groups.values())
 
 
-def discover(state, query, *, scope=None, match_details=False, group_exact=False):
+def discover(state, query, *, scope=None, match_details=False, group_exact=False, limit=None):
+    if limit is not None and (type(limit) is not int or not 1 <= limit <= 64):
+        raise ValueError("claim search limit must be between 1 and 64")
     terms = discovery_terms(query)
 
     def matching_fields(key, claim):
@@ -584,6 +586,7 @@ def discover(state, query, *, scope=None, match_details=False, group_exact=False
                 }
             hits.append(hit)
     ranked = sorted(hits, key=lambda item: (-item["score"], item["claim"]["id"]))
+    rows = _group_exact_hits(ranked) if group_exact else ranked
     return {
         "revision": state["revision"],
         "pending": sorted(set(state["received"]) - set(state["processed"])),
@@ -594,7 +597,9 @@ def discover(state, query, *, scope=None, match_details=False, group_exact=False
                         if match_details else {}),
                      **({"exact_scope": scope, "scope_boundary": "Scope selection does not infer applicability or supersession."}
                         if scope is not None else {})},
-        "hits": _group_exact_hits(ranked) if group_exact else ranked,
+        "hits": rows[:limit],
+        **({"hit_limit": limit, "matching_hits": len(rows), "truncated": len(rows) > limit}
+           if limit is not None else {}),
         **({"ungrouped_hit_count": len(ranked),
             "grouping_boundary": "Only matched records identical apart from ID are grouped. No records were retired."}
            if group_exact else {}),

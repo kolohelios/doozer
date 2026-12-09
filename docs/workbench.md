@@ -1467,15 +1467,19 @@ count cracked lanterns separately into those first two hits. Its exact
 citation remains accessible, as does the retired ID. Restore recovers the
 original result list, and replay recovers the shorter one.
 
-`discover --query 'lanterns' --scope inventory --group-exact` reaches the same
-first two instructions in this fixture without retiring anything. It groups
+`discover --query 'lanterns' --scope inventory --group-exact --limit 2` reaches
+the same first two instructions in this fixture without retiring anything. It groups
 only matched records identical apart from ID. The first ranked hit represents
 the group; `also_matched` keeps the other IDs, scores, and historical matches,
 plus per-member details if requested. A query that only matches one ID still
 returns that ID. Grouping neither combines scores nor hides records with
-different wording, scope, attribution, or ordered citations. This is a fixed
-result-budget check, not a measure of reader speed or evidence that paraphrase
-retirement is safe.
+different wording, scope, attribution, or ordered citations. The optional
+`--limit` takes 1–64 and caps result rows after ranking and grouping, not
+members per group. `matching_hits` counts rows before the limit; `truncated`
+flags omitted rows. With grouping, `ungrouped_hit_count` also counts individual
+matches before grouping. Omitting `--limit` leaves the existing output
+unbounded. This is a fixed result-budget check, not a measure of reader speed
+or evidence that paraphrase retirement is safe.
 
 Add `--citation-supersets` to `duplicates` for an offline preview that also
 considers claims identical apart from ID and citations. A survivor must already

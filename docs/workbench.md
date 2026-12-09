@@ -1489,6 +1489,13 @@ The bronze instruction moves out of the first result despite remaining active
 with its original citation. Grouping and retirement are not interchangeable for
 bounded discovery, even when neither loses claim content.
 
+Run `duplicates --query 'lanterns one silver bronze' --scope inventory
+--result-budget 1 --output FILE` to record the first ungrouped hits on each
+side of the preview. `displaced_hit_ids` lists hits that move below the budget
+but still match. The full comparison still lists `lost_hit_ids` separately.
+The budget is a review aid, not a reason to accept or reject the patch, and
+does not change the commit request.
+
 Add `--citation-supersets` to `duplicates` for an offline preview that also
 considers claims identical apart from ID and citations. A survivor must already
 carry every exact source-and-quote pair from the retired claim in the same

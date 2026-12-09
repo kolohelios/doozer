@@ -596,9 +596,25 @@ class MaintenanceHandoffTests(unittest.TestCase):
         hit, = grouped["hits"]
         self.assertEqual((hit["claim"], hit["score"], grouped["matching_hits"], grouped["truncated"]),
                          (distinct, 2, 2, True))
-        preview = handoff.preview_duplicates(self.path, query=query, scope=scope)
+        plain = handoff.preview_duplicates(self.path, query=query, scope=scope)
+        with self.assertRaisesRegex(ValueError, "requires a nonempty lexical query"):
+            handoff.preview_duplicates(self.path, scope=scope, result_budget=budget)
+        with self.assertRaisesRegex(ValueError, "result budget must be between 1 and 64"):
+            handoff.preview_duplicates(self.path, query=query, result_budget=0)
+        artifact = self.path.with_suffix(".inspection.json")
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(handoff.main(["--db", str(self.path), "duplicates", "--query", query, "--scope", scope,
+                                           "--result-budget", str(budget), "--output", str(artifact)]), 0)
+        preview = json.loads(artifact.read_bytes())
+        self.assertEqual(output.getvalue().strip(), preview["inspection_sha256"])
+        self.assertEqual(preview["inspection"]["request"], plain["inspection"]["request"])
+        self.assertNotEqual(preview["inspection_sha256"], plain["inspection_sha256"])
         self.assertEqual(self.path.read_bytes(), physical)
         comparison = preview["inspection"]["reader_comparison"]
+        window = comparison["result_budget"]
+        self.assertEqual((window["limit"], window["before_hit_ids"], window["after_hit_ids"], window["displaced_hit_ids"]),
+                         (budget, [distinct["id"]], [original["id"]], [distinct["id"]]))
+        self.assertEqual({k: v for k, v in comparison.items() if k != "result_budget"}, plain["inspection"]["reader_comparison"])
         self.assertEqual([(row["claim"]["id"], row["score"]) for row in comparison["before"]["hits"]],
                          [(distinct["id"], 2), (original["id"], 2), (duplicate["id"], 2)])
         self.assertNotIn(distinct["id"], comparison["lost_hit_ids"])

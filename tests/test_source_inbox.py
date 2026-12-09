@@ -563,6 +563,41 @@ class SourceInboxTests(unittest.TestCase):
                                      expected_source_record_sha256=citation["source_record_sha256"], at_position=applied["position"])
             self.assertEqual((span["status"], span["quote"]), ("source-span", expected))
 
+        citation = trail["resolved_reference"]["citations"][0]
+        location, = citation["quote_locations"]["matches"]
+
+        def open_qualifier(position=None):
+            return inbox.source_span(self.path, citation["source"], start=location["startByte"], end=location["endByte"],
+                                     expected_source_record_sha256=citation["source_record_sha256"], at_position=position)
+
+        restored = inbox.restore(self.path, "undo-scoped-correction", base_position=applied["position"], request={
+            "baseRevision": applied["revision"], "targetPosition": 1, "reason": "Check recovery of the original scope."})
+        live = inbox.browse(self.path, "inventory")
+        self.assertEqual((live["claims"], live["pending"]), ([claim], ["new-route"]))
+        self.assertEqual(inbox.browse(self.path, yellow["scope"])["claims"], [])
+        self.assertEqual(inbox.browse(self.path, other["scope"])["claims"], [])
+        held = open_qualifier()
+        self.assertEqual(held["status"], "pending")
+        self.assertNotIn("quote", held)
+        pinned = open_qualifier(applied["position"])
+        self.assertEqual((pinned["status"], pinned["quote"]), ("source-span", yellow_quote))
+        self.assertIsNone(pinned["positions"]["intake"])
+        pending_check = inbox.compare_sources(self.path, "old-route", "new-route", citations_only=True, pending_after=True)
+        self.assertEqual(pending_check["version_quote_check"], check)
+
+        inbox.replay(self.path, "replay-scoped-correction", base_position=restored["position"], journal_position=1,
+                     base_revision=restored["revision"])
+        self.assertEqual(inbox.browse(self.path, "inventory")["claims"], [])
+        self.assertEqual(inbox.browse(self.path, yellow["scope"])["claims"], [yellow])
+        self.assertEqual(inbox.browse(self.path, other["scope"])["claims"], [other])
+        replayed = inbox.evidence(self.path, claim["id"], locate_quotes=True, follow_reference=True)
+        self.assertEqual((replayed["claim"], replayed["reference_path"], replayed["citations"]),
+                         (claim, trail["reference_path"], trail["citations"]))
+        reopened = open_qualifier()
+        self.assertEqual((reopened["status"], reopened["quote"]), ("source-span", yellow_quote))
+        self.assertEqual(open_qualifier(applied["position"]), pinned)
+        self.assertEqual(inbox.evidence(self.path, broad["id"])["status"], "unknown-claim")
+
     def test_batch_receipts_survive_lost_acknowledgment_and_redelivery(self):
         records = [{"source_id": key, "source": SOURCE} for key in ("later", "earlier")]
         artifact = self.path.with_suffix(".json")

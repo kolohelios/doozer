@@ -1126,6 +1126,9 @@ records the east counter for yellow-labelled returns and the workroom for
 all other returns. The old broad claim stays inspectable with its original
 citation, but its redirect does not make the narrower rule an answer under
 the old scope. All three quotations reopen from their original source records.
+Restore shows the original route with the revised notice pending. The revised
+qualifier still opens at the pinned corrected position, but not in the live
+view until replay recovers the correction and both scoped routes.
 
 Watch two synthetic file versions go through intake and authored reconciliation:
 

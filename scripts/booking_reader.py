@@ -24,7 +24,9 @@ def read_seed(path=None):
 
 def citations(state, claim_id):
     trail = wb.claim_evidence(state, claim_id, locate_quotes=True)
-    return [{"claim_id": claim_id, **citation} for citation in trail["citations"]]
+    return [{"claim_id": claim_id, **citation,
+             "source_record_sha256": inbox.source_record_digest(citation["source"], state["received"][citation["source"]])}
+            for citation in trail["citations"]]
 
 
 def card(state, *, booking="unpaid", minutes=None):

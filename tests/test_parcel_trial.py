@@ -142,6 +142,14 @@ class ParcelTrialTests(unittest.TestCase):
             db = Path(directory) / "parcel.sqlite"
             checkpoint = inbox_trial.seed(db, "parcel-a")
             before = inbox.snapshot(db)["state"]
+            route_query = "sealed parcels no priority tag"
+            physical = db.read_bytes()
+            self.assertIsNone(handoff.preview_duplicates(db))
+            grouped = inbox.discover(db, route_query, scope=SCOPE, group_exact=True, limit=2)
+            self.assertEqual([(hit["claim"]["id"], hit["also_matched"]) for hit in grouped["hits"]],
+                             [("sealed-parcels", []), ("green-rack", [])])
+            self.assertEqual((grouped["ungrouped_hit_count"], grouped["matching_hits"], grouped["truncated"]), (3, 3, True))
+            self.assertEqual(db.read_bytes(), physical)
             inspected = inbox_trial.inspect(checkpoint, saved)
             self.assertEqual(inspected["status"], "applicable-in-isolated-copy")
             receipt = handoff.apply(db, "replay-saved-parcel", inspected, inspection_sha256=inspected["inspection_sha256"])
@@ -149,6 +157,10 @@ class ParcelTrialTests(unittest.TestCase):
 
             def read_trail():
                 physical = db.read_bytes()
+                both_routes = inbox.discover(db, route_query, scope=SCOPE, limit=2)
+                self.assertEqual([hit["claim"] for hit in both_routes["hits"]],
+                                 [before["claims"][key] for key in ("green-rack", "priority-handoff")])
+                self.assertFalse(both_routes["truncated"])
                 # “Place” only occurs in the retired paraphrase, not in the card.
                 args = ["--db", str(db), "discover", "--query", "place", "--scope", SCOPE, "--match-details"]
                 with redirect_stdout(io.StringIO()) as output:

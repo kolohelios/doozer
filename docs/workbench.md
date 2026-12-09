@@ -2070,6 +2070,23 @@ scope label, even though the active rack claim no longer contains the attendant
 instruction. This tests discovery after a recorded choice or authored control,
 not a new model result or a semantic validation gate.
 
+With the fixed query `sealed parcels no priority tag` and a two-result budget,
+exact grouping leaves the two rack paraphrases separate. The unchanged archived
+retirement instead surfaces the rack rule and the priority-tag exception. This
+case needs more than exact grouping to get that particular result; it does not
+establish that paraphrases can be retired in general. The checkout regression
+exercises both paths, and the separate offline probe is at
+`runs/parcel-grouped-control.9NRAn6/`.
+
+A separate probe at `runs/parcel-reviewed-group.CpeOH5/` kept both paraphrase
+claims active and displayed them as one row. It surfaced
+the same two route records as the archived retirement at that budget; a query
+for `place` still returned the paraphrase directly. The note was bound to the
+exact claim and source records. It refused the unreviewed priority pair even
+though it shared the citation, and refused the original pair after retirement.
+This is a local authored display control, not a production grouping mode or
+an automatic equivalence check.
+
 ### Held-out room booking pair: distinct citation paths
 
 The parcel test shared an exact quote. This follow-up asks whether the same

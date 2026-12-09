@@ -85,6 +85,46 @@ class BookingReaderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reader.card(reader.read_seed(), minutes=-1)
 
+    def test_historical_card_keeps_pinned_evidence_without_answering_live_intake(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "booking.sqlite"
+            inbox_trial.seed(path, "booking-a")
+            state = reader.read_seed(path)
+            original = reader.card(state, minutes=30)
+            inbox.receive(path, "new-notice", {"kind": "document", "anchor": "fixture://booking/new-notice",
+                "scope": reader.SCOPE, "text": "Pending timing correction for the desk."})
+            physical = path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "no answer for this snapshot"):
+                reader.card(reader.read_seed(path), minutes=30)
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(reader.main(["--db", str(path), "--at-position", "1", "--minutes", "30"]), 0)
+            historical = json.loads(output.getvalue())
+            self.assertEqual(historical["kind"], "historical-booking-card")
+            self.assertEqual(historical["positions"], {"reconciliation": 1, "intake": None})
+            self.assertIn("Not current guidance", historical["position_boundary"])
+            self.assertEqual(historical["rows"], original["rows"])
+            self.assertEqual(historical["state_sha256"], original["state_sha256"])
+            self.assertNotIn("Pending timing correction", output.getvalue())
+            self.assertEqual(inbox.pending(path)["pending_count"], 1)
+            self.assertEqual(path.read_bytes(), physical)
+            with self.assertRaisesRegex(ValueError, "requires reconciliation position 1"):
+                reader.historical_card(path, 0)
+
+            # A later reconciliation changes active membership but not the reviewed prefix.
+            entry = reader.alternative(state)["journal"][-1]
+            inbox.maintain(path, "later-booking-view", base_position=1,
+                           **{key: entry[key] for key in ("patch", "analysis", "route")})
+            physical = path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "requires reconciliation position 1"):
+                reader.read_seed(path)
+            self.assertEqual(reader.historical_card(path, 1, minutes=30), historical)
+            self.assertEqual(path.read_bytes(), physical)
+
+            other = Path(directory) / "booking-b.sqlite"
+            inbox_trial.seed(other, "booking-b")
+            with self.assertRaisesRegex(ValueError, "no answer for this snapshot"):
+                reader.historical_card(other, 1)
+
     def test_saved_seed_cli_and_comparison_are_read_only(self):
         with TemporaryDirectory() as directory, patch("urllib.request.urlopen", side_effect=AssertionError("offline only")):
             path = Path(directory) / "seed.sqlite"

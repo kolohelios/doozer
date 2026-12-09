@@ -1862,10 +1862,13 @@ order, and `missing_exact_citations` lists original source-and-quote pairs not
 carried by the final target, even when it still cites the same source. The
 original record stays visible. Neither the redirect nor the citation comparison
 establishes applicability to the original scope.
-Add `--quote-locations` to list up to eight literal matches per processed citation.
-Ranges are half-open UTF-8 byte offsets: relative to the retained text for whole
-records, or in recorded source coordinates for excerpts. Multiple matches are
-listed rather than resolved to a guessed occurrence.
+Add `--quote-locations` to list up to eight literal matches and the source
+record hash per processed citation. Pass the citation's source ID,
+`source_record_sha256`, byte range, and the report's reconciliation position
+to `source-span` to open a match. Ranges are half-open UTF-8 byte offsets:
+relative to retained text for whole records, or in recorded source coordinates
+for excerpts. Multiple matches are listed rather than resolved to a guessed
+occurrence. Pending citations have neither a range nor a record hash.
 Processed parents show their retained passages; pending and missing parents are
 reported without text. Declared `derivedFrom` links are listed separately from
 reply context, with anchors and kinds for processed inputs and status only for

@@ -202,9 +202,11 @@ class SourceInboxTests(unittest.TestCase):
 
         inbox.restore(self.path, "undo-replies", base_position=2,
                       request={"baseRevision": 2, "targetPosition": 0, "reason": "Restore before processing."})
-        historical = inbox.evidence(self.path, "claim-reply")
+        historical = inbox.evidence(self.path, "claim-reply", locate_quotes=True)
         self.assertEqual(historical["status"], "historical-claim")
         self.assertEqual(historical["citations"][0]["coverage"], "pending")
+        self.assertNotIn("source_record_sha256", historical["citations"][0])
+        self.assertNotIn("quote_locations", historical["citations"][0])
         self.assertEqual(historical["reply_context"], {"question": {"status": "pending"}})
         self.assertEqual(historical["derivation_inputs"]["question"], {"status": "pending"})
         physical = self.path.read_bytes()

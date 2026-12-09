@@ -1107,8 +1107,11 @@ counts but does not offer openable ranges. Literal matches do not establish
 support, and missing matches do not invalidate citations to the earlier version.
 
 Use `--citations-only` to run this check without a line diff, including when
-one or both records retain excerpts. Each match must lie within a single
-passage. For an excerpt-backed after record, `not_observed_quotes` counts
+one or both records retain excerpts. The same option works with
+`prepare-batch --compare-versions BEFORE_ID AFTER_ID`: inspection rechecks
+the selected pair and records the counts without changing the commit request
+or making additional sources available to cite. Each match must lie within
+one passage. For an excerpt-backed after record, `not_observed_quotes` counts
 misses in the retained passages, not removals from the original document.
 The same anchor and processing checks still apply. A processed match can be
 opened in its original-document byte coordinates; a pending comparison has

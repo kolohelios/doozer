@@ -453,7 +453,26 @@ class SourceInboxTests(unittest.TestCase):
         request = reconciliation("count-two", base_position=1, revision=1)
         claim, = request["analysis"]["assertions"]
         claim.update(text=retained, evidence=[{"source": "count-two", "quote": retained}])
-        inbox.commit(self.path, "apply-after", **request)
+        physical = self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "requires a version pair"):
+            inbox.prepare_batch(self.path, ["count-two"], citations_only=True)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "prepare-batch", "--source-id", "count-two",
+                                         "--compare-versions", "count-one", "count-two", "--citations-only"]), 0)
+        prepared = json.loads(output.getvalue())
+        plain = inbox.prepare_batch(self.path, ["count-two"])
+        self.assertEqual({k: v for k, v in prepared.items() if k != "source_comparison"}, plain)
+        self.assertEqual(prepared["source_comparison"], {k: v for k, v in pending.items()
+                                                         if k not in {"version_quote_check", "positions"}})
+        proposal = {key: request[key] for key in ("patch", "analysis", "route")}
+        report = inbox.inspect_batch(self.path, prepared, proposal)
+        self.assertEqual(report["request"], inbox.inspect_batch(self.path, plain, proposal)["request"])
+        self.assertEqual(report["version_quote_check"], observed)
+        forged = {**prepared, "source_comparison": {**prepared["source_comparison"], "diff": []}}
+        with self.assertRaisesRegex(ValueError, "no longer matches"):
+            inbox.inspect_batch(self.path, forged, proposal)
+        self.assertEqual(self.path.read_bytes(), physical)
+        inbox.apply_batch(self.path, "apply-after", report, inspection_sha256=report["inspection_sha256"])
         physical = self.path.read_bytes()
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(inbox.main(["--db", str(self.path), "compare-sources", "--before-id", "count-one",

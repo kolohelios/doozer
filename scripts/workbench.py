@@ -537,7 +537,25 @@ def discover_scope_history(state, scope):
             "boundary": "Inactive assertions only. A current reference does not establish applicability to the historical scope."}
 
 
-def discover(state, query, *, scope=None, match_details=False):
+def claim_record_key(claim, *, ignore_evidence=False):
+    excluded = {"id", "evidence"} if ignore_evidence else {"id"}
+    return json.dumps({key: value for key, value in claim.items() if key not in excluded},
+                      sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _group_exact_hits(hits):
+    groups = {}
+    for hit in hits:
+        key = claim_record_key(hit["claim"])
+        if key not in groups:
+            groups[key] = {**hit, "also_matched": []}
+        else:
+            groups[key]["also_matched"].append({"claim_id": hit["claim"]["id"],
+                                                 **{k: v for k, v in hit.items() if k not in {"claim", "sources"}}})
+    return list(groups.values())
+
+
+def discover(state, query, *, scope=None, match_details=False, group_exact=False):
     terms = discovery_terms(query)
 
     def matching_fields(key, claim):
@@ -565,17 +583,21 @@ def discover(state, query, *, scope=None, match_details=False):
                     "historical_only": not current_words,
                 }
             hits.append(hit)
+    ranked = sorted(hits, key=lambda item: (-item["score"], item["claim"]["id"]))
     return {
         "revision": state["revision"],
         "pending": sorted(set(state["received"]) - set(state["processed"])),
-        "status": "matches" if hits else "no-matching-knowledge",
+        "status": "matches" if ranked else "no-matching-knowledge",
         "coverage": {"processed_sources": list(state["processed"]),
                      "boundary": "Bounded local lexical search; no match does not establish global absence.",
                      **({"match_boundary": "Matching words and redirects are navigation, not evidence of support or applicability."}
                         if match_details else {}),
                      **({"exact_scope": scope, "scope_boundary": "Scope selection does not infer applicability or supersession."}
                         if scope is not None else {})},
-        "hits": sorted(hits, key=lambda item: (-item["score"], item["claim"]["id"])),
+        "hits": _group_exact_hits(ranked) if group_exact else ranked,
+        **({"ungrouped_hit_count": len(ranked),
+            "grouping_boundary": "Only matched records identical apart from ID are grouped. No records were retired."}
+           if group_exact else {}),
     }
 
 

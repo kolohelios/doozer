@@ -1307,21 +1307,25 @@ def _rank_sources(state, terms, *, cited, limit, exclude=(), only=None):
             "boundary": "Lexical nominations only. Pending sources and projections are not searched; matches do not establish support."}
 
 
-def discover(path, query=None, *, scope=None, find_scopes=False, scope_history=None, at_position=None, match_details=False):
+def discover(path, query=None, *, scope=None, find_scopes=False, scope_history=None, at_position=None,
+             match_details=False, group_exact=False):
     """Read committed claims, history, and pending coverage at one durable position."""
     if sum((scope is not None, find_scopes, scope_history is not None)) > 1:
         raise ValueError("select at most one scope mode")
     if (query is None) != (scope_history is not None):
         raise ValueError("a query is required except for historical scope lookup")
-    if match_details and (find_scopes or scope_history is not None):
-        raise ValueError("match details require claim search")
+    if find_scopes or scope_history is not None:
+        if match_details:
+            raise ValueError("match details require claim search")
+        if group_exact:
+            raise ValueError("exact grouping requires claim search")
     state, positions = _reader_state(path, at_position)
     if scope_history is not None:
         result = wb.discover_scope_history(state, scope_history)
     elif find_scopes:
         result = wb.discover_scopes(state, query)
     else:
-        result = wb.discover(state, query, scope=scope, match_details=match_details)
+        result = wb.discover(state, query, scope=scope, match_details=match_details, group_exact=group_exact)
     return _reader_result(result, positions)
 
 
@@ -1492,6 +1496,7 @@ def main(argv=None):
     search = modes.add_parser("discover", help="Search a read-only snapshot of committed inbox state")
     search.add_argument("--query", help="Lexical search terms")
     search.add_argument("--match-details", action="store_true", help="Show which active or historical claim fields matched")
+    search.add_argument("--group-exact", action="store_true", help="Group hits identical apart from ID without retiring claims")
     scopes = search.add_mutually_exclusive_group()
     scopes.add_argument("--scope", help="Restrict current search to this exact scope")
     scopes.add_argument("--find-scopes", action="store_true", help="List candidate active scopes without selecting one")
@@ -1563,8 +1568,11 @@ def main(argv=None):
     if args.mode == "discover":
         if (args.query is None) != (args.scope_history is not None):
             search.error("--query is required except with --scope-history")
-        if args.match_details and (args.find_scopes or args.scope_history is not None):
-            search.error("--match-details requires claim search")
+        if args.find_scopes or args.scope_history is not None:
+            if args.match_details:
+                search.error("--match-details requires claim search")
+            if args.group_exact:
+                search.error("--group-exact requires claim search")
     if args.mode == "receive":
         with Path(args.source).open("rb") as stream:
             raw = stream.read(MAX_SOURCE_BYTES + 1)
@@ -1705,7 +1713,7 @@ def main(argv=None):
     elif args.mode == "discover":
         print(json.dumps(discover(args.db, args.query, scope=args.scope, find_scopes=args.find_scopes,
                                   scope_history=args.scope_history, at_position=args.at_position,
-                                  match_details=args.match_details), indent=2))
+                                  match_details=args.match_details, group_exact=args.group_exact), indent=2))
     else:
         report = snapshot(args.db)
         with Path(args.output).open("x") as stream:

@@ -1481,6 +1481,14 @@ matches before grouping. Omitting `--limit` leaves the existing output
 unbounded. This is a fixed result-budget check, not a measure of reader speed
 or evidence that paraphrase retirement is safe.
 
+The same test file has a ranking counterexample. With the diagnostic query
+`lanterns one silver bronze` and a one-result budget, read-only grouping keeps
+the bronze instruction first. Exact retirement redirects `silver-copy`, so
+`silver` now contributes to the surviving claim's score alongside `one`.
+The bronze instruction moves out of the first result despite remaining active
+with its original citation. Grouping and retirement are not interchangeable for
+bounded discovery, even when neither loses claim content.
+
 Add `--citation-supersets` to `duplicates` for an offline preview that also
 considers claims identical apart from ID and citations. A survivor must already
 carry every exact source-and-quote pair from the retired claim in the same

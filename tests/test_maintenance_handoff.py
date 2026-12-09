@@ -577,6 +577,45 @@ class MaintenanceHandoffTests(unittest.TestCase):
                      base_revision=restored["revision"])
         check_after()
 
+    def test_duplicate_retirement_can_displace_a_distinct_hit_by_pooling_id_words(self):
+        query, scope, budget = "lanterns one silver bronze", "inventory", 1
+        original = inbox.snapshot(self.path)["state"]["claims"]["claim-count-one"]
+        duplicate = {**original, "id": "silver-copy"}
+        note = {**SOURCE, "anchor": "fixture://lantern/thread/bronze", "text": "Set bronze lanterns aside for inspection."}
+        distinct = {**original, "id": "a-exception", "text": note["text"],
+                    "evidence": [{"source": "bronze-note", "quote": note["text"]}]}
+        inbox.receive(self.path, "bronze-note", note)
+        request = reconciliation("bronze-note", base_position=1, revision=1)
+        request["analysis"]["assertions"] = [duplicate, distinct]
+        request["patch"]["operations"] = [{"op": "add", "assertion": claim} for claim in (duplicate, distinct)]
+        request["patch"]["accounting"]["bronze-note"]["claims"] = [distinct["id"]]
+        inbox.commit(self.path, "record-bronze-fixture", **request)
+
+        physical = self.path.read_bytes()
+        grouped = inbox.discover(self.path, query, scope=scope, group_exact=True, limit=budget)
+        hit, = grouped["hits"]
+        self.assertEqual((hit["claim"], hit["score"], grouped["matching_hits"], grouped["truncated"]),
+                         (distinct, 2, 2, True))
+        preview = handoff.preview_duplicates(self.path, query=query, scope=scope)
+        self.assertEqual(self.path.read_bytes(), physical)
+        comparison = preview["inspection"]["reader_comparison"]
+        self.assertEqual([(row["claim"]["id"], row["score"]) for row in comparison["before"]["hits"]],
+                         [(distinct["id"], 2), (original["id"], 2), (duplicate["id"], 2)])
+        self.assertNotIn(distinct["id"], comparison["lost_hit_ids"])
+        handoff.apply(self.path, "retire-silver-copy", preview, inspection_sha256=preview["inspection_sha256"])
+
+        after = inbox.discover(self.path, query, scope=scope, group_exact=True, limit=budget, match_details=True)
+        hit, = after["hits"]
+        self.assertEqual((hit["claim"], hit["score"], after["matching_hits"], after["truncated"]),
+                         (original, 3, 2, True))
+        self.assertEqual(hit["match_details"]["historical"], [
+            {"claim_id": duplicate["id"], "id": ["silver"], "text": ["lanterns"], "scope": []}])
+        self.assertEqual(inbox.evidence(self.path, duplicate["id"], follow_reference=True)["reference_path"],
+                         [duplicate["id"], original["id"]])
+        trail = inbox.evidence(self.path, distinct["id"], locate_quotes=True)
+        self.assertEqual((trail["status"], trail["claim"]), ("active-claim", distinct))
+        self.assertEqual(trail["citations"][0]["quote"], note["text"])
+
     def test_citation_superset_preview_keeps_order_scope_wording_and_history(self):
         original = inbox.snapshot(self.path)["state"]["claims"]["claim-count-one"]
         extra = {"source": "count-two", "quote": SOURCE["text"]}

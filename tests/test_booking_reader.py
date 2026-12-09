@@ -66,7 +66,7 @@ class BookingReaderTests(unittest.TestCase):
                     source_id = citation["source"]
                     span, = citation["quote_locations"]["matches"]
                     original = inbox.source_span(path, source_id, start=span["startByte"], end=span["endByte"],
-                                                 expected_source_record_sha256=inbox.source_record_digest(source_id, state["received"][source_id]),
+                                                 expected_source_record_sha256=citation["source_record_sha256"],
                                                  at_position=reviewed["reconciliation_position"])
                     self.assertEqual((original["status"], original["quote"]), ("source-span", citation["quote"]))
                     self.assertEqual(inbox.evidence(path, key)["status"], "active-claim")
@@ -118,6 +118,22 @@ class BookingReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "requires reconciliation position 1"):
                 reader.read_seed(path)
             self.assertEqual(reader.historical_card(path, 1, minutes=30), historical)
+            citation, = historical["rows"][0]["citations"]
+            span, = citation["quote_locations"]["matches"]
+            args = ["--db", str(path), "source-span", "--source-id", citation["source"],
+                    "--byte-range", str(span["startByte"]), str(span["endByte"]),
+                    "--at-position", str(historical["positions"]["reconciliation"]), "--expected-source-record-sha256"]
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(inbox.main([*args, citation["source_record_sha256"]]), 0)
+            quote = json.loads(output.getvalue())
+            self.assertEqual((quote["status"], quote["quote"], quote["positions"]),
+                             ("source-span", citation["quote"], historical["positions"]))
+            wrong_hash = reader.citations(state, "portal-guide")[0]["source_record_sha256"]
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(inbox.main([*args, wrong_hash]), 2)
+            rejected = json.loads(output.getvalue())
+            self.assertEqual(rejected["status"], "source-record-mismatch")
+            self.assertNotIn("quote", rejected)
             self.assertEqual(path.read_bytes(), physical)
 
             other = Path(directory) / "booking-b.sqlite"

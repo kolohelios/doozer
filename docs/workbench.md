@@ -2193,7 +2193,10 @@ This requires the exact reviewed reconciliation prefix and labels the result
 `historical-booking-card`. It does not reconstruct intake, show pending text,
 or fall back to the old card when a live read fails.
 Each row shows the source anchors, literal quotations and byte ranges, and which
-active claims supply them. It is a projection, not a claim or independent source.
+claims supplied them in the selected view. To reopen a quotation with
+`source-span`, use the citation's source ID, `source_record_sha256`, byte range,
+and the card's reconciliation position. The card is a projection, not a claim
+or independent source.
 No model calls, intake, commits, or cache refresh are involved.
 
 The offline comparison uses the unchanged seed, the recorded A response, an

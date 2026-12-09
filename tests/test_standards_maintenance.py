@@ -115,10 +115,18 @@ class StandardsMaintenanceTests(unittest.TestCase):
             self.assertEqual(hit["source_id"], "draft-04")
             claim, = hit["usage"]["active"]["claims"]
             self.assertEqual(claim["quote_match_terms"], [])
-            evidence = inbox.evidence(later, claim["id"], at_position=1)
+            evidence = inbox.evidence(later, claim["id"], at_position=1, locate_quotes=True)
             self.assertEqual(evidence["claim"]["scope"], claim["scope"])
             self.assertIn("not a released requirement", claim["scope"])
-            self.assertEqual(evidence["citations"][0]["quote"], "4.  The Problem HTTP Field")
+            citation, = evidence["citations"]
+            self.assertEqual(citation["source_record_sha256"], hit["source_record_sha256"])
+            self.assertEqual(citation["quote_locations"]["basis"], "recorded-source-bytes")
+            heading, = citation["quote_locations"]["matches"]
+            reopened = inbox.source_span(later, citation["source"], start=heading["startByte"], end=heading["endByte"],
+                                         expected_source_record_sha256=citation["source_record_sha256"],
+                                         at_position=evidence["positions"]["reconciliation"])
+            self.assertEqual((reopened["status"], reopened["quote"]), ("source-span", citation["quote"]))
+            self.assertEqual(citation["quote"], "4.  The Problem HTTP Field")
             location, = hit["literal_locations"]["matches"]
             self.assertEqual(location, {"startByte": 20601, "endByte": 20612})
 

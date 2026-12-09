@@ -952,11 +952,20 @@ def _reader_result(result, positions):
     return {**result, "positions": positions}
 
 
+def _record_bound_evidence(state, claim_id, *, locate_quotes=False, lineage=False):
+    result = wb.claim_evidence(state, claim_id, locate_quotes=locate_quotes, lineage=lineage)
+    for citation in result["citations"]:
+        if "quote_locations" in citation:
+            key = citation["source"]
+            citation["source_record_sha256"] = source_record_digest(key, state["received"][key])
+    return result
+
+
 def evidence(path, claim_id, *, at_position=None, locate_quotes=False, follow_reference=False, lineage=False):
     state, positions = _reader_state(path, at_position)
 
     def trail(key):
-        return _reader_result(wb.claim_evidence(state, key, locate_quotes=locate_quotes, lineage=lineage), positions)
+        return _reader_result(_record_bound_evidence(state, key, locate_quotes=locate_quotes, lineage=lineage), positions)
 
     result = trail(claim_id)
     if follow_reference:

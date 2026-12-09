@@ -345,6 +345,7 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(pending["diff"][-2:], ["-" + first["text"], "+" + second_text])
         check = pending["version_quote_check"]
         self.assertFalse(check["truncated"])
+        self.assertNotIn("after_source_record_sha256", check)
         self.assertEqual(check["claims"], [{"claim_id": "claim-old-note", "scope": "inventory",
                                             "checked_quotes": 2, "missing_quotes": 1}])
         with patch.object(inbox, "MAX_VERSION_QUOTE_CHECKS", 1):
@@ -399,6 +400,27 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual(diff["diff"], pending["diff"])
         self.assertNotIn("version_quote_check", diff)
         self.assertIn("does not establish supersession", diff["boundary"])
+
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "compare-sources", "--before-id", before_id,
+                                         "--after-id", after_id, "--check-citations", "--at-position", "2"]), 0)
+        processed = json.loads(output.getvalue())
+        later_check = processed["version_quote_check"]
+        row, = later_check["claims"]
+        self.assertEqual({key: row[key] for key in check["claims"][0]}, check["claims"][0])
+        location, = row["after_quote_locations"]
+        self.assertEqual(location["quote_sha256"], hashlib.sha256(retained_quote.encode()).hexdigest())
+        match, = location["matches"]
+        self.assertEqual(match, {"startByte": 0, "endByte": len(retained_quote.encode())})
+        span = inbox.source_span(self.path, processed["after_id"], start=match["startByte"], end=match["endByte"],
+                                 expected_source_record_sha256=later_check["after_source_record_sha256"],
+                                 at_position=processed["positions"]["reconciliation"])
+        self.assertEqual((span["status"], span["quote"]), ("source-span", retained_quote))
+        wrong = inbox.source_span(self.path, before_id, start=match["startByte"], end=match["endByte"],
+                                 expected_source_record_sha256=later_check["after_source_record_sha256"], at_position=2)
+        self.assertEqual(wrong["status"], "source-record-mismatch")
+        self.assertNotIn("quote", wrong)
+        self.assertEqual({cite["source"] for cite in inbox.evidence(self.path, "claim-old-note")["citations"]}, {before_id})
         with self.assertRaisesRegex(ValueError, "requires two processed sources"):
             inbox.compare_sources(self.path, before_id, after_id, at_position=1)
         self.assertEqual(self.path.read_bytes(), physical)

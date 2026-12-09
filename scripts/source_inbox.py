@@ -1055,8 +1055,9 @@ def _version_rows(state, anchor, limit, receipts, *, unprocessed):
     return versions, total
 
 
-def compare_sources(path, before_id, after_id, *, at_position=None, pending_after=False, check_citations=False):
-    """Diff two selected whole-text records at the same anchor."""
+def compare_sources(path, before_id, after_id, *, at_position=None, pending_after=False, check_citations=False,
+                    citations_only=False):
+    """Compare selected records at one anchor without inferring supersession."""
     if pending_after and at_position is not None:
         raise ValueError("pending comparison requires the current inbox, not a reconciliation prefix")
     for key in (before_id, after_id):
@@ -1064,13 +1065,17 @@ def compare_sources(path, before_id, after_id, *, at_position=None, pending_afte
     if before_id == after_id:
         raise ValueError("select two distinct source IDs")
     state, positions = _reader_state(path, at_position)
-    result = _compare_source_text(state, before_id, after_id, pending_after=pending_after)
-    if check_citations:
+    if citations_only:
+        result = _source_comparison_pair(state, before_id, after_id, pending_after=pending_after)
+        result["boundary"] = "Citation comparison only; no text diff or supersession inference."
+    else:
+        result = _compare_source_text(state, before_id, after_id, pending_after=pending_after)
+    if check_citations or citations_only:
         result["version_quote_check"] = _version_quote_check(state, before_id, after_id)
     return _reader_result(result, positions)
 
 
-def _compare_source_text(state, before_id, after_id, *, pending_after):
+def _source_comparison_pair(state, before_id, after_id, *, pending_after):
     before_status, after_status = (_source_status(state, key, None) for key in (before_id, after_id))
     if pending_after:
         if (before_status, after_status) != ("processed", "pending"):
@@ -1080,21 +1085,28 @@ def _compare_source_text(state, before_id, after_id, *, pending_after):
     before, after = (state["received"][key] for key in (before_id, after_id))
     if before["anchor"] != after["anchor"]:
         raise ValueError("source comparison requires the same exact anchor")
+    return {"anchor": before["anchor"], "before_id": before_id, "after_id": after_id,
+            "before_status": before_status, "after_status": after_status}
+
+
+def _compare_source_text(state, before_id, after_id, *, pending_after):
+    pair = _source_comparison_pair(state, before_id, after_id, pending_after=pending_after)
+    before, after = (state["received"][key] for key in (before_id, after_id))
     if "excerpts" in before or "excerpts" in after:
         raise ValueError("source comparison requires whole retained text; inspect excerpts separately")
     left, right = (source["text"].splitlines(keepends=True) for source in (before, after))
     if max(len(left), len(right)) > 2048:
         raise ValueError("source comparison exceeds the local line limit")
-    return {"anchor": before["anchor"], "before_id": before_id, "after_id": after_id,
-            "before_status": before_status, "after_status": after_status,
-            "diff": list(unified_diff(left, right, fromfile=before_id, tofile=after_id)),
+    return {**pair, "diff": list(unified_diff(left, right, fromfile=before_id, tofile=after_id)),
             "boundary": "Caller-selected text comparison; order does not establish supersession or authority."}
 
 
 def _version_quote_check(state, before_id, after_id):
-    """Check whether active claims' literal before-source quotes occur in the after text."""
-    after = state["received"][after_id]  # Caller has rejected excerpt sets.
-    after_text = after["text"]
+    """Check active before-source quotes against single retained passages."""
+    after = state["received"][after_id]
+    passages = wb.citation_passages(after)
+    excerpted = "excerpts" in after
+    miss_key = "not_observed_quotes" if excerpted else "missing_quotes"
     locate = after_id in state["processed"]
     rows = []
     checked = 0
@@ -1104,9 +1116,9 @@ def _version_quote_check(state, before_id, after_id):
         remaining = MAX_VERSION_QUOTE_CHECKS - checked
         selected = quotes[:remaining]
         if selected:
-            present = [quote for quote in selected if quote in after_text]
+            present = [quote for quote in selected if any(quote in passage for passage in passages)]
             row = {"claim_id": key, "scope": claim["scope"], "checked_quotes": len(selected),
-                   "missing_quotes": len(selected) - len(present)}
+                   miss_key: len(selected) - len(present)}
             if locate:
                 row["after_quote_locations"] = [
                     {"quote_sha256": hashlib.sha256(quote.encode()).hexdigest(), **wb.quote_locations(after, quote)}
@@ -1118,6 +1130,9 @@ def _version_quote_check(state, before_id, after_id):
             break
     return {"claims": rows, "truncated": truncated,
             **({"after_source_record_sha256": source_record_digest(after_id, after)} if locate else {}),
+            **({"after_coverage": "retained-excerpts",
+                "coverage_boundary": "A miss in retained excerpts does not establish absence from the original."}
+               if excerpted else {}),
             "boundary": "Literal occurrence only, not support or supersession. Existing citations are unchanged."}
 
 
@@ -1536,11 +1551,12 @@ def main(argv=None):
     versions.add_argument("--anchor", required=True)
     versions.add_argument("--limit", type=int, default=20)
     versions.add_argument("--with-usage", action="store_true", help="Count active and historical claims citing each version")
-    source_diff = modes.add_parser("compare-sources", help="Diff selected whole-text versions at the same exact anchor")
+    source_diff = modes.add_parser("compare-sources", help="Compare selected versions at the same exact anchor")
     source_diff.add_argument("--before-id", required=True)
     source_diff.add_argument("--after-id", required=True)
     source_diff.add_argument("--pending-after", action="store_true", help="Include the explicitly named pending after source")
     source_diff.add_argument("--check-citations", action="store_true", help="Check whether active before-source quotes occur in the after text")
+    source_diff.add_argument("--citations-only", action="store_true", help="Check quotes within retained passages without diffing the texts")
     source_view = modes.add_parser("show-source", help="Show one processed source and its retained metadata")
     source_view.add_argument("--source-id", required=True)
     span = modes.add_parser("source-span", help="Read exact bytes from a hash-checked processed source")
@@ -1714,7 +1730,8 @@ def main(argv=None):
                                               to_position=args.to_position, limit=args.limit), indent=2))
     elif args.mode == "compare-sources":
         print(json.dumps(compare_sources(args.db, args.before_id, args.after_id, at_position=args.at_position,
-                                         pending_after=args.pending_after, check_citations=args.check_citations), indent=2))
+                                         pending_after=args.pending_after, check_citations=args.check_citations,
+                                         citations_only=args.citations_only), indent=2))
     elif args.mode == "show-source":
         print(json.dumps(show_source(args.db, args.source_id, at_position=args.at_position), indent=2))
     elif args.mode == "source-span":

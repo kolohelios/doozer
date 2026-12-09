@@ -536,10 +536,17 @@ class MaintenanceHandoffTests(unittest.TestCase):
         self.assertEqual(prefix(comparison["after"]), [original, distinct])
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(inbox.main(["--db", str(self.path), "discover", "--query", query, "--scope", scope,
-                                         "--group-exact", "--match-details", "--at-position", "2"]), 0)
+                                         "--group-exact", "--match-details", "--at-position", "2", "--limit", "2"]), 0)
         grouped = json.loads(output.getvalue())
-        self.assertEqual(prefix(grouped), prefix(comparison["after"]))
-        self.assertEqual(grouped["ungrouped_hit_count"], 3)
+        self.assertEqual([row["claim"] for row in grouped["hits"]], prefix(comparison["after"]))
+        self.assertEqual((grouped["hit_limit"], grouped["matching_hits"], grouped["truncated"],
+                          grouped["ungrouped_hit_count"]), (2, 2, False, 3))
+        plain = inbox.discover(self.path, query, scope=scope, limit=budget, at_position=2)
+        self.assertEqual([row["claim"] for row in plain["hits"]], [original, duplicate])
+        self.assertEqual((plain["matching_hits"], plain["truncated"]), (3, True))
+        tight = inbox.discover(self.path, query, scope=scope, group_exact=True, limit=1, at_position=2)
+        self.assertEqual(tight["hits"], inbox.discover(self.path, query, scope=scope, group_exact=True, at_position=2)["hits"][:1])
+        self.assertEqual((tight["matching_hits"], tight["truncated"]), (2, True))
         matched, = grouped["hits"][0]["also_matched"]
         self.assertEqual((matched["claim_id"], matched["score"], matched["historical_matches"]), (duplicate["id"], 1, []))
         self.assertEqual(matched["match_details"]["current"]["text"], ["lanterns"])

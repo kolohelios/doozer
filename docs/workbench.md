@@ -1320,6 +1320,13 @@ and replay recovers the recorded basis. The synthetic controls keep changed
 text, another scope, missing lineage, a new reply context, and a non-projection
 pending for ordinary reconciliation.
 
+The [handbook regression](../tests/test_source_inbox.py) uses a sentence from
+an actual rendered view. After a correction, the old source still exists and
+its passage is still cited, but the matching claim is historical. The sentence
+stays pending and the saved inspection cannot apply. Restore makes it eligible
+for a **fresh** preview; replay of the correction makes it ineligible again.
+A whole rendered handbook is not an exact sentence echo and does not qualify.
+
 To watch the whole handoff on a disposable synthetic inbox:
 
 ```sh

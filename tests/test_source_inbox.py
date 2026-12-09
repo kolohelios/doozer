@@ -656,6 +656,52 @@ class SourceInboxTests(unittest.TestCase):
                      base_revision=restored["revision"])
         check_processed()
 
+    def test_rendered_echo_requires_the_matching_claim_to_remain_active(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        before = inbox.snapshot(self.path)["state"]
+        handbook = wb.project(before, title="Lantern inventory")["handbook"]
+        line, = (line for line in handbook.splitlines() if line.startswith("- **inventory** (expressed): "))
+        sentence = line.removeprefix("- **inventory** (expressed): ").split(" Sources: ", 1)[0]
+        echo = {**SOURCE, "text": sentence, "kind": "projection", "anchor": "fixture://handbook/first",
+                "derivedFrom": ["count-one"]}
+        inbox.receive(self.path, "old-sentence", echo)
+        inbox.receive(self.path, "full-handbook", {**echo, "text": handbook, "anchor": "fixture://handbook/full"})
+        inspected = inbox.preview_projection_echo(self.path, "old-sentence")
+        self.assertEqual(inspected["request"]["base_position"], 1)
+        self.assertEqual(inspected["request"]["patch"]["operations"], [])
+        self.assertIsNone(inbox.preview_projection_echo(self.path, "full-handbook"))
+
+        correction = {**SOURCE, "text": "Count the lanterns once, not twice.", "anchor": "fixture://lantern/thread/2"}
+        inbox.receive(self.path, "correction", correction)
+        request = reconciliation("correction", base_position=1, revision=1)
+        updated, = request["analysis"]["assertions"]
+        updated.update(text="Count the lanterns once.", evidence=[{"source": "correction", "quote": correction["text"]},
+                                                                  {"source": "count-one", "quote": sentence}])
+        request["patch"]["operations"].append({"op": "retire", "id": "claim-count-one", "replacement": updated["id"],
+                                                 "reason": "Preserve the original evidence but adopt the corrected count."})
+        inbox.commit(self.path, "adopt-correction", **request)
+        self.assertEqual(inbox.browse(self.path, "inventory")["claims"], [updated])
+        self.assertEqual(inbox.show_source(self.path, "count-one")["status"], "processed")
+        physical = self.path.read_bytes()
+        self.assertIsNone(inbox.preview_projection_echo(self.path, "old-sentence"))
+        with self.assertRaisesRegex(ValueError, "stale reconciliation position"):
+            inbox.apply_batch(self.path, "reject-stale-echo", inspected, inspection_sha256=inspected["inspection_sha256"])
+        self.assertEqual(self.path.read_bytes(), physical)
+        self.assertEqual(inbox.source_usage(self.path, "old-sentence")["status"], "pending")
+        self.assertEqual(inbox.evidence(self.path, "claim-count-one")["status"], "historical-claim")
+
+        restored = inbox.restore(self.path, "undo-correction", base_position=2, request={
+            "baseRevision": 2, "targetPosition": 1, "reason": "Recover the handbook's original guidance."})
+        fresh = inbox.preview_projection_echo(self.path, "old-sentence")
+        self.assertEqual(fresh["request"]["base_position"], restored["position"])
+        self.assertNotEqual(fresh["inspection_sha256"], inspected["inspection_sha256"])
+        self.assertIsNone(inbox.preview_projection_echo(self.path, "full-handbook"))
+        inbox.replay(self.path, "replay-correction", base_position=restored["position"], journal_position=1,
+                     base_revision=restored["revision"])
+        self.assertIsNone(inbox.preview_projection_echo(self.path, "old-sentence"))
+        self.assertEqual(inbox.browse(self.path, "inventory")["claims"], [updated])
+
     def test_inspect_batch_rehearses_processing_only_recovery(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

@@ -425,6 +425,57 @@ class SourceInboxTests(unittest.TestCase):
             inbox.compare_sources(self.path, before_id, after_id, at_position=1)
         self.assertEqual(self.path.read_bytes(), physical)
 
+    def test_citation_only_version_comparison_does_not_stitch_excerpts(self):
+        retained = "Inventory closes at dusk."
+        across_gap = "Split\n\nphrase"
+        before = {**SOURCE, "text": retained + "\n" + across_gap}
+        inbox.receive(self.path, "count-one", before)
+        request = reconciliation()
+        claim, = request["analysis"]["assertions"]
+        claim.update(text=retained, evidence=[{"source": "count-one", "quote": quote} for quote in (retained, across_gap)])
+        inbox.commit(self.path, "apply-before", **request)
+
+        parts = [(0, "é Split"), (128, "phrase " + retained)]
+        after = {**before, "text": "\n\n".join(text for _, text in parts), "excerpts": [
+            {"startByte": start, "endByte": start + len(text.encode()), "text": text,
+             "sha256": hashlib.sha256(text.encode()).hexdigest()} for start, text in parts]}
+        self.assertIn(across_gap, after["text"])  # The joined search index contains the fabricated match.
+        inbox.receive(self.path, "count-two", after)
+        pending = inbox.compare_sources(self.path, "count-one", "count-two", pending_after=True, citations_only=True)
+        self.assertNotIn("diff", pending)
+        self.assertNotIn(retained, json.dumps(pending))
+        observed = pending["version_quote_check"]
+        self.assertEqual(observed["after_coverage"], "retained-excerpts")
+        self.assertNotIn("after_source_record_sha256", observed)
+        self.assertEqual(observed["claims"], [{"claim_id": "claim-count-one", "scope": "inventory",
+                                              "checked_quotes": 2, "not_observed_quotes": 1}])
+
+        request = reconciliation("count-two", base_position=1, revision=1)
+        claim, = request["analysis"]["assertions"]
+        claim.update(text=retained, evidence=[{"source": "count-two", "quote": retained}])
+        inbox.commit(self.path, "apply-after", **request)
+        physical = self.path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "compare-sources", "--before-id", "count-one",
+                                         "--after-id", "count-two", "--citations-only", "--at-position", "2"]), 0)
+        result = json.loads(output.getvalue())
+        self.assertNotIn("diff", result)
+        check = result["version_quote_check"]
+        self.assertIn("does not establish absence", check["coverage_boundary"])
+        row, = check["claims"]
+        self.assertEqual(row["not_observed_quotes"], 1)
+        location, = row["after_quote_locations"]
+        self.assertEqual(location["basis"], "recorded-source-bytes")
+        match, = location["matches"]
+        self.assertEqual(match["startByte"], 135)
+        span = inbox.source_span(self.path, result["after_id"], start=match["startByte"], end=match["endByte"],
+                                 expected_source_record_sha256=check["after_source_record_sha256"],
+                                 at_position=result["positions"]["reconciliation"])
+        self.assertEqual((span["status"], span["quote"]), ("source-span", retained))
+        with self.assertRaisesRegex(ValueError, "requires whole retained text"):
+            inbox.compare_sources(self.path, "count-one", "count-two", check_citations=True)
+        self.assertEqual(self.path.read_bytes(), physical)
+
     def test_batch_receipts_survive_lost_acknowledgment_and_redelivery(self):
         records = [{"source_id": key, "source": SOURCE} for key in ("later", "earlier")]
         artifact = self.path.with_suffix(".json")

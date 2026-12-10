@@ -10,7 +10,7 @@ keys and raw local responses are not model inputs.
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
-| **Cedar Gallery caption slips** | **Prepared, not run.** Matched cases test whether a lead's approval, versus a reply that leaves a proposal undecided, changes only the supported routing guidance. | [Action-selection contrast](#next-trial-caption-routing-after-a-decision), [synthetic inputs](../experiments/workbench/caption-decisions.json) |
+| **Cedar Gallery caption slips** | **Failed authority contrast.** Both responses activated the exception. The undecided arm quoted the undecided reply but treated it as approval for the preview. | [Action-selection result](#caption-routing-after-a-decision), [synthetic inputs](../experiments/workbench/caption-decisions.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
 | **HTTP Problem Details: pre-removal discussion** | **Read-only placement control.** Link the same discussion for a guidance lookup; surface it separately beside the guidance for a change-tracking question. Neither placement changes the draft or establishes consensus. | [Comparison and decision](#result-problem-details-before-the-new-draft), [pinned capture](../corpus/standards/http-field/capture.json) |
@@ -30,7 +30,7 @@ keys and raw local responses are not model inputs.
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
 | **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
 
-### Next trial: caption routing after a decision
+### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests
 whether the reader view changes when a proposal becomes operative, not merely
@@ -57,13 +57,32 @@ nix develop --command python -m scripts.caption_decision_preview --out "$run/pre
 
 The [preview tests](../tests/test_caption_decision_preview.py) check that only
 the visible reply changes and that the builder rejects a late or misbound
-reply. The frozen preview, evaluator, and authored controls are local at
-`runs/caption-decision.yf5Lk6/`; only the fixture and preview builder are
-reproducible from checkout. No generated result, semantic acceptance, or
-reader-effort measurement yet. The exact loopback-only execution binding
-and its verification are local at `runs/caption-execution.NbgvAB/review.md`.
-Verify-only exercised the binding without starting a model server. The two
-bounded attempts still require explicit approval; no hosted path is enabled.
+reply. Only the fixture and preview builder are reproducible from checkout.
+The frozen previews, baselines, evaluator, and authored controls remain local
+at `runs/caption-decision.yf5Lk6/`.
+
+#### Result: the same action on both sides
+
+The user separately approved the exact loopback-only binding. Both local
+attempts completed within its limits, with no retries, hosted calls, or
+inbox writes. Both chose `update-current`. In the approved arm, the drawer
+route is supported only for completed square-punched slips at the February 7
+preview; the response preserves the counter route otherwise and cites all
+three sources. It gives both routes by marking but leaves what to do when the
+punch is unreadable implicit.
+
+In the undecided arm, the model gives the same routes, even though the counter
+rule remains in force for all completed slips. It quotes the undecided reply
+verbatim but relocates the lack of approval to outside the preview, where no
+change was proposed. It also omits the guide citation. This is worse than
+keeping the previous guidance and the undecided reply as separate entries.
+Exact quotations did not prevent premature adoption.
+
+The raw captures are local at `runs/caption-execution.NbgvAB/`; the literal
+citation reports and separate evaluation are at
+`runs/caption-result-review.VKaU9b/`. This closes the pair as a negative
+regression. Neither answer was applied or resampled. This is one synthetic
+development contrast, not a reliability estimate or a reader-effort study.
 
 ### Next trial: library pickup fact extraction
 

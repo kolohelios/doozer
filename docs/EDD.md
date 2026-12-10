@@ -978,13 +978,14 @@ from local run artifacts.
   stays pending. Neither result establishes automatic semantic review.
 
 **Next milestone: demonstrate useful model-selected maintenance beyond these
-controls.** The [caption routing contrast](corpus.md#next-trial-caption-routing-after-a-decision)
-asks whether the model changes a scoped reader view after approval but keeps
-current guidance when a matching proposal is still undecided. Leave the frozen
-pair unrun until its exact local binding is explicitly approved. Compare each
-arm against its own append-only baseline and require the material qualifications
-and citations before judging utility. A read-only change is sufficient; don't
-require a patch to demonstrate a useful choice. Do not resample a failed arm.
+controls.** The approved [caption routing contrast](corpus.md#caption-routing-after-a-decision)
+failed: the model activated the same exception after both an approving reply
+and an undecided reply. Keep the saved pair as a negative regression; do not
+resample it. A future distinct trial should test whether the model preserves
+an undecided proposal without promoting it to operative guidance. Compare
+against the append-only view and a reviewed read-only view at the same scope.
+Judge material qualifications and citations before utility; a supported
+read-only change is sufficient. Any new execution needs separate approval.
 
 ### Earlier development evidence
 

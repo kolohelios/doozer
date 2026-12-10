@@ -84,6 +84,20 @@ citation reports and separate evaluation are at
 regression. Neither answer was applied or resampled. This is one synthetic
 development contrast, not a reliability estimate or a reader-effort study.
 
+A [read-only control](../scripts/caption_decision_reader.py) uses authored
+review bound to the exact guide, proposal, reply, and cutoff. Approval changes
+only the square-punch route at the named preview. A reviewed undecided reply
+keeps the counter route in force. A missing or mismatched reply leaves the
+square-punch route unresolved, without withholding the unaffected routes. A
+copy of the approved wording at the wrong time, under the wrong role, or in
+reply to the wrong proposal does not inherit that review. This is bounded
+composition of reviewed facts, not extraction or authentication. The frozen
+requests and captures were not changed or rerun.
+
+```sh
+nix develop --command python -m scripts.caption_decision_reader --arm b
+```
+
 ### Next trial: library pickup fact extraction
 
 The [synthetic fixture](../experiments/workbench/pickup-fact-extraction.json)

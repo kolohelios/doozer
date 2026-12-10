@@ -123,8 +123,10 @@ nix develop --command python -m scripts.pattern_decision_preview --out "$run/pre
 
 The frozen requests, baselines, separate evaluator, and authored controls are
 local at `runs/pattern-routing-review.uM1RBi/`. The fixture and builder reproduce
-both previews from checkout. Neither arm has run. A new exact execution binding
-and explicit approval are required; the caption approval does not transfer.
+both previews from checkout. The new loopback-only binding passed verify-only;
+its review is local at `runs/pattern-routing-execution.mTtFMi/review.md`.
+Neither arm has run. Explicit approval is required for the new binding; the
+caption approval does not transfer.
 
 ### Next trial: library pickup fact extraction
 

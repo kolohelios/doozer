@@ -10,6 +10,7 @@ keys and raw local responses are not model inputs.
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
+| **Pattern envelope routing** | **Prepared, not run.** Tests whether a supplied reviewed decision keeps an existing exception in force until its cancellation is approved. | [Reviewed-decision contrast](#next-trial-cancelling-a-reviewed-exception), [synthetic inputs](../experiments/workbench/pattern-routing-review.json) |
 | **Cedar Gallery caption slips** | **Failed authority contrast.** Both responses activated the exception. The undecided arm quoted the undecided reply but treated it as approval for the preview. | [Action-selection result](#caption-routing-after-a-decision), [synthetic inputs](../experiments/workbench/caption-decisions.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
@@ -97,6 +98,33 @@ requests and captures were not changed or rerun.
 ```sh
 nix develop --command python -m scripts.caption_decision_reader --arm b
 ```
+
+### Next trial: cancelling a reviewed exception
+
+The [synthetic pair](../experiments/workbench/pattern-routing-review.json)
+starts with an approved exception for clipped envelopes at one workshop.
+The incoming proposal would cancel it. One arm contains a reviewed approval;
+the other contains a reviewed undecided reply. The review binds the cutoff,
+proposal, and exact reply, including its role and target. Both arms receive
+only their own sources and decision. This tests applying supplied review, not
+extracting it, and is not a prompt ablation of the caption trial.
+
+Compare against the old reader view plus the separate incoming records and
+same reviewed decision. The useful view distinguishes current routing from
+the earlier approved notice, keeps unaffected routes, and does not invent
+routes for incomplete envelopes. The evaluator and the authored read-only
+controls stay separate from both requests. No patch is needed.
+
+```sh
+mkdir -p runs
+run=$(mktemp -d runs/pattern-routing-review.XXXXXX)
+nix develop --command python -m scripts.pattern_decision_preview --out "$run/preview"
+```
+
+The frozen requests, baselines, separate evaluator, and authored controls are
+local at `runs/pattern-routing-review.uM1RBi/`. The fixture and builder reproduce
+both previews from checkout. Neither arm has run. A new exact execution binding
+and explicit approval are required; the caption approval does not transfer.
 
 ### Next trial: library pickup fact extraction
 

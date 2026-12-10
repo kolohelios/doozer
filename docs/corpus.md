@@ -128,6 +128,12 @@ its review is local at `runs/pattern-routing-execution.mTtFMi/review.md`.
 Neither arm has run. Explicit approval is required for the new binding; the
 caption approval does not transfer.
 
+The authored decision pin does not cover the guide or earlier notice. In the
+local probe `runs/pattern-review-boundary.QnDQcF/`, changing either premise
+preserved the narrow review pin but changed the request. The full execution
+binding rejected both changes. Do not reuse the review with a changed guide
+or prior exception; verify the complete context again.
+
 ### Next trial: library pickup fact extraction
 
 The [synthetic fixture](../experiments/workbench/pickup-fact-extraction.json)

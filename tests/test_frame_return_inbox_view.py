@@ -1,0 +1,96 @@
+"""Distinguish reviewed insufficiency from unreviewed inbox coverage."""
+
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from scripts import frame_return_inbox_view as reader, source_inbox as inbox
+
+
+LATER_ID = "after-hours-update"
+LATER = {"kind": "document", "scope": "Completed exhibition frame returns",
+         "anchor": "fixture://frame-return/after-hours-update", "text": "A new after-hours procedure has been circulated."}
+
+
+def reconcile(path, *keys):
+    snapshot = inbox.snapshot(path)
+    state = snapshot["state"]
+    claims = [{"id": f"claim-{key}", "text": state["received"][key]["text"], "scope": LATER["scope"],
+               "attribution": "expressed", "evidence": [{"source": key, "quote": state["received"][key]["text"]}]}
+              for key in keys]
+    patch = {"baseRevision": state["revision"], "rationale": "Keep the literal statements, without reviewing routing.",
+             "operations": [{"op": "add", "assertion": row} for row in claims],
+             "accounting": {key: {"mode": "represented", "claims": [row["id"]], "reason": "Literal statement retained."}
+                            for key, row in zip(keys, claims, strict=True)}}
+    return inbox.commit(path, f"commit-{keys[0]}", base_position=snapshot["reconciliation_position"], patch=patch,
+                        batch=list(keys), analysis={"assertions": claims}, route={"action": "analyze"})
+
+
+class FrameReturnInboxViewTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "frame.sqlite"
+        self.records = reader.records()
+
+    def seed(self):
+        for source, record in self.records.items():
+            inbox.receive(self.path, source, record)
+        reconcile(self.path, *self.records)
+
+    def read(self, task="route", hours="unstaffed", **kwargs):
+        before = self.path.read_bytes()
+        report = reader.view(self.path, task, hours, **kwargs)
+        self.assertEqual(self.path.read_bytes(), before)
+        return report
+
+    def assert_hold(self, status, pending, position):
+        report = self.read()
+        self.assertEqual((report["status"], report["view"], report["pending_count"]), (status, None, pending))
+        self.assertEqual(report["positions"], {"reconciliation": position, "intake": 3})
+        self.assertNotIn("placement", report)
+        self.assertNotIn("evidence", report)
+        self.assertNotIn(LATER["text"], json.dumps(report))
+
+    def test_live_coverage_changes_without_rewriting_the_pinned_answer(self):
+        self.seed()
+        self.assertEqual(self.read()["placement"], "insufficient-first")
+        old = self.read(at_position=1)
+        self.assertEqual(old["placement"], "insufficient-first")
+        self.assertEqual([row["id"] for row in old["view"]["follow"]], ["current", "discussion"])
+        self.assertTrue(old["historical"])
+        self.assertIsNone(old["pending_count"])
+        self.assertEqual(old["positions"], {"reconciliation": 1, "intake": None})
+
+        inbox.receive(self.path, LATER_ID, LATER)
+        self.assert_hold("pending-intake", 1, 1)
+        reconcile(self.path, LATER_ID)
+        self.assert_hold("coverage-unreviewed", 0, 2)
+        state = inbox.snapshot(self.path)["state"]
+        restored = inbox.restore(self.path, "restore-reviewed", base_position=2,
+                                 request={"baseRevision": state["revision"], "targetPosition": 1,
+                                          "reason": "Reopen the later source without dropping the receipt."})
+        self.assert_hold("pending-intake", 1, 3)
+        with self.assertRaisesRegex(ValueError, "only the reviewed"):
+            self.read(at_position=3)
+        inbox.replay(self.path, "replay-later", base_position=3, journal_position=1, base_revision=restored["revision"])
+        self.assert_hold("coverage-unreviewed", 0, 4)
+        self.assertEqual(self.read(at_position=1), old)
+        for ref in old["evidence"].values():
+            span = inbox.source_span(self.path, ref["source"], start=ref["startByte"], end=ref["endByte"],
+                                     expected_source_record_sha256=ref["source_record_sha256"], at_position=1)
+            self.assertEqual((span["status"], span["quote"], span["anchor"]),
+                             ("source-span", ref["quote"], ref["anchor"]))
+
+    def test_same_source_id_and_text_at_another_anchor_is_not_reviewed(self):
+        self.records["after-hours-note"]["anchor"] = "fixture://other/note"
+        self.seed()
+        for options in ({}, {"at_position": 1}):
+            report = self.read(**options)
+            self.assertEqual((report["status"], report["view"]), ("source-record-mismatch", None))
+            self.assertNotIn("evidence", report)
+
+
+if __name__ == "__main__":
+    unittest.main()

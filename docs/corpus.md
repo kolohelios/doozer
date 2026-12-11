@@ -109,6 +109,27 @@ applied, repaired, or resampled. This is a failed transfer for first-slot
 selection, not evidence that adding a third option caused the failure or a
 measure of reader effort.
 
+#### Explicit task and hours control
+
+The [read-only reader](../scripts/frame_return_reader.py) takes the reader's
+task and hours explicitly. `route` during staffed hours shows the yellow-tag
+exception and usual reception route. `decision` during unstaffed hours shows
+the pending note. `route` during unstaffed hours instead shows the scoped
+insufficient-evidence view, with both original sources linked.
+
+```sh
+nix develop --command python -m scripts.frame_return_reader --task route --hours unstaffed
+```
+
+The [tests](../tests/test_frame_return_reader.py) remove the question text and
+arm IDs before calling the reader. A changed proposal withholds the two
+unstaffed views but leaves staffed routing visible without the stale link.
+A missing guide does not erase the pending note or justify claiming absence.
+Known pending intake or an unreviewed source addition holds the view; an
+unsupported request does not default to a route. This control uses supplied
+inputs and reviewed source roles. It does not classify prose, review new
+sources, or verify the completeness of a live inbox.
+
 ### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests

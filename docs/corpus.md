@@ -130,6 +130,16 @@ unsupported request does not default to a route. This control uses supplied
 inputs and reviewed source roles. It does not classify prose, review new
 sources, or verify the completeness of a live inbox.
 
+The [disposable inbox lifecycle](../tests/test_frame_return_inbox_view.py)
+checks that reviewed insufficiency and unreviewed coverage stay distinct.
+The [inbox view](../scripts/frame_return_inbox_view.py) shows the scoped
+no-answer only for the reviewed inventory. Later intake puts the live view on
+hold; processing changes the hold to `coverage-unreviewed`, not back to a
+no-answer. Restore reopens pending intake, and replay restores the processing
+hold without renewing review. The pinned prefix still opens both exact source
+ranges and says that historical intake was not reconstructed. Identical text
+and source ID at a different anchor do not qualify.
+
 ### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests

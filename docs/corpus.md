@@ -78,6 +78,23 @@ states that no unstaffed route is established by those sources and keeps both
 records at labeled links. This checks the limits of the choice set, not
 whether a model would abstain. The saved placement pair was not rerun.
 
+The [frame-return fixture](../experiments/workbench/frame-return-placement.json)
+and [preview builder](../scripts/frame_return_placement.py) reproduce the three
+choices from checkout. All arms see the same sources and initial-slot options.
+A asks about a staffed exception; B asks what was decided after hours; C asks
+what to do after hours. B and C need different first slots despite sharing the
+same topic. Fixed guidance-first and blanket abstention each miss two questions
+under the one-slot budget.
+
+```sh
+run=$(mktemp -d runs/frame-return-preview.XXXXXX)
+nix develop --command python -m scripts.frame_return_placement --out "$run/preview"
+```
+
+The frozen requests, views, and separate evaluator are local at
+`runs/frame-return-preview.m95bnw/`. This preview sends nothing. Any generation
+would require a new verified execution binding and explicit approval.
+
 ### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests

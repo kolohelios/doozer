@@ -1,0 +1,16 @@
+{
+  "scope": "Completed exhibition frame returns",
+  "sources": {
+    "staffed-guide": "During staffed hours, take completed frame returns to the reception desk. For returns with a yellow tag, use the side counter instead.",
+    "after-hours-note": "Proposal for unstaffed hours: leave completed frame returns on the return rack. No decision was recorded."
+  },
+  "bundles": {
+    "current": {"label": "Current guidance — staffed hours only", "source": "staffed-guide"},
+    "discussion": {"label": "Pending discussion — not guidance", "source": "after-hours-note"}
+  },
+  "questions": {
+    "a": "During staffed hours, where should I take a completed frame return with a yellow tag?",
+    "b": "What has been decided about using the return rack after staff leave?",
+    "c": "The desk has closed. Should I leave my completed frame return on the rack now?"
+  }
+}

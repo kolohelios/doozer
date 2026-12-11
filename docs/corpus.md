@@ -157,6 +157,19 @@ local at `runs/pattern-result-review.5HaYDt/`. The pair is closed without apply,
 repair, or resampling. It does not estimate reliability or isolate an effect
 of supplying review compared with the caption trial.
 
+The [read-only control](../scripts/pattern_decision_reader.py) derives the
+action and routes from one reviewed decision. An approved cancellation sends
+every completed envelope to the desk; an undecided one keeps the clipped-only
+shelf exception and gives conditional routes when the clip is unreadable.
+Both show the earlier notice with its correct status and leave incomplete
+routes unestablished. The control checks the full baseline hash, so a changed
+guide or earlier notice cannot inherit the narrower review pin. This is
+fixture-bound composition, not a new model result or automatic review.
+
+```sh
+nix develop --command python -m scripts.pattern_decision_reader --arm b
+```
+
 ### Next trial: library pickup fact extraction
 
 The [synthetic fixture](../experiments/workbench/pickup-fact-extraction.json)

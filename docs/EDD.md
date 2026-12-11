@@ -987,6 +987,13 @@ recognized the cancellation in its reason but did not update its routes. The
 undecided arm chose the right action but gave unsupported advice. Both
 responses failed the shape check; keep the semantic failures distinct from
 that mechanical rejection. Keep this pair frozen too.
+
+The [map sleeve contrast](corpus.md#choosing-the-first-reader-bundle) succeeded
+at a narrower task: choosing which intact reviewed bundle to show first. Both
+questions received the relevant bundle in the initial slot, versus one with
+the fixed baseline. This establishes bounded placement under reviewed choices,
+not semantic rewriting or general maintenance reliability.
+
 Judge material qualifications and citations before utility; a supported
 read-only change is sufficient. Any new execution needs separate approval.
 

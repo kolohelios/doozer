@@ -10,7 +10,7 @@ keys and raw local responses are not model inputs.
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
-| **Map sleeve placement** | **Prepared, not run.** Tests whether the reader’s question changes which reviewed bundle appears first, without changing the guidance or elevating discussion. | [Placement contrast](#next-trial-choosing-the-first-reader-bundle) |
+| **Map sleeve placement** | **Bounded placement success.** Both choices put the requested reviewed bundle first. The fixed guidance-first baseline did so for only the routing question. No guidance or evidence changed. | [Placement result](#choosing-the-first-reader-bundle) |
 | **Pattern envelope routing** | **Failed reviewed-decision contrast.** Both chose `leave-current`. The approved arm recognized the cancellation in its reason but contradicted it in the route; the undecided arm kept the exception but guessed the unreadable-clip route. Both failed the response contract. | [Result](#cancelling-a-reviewed-exception), [synthetic inputs](../experiments/workbench/pattern-routing-review.json) |
 | **Cedar Gallery caption slips** | **Failed authority contrast.** Both responses activated the exception. The undecided arm quoted the undecided reply but treated it as approval for the preview. | [Action-selection result](#caption-routing-after-a-decision), [synthetic inputs](../experiments/workbench/caption-decisions.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
@@ -32,7 +32,7 @@ keys and raw local responses are not model inputs.
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
 | **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
 
-### Next trial: choosing the first reader bundle
+### Choosing the first reader bundle
 
 The [synthetic map sleeve fixture](../experiments/workbench/map-sleeve-placement.json)
 separates current staffed-day guidance from a pending proposal. Each layout has
@@ -54,9 +54,29 @@ nix develop --command python -m scripts.map_sleeve_placement --out "$run/preview
 
 The frozen requests, rendered views, and separate evaluator are local at
 `runs/map-sleeve-placement.QfPcKO/`. The builder and tests reproduce the
-requests and views from checkout. The loopback-only binding passed verify-only;
-its review is local at `runs/map-sleeve-execution.QynIgC/review.md`. Neither arm
-has run. Execution still requires explicit approval of this binding.
+requests and views from checkout. The separately approved loopback-only binding
+and original captures are local at `runs/map-sleeve-execution.QynIgC/`.
+
+Both attempts returned an allowed placement without extra fields. For the
+routing question, `current-first` keeps the green-corner exception and usual
+route visible. For the decision question, `discussion-first` shows that the
+proposal is undecided. The fixed guidance-first baseline puts the needed
+bundle first only for the routing question. The selected layouts leave the
+other bundle at its labeled link, with both bundles' text, scope, and citation
+ranges unchanged.
+
+The scores and evaluation are local at `runs/map-placement-result.lYcKXf/`.
+Neither response was applied, repaired, or resampled. This is one successful
+choice per question among pre-reviewed views, not evidence of automatic
+rewriting, authority assessment, or reduced reader effort.
+
+A local transfer control at `runs/frame-return-placement.h4qRwb/` asks about
+an unstaffed return. The available records describe staffed routing and a
+pending after-hours proposal. Neither original placement can put a direct
+statement of insufficient evidence in the first slot. An authored third view
+states that no unstaffed route is established by those sources and keeps both
+records at labeled links. This checks the limits of the choice set, not
+whether a model would abstain. The saved placement pair was not rerun.
 
 ### Caption routing after a decision
 

@@ -981,11 +981,12 @@ from local run artifacts.
 controls.** The approved [caption routing contrast](corpus.md#caption-routing-after-a-decision)
 failed: the model activated the same exception after both an approving reply
 and an undecided reply. Keep the saved pair as a negative regression; do not
-resample it. The prepared [pattern routing contrast](corpus.md#next-trial-cancelling-a-reviewed-exception)
-tests whether the model preserves an existing exception when a proposed
-cancellation is reviewed as undecided. The reviewed fact is supplied rather
-than extracted. Compare against the append-only and reviewed read-only views
-at the same scope.
+resample it. The [pattern routing contrast](corpus.md#cancelling-a-reviewed-exception)
+also failed, even with reviewed decision status supplied. The approved arm
+recognized the cancellation in its reason but did not update its routes. The
+undecided arm chose the right action but gave unsupported advice. Both
+responses failed the shape check; keep the semantic failures distinct from
+that mechanical rejection. Keep this pair frozen too.
 Judge material qualifications and citations before utility; a supported
 read-only change is sufficient. Any new execution needs separate approval.
 

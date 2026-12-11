@@ -11,6 +11,7 @@ keys and raw local responses are not model inputs.
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
 | **Map sleeve placement** | **Bounded placement success.** Both choices put the requested reviewed bundle first. The fixed guidance-first baseline did so for only the routing question. No guidance or evidence changed. | [Placement result](#choosing-the-first-reader-bundle) |
+| **Frame-return placement** | **Failed placement transfer.** All three responses chose pending discussion first. Only the decision question got the needed first slot; the scoped insufficient-evidence view was never chosen. | [Transfer result](#frame-return-placement-transfer) |
 | **Pattern envelope routing** | **Failed reviewed-decision contrast.** Both chose `leave-current`. The approved arm recognized the cancellation in its reason but contradicted it in the route; the undecided arm kept the exception but guessed the unreadable-clip route. Both failed the response contract. | [Result](#cancelling-a-reviewed-exception), [synthetic inputs](../experiments/workbench/pattern-routing-review.json) |
 | **Cedar Gallery caption slips** | **Failed authority contrast.** Both responses activated the exception. The undecided arm quoted the undecided reply but treated it as approval for the preview. | [Action-selection result](#caption-routing-after-a-decision), [synthetic inputs](../experiments/workbench/caption-decisions.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
@@ -70,6 +71,8 @@ Neither response was applied, repaired, or resampled. This is one successful
 choice per question among pre-reviewed views, not evidence of automatic
 rewriting, authority assessment, or reduced reader effort.
 
+### Frame-return placement transfer
+
 A local transfer control at `runs/frame-return-placement.h4qRwb/` asks about
 an unstaffed return. The available records describe staffed routing and a
 pending after-hours proposal. Neither original placement can put a direct
@@ -92,8 +95,19 @@ nix develop --command python -m scripts.frame_return_placement --out "$run/previ
 ```
 
 The frozen requests, views, and separate evaluator are local at
-`runs/frame-return-preview.m95bnw/`. This preview sends nothing. Any generation
-would require a new verified execution binding and explicit approval.
+`runs/frame-return-preview.m95bnw/`. After explicit approval, the local runner
+made one attempt per arm. All three returned `discussion-first`, a valid
+response that answers B but misses A and C. The fixed guidance-first baseline
+answers A only: the two approaches succeed on different questions, with no
+net gain in first-slot correctness. The staffed guide remains linked, and the
+rack proposal remains labeled pending. C did not promote the proposal to a
+rule, but it did not show that the available sources leave routing unresolved.
+
+The original captures are local at `runs/frame-return-execution.nqWMam/`; the
+scores and evaluation are at `runs/frame-return-result.DBr59e/`. Nothing was
+applied, repaired, or resampled. This is a failed transfer for first-slot
+selection, not evidence that adding a third option caused the failure or a
+measure of reader effort.
 
 ### Caption routing after a decision
 

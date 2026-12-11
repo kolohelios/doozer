@@ -991,8 +991,12 @@ that mechanical rejection. Keep this pair frozen too.
 The [map sleeve contrast](corpus.md#choosing-the-first-reader-bundle) succeeded
 at a narrower task: choosing which intact reviewed bundle to show first. Both
 questions received the relevant bundle in the initial slot, versus one with
-the fixed baseline. This establishes bounded placement under reviewed choices,
-not semantic rewriting or general maintenance reliability.
+the fixed baseline. The [frame-return transfer](corpus.md#frame-return-placement-transfer)
+did not reproduce this result: the model put pending discussion first for all
+three questions and never selected the available insufficient-evidence view.
+An option can be necessary to express the right answer without being reliably
+selected. Neither trial establishes automatic semantic rewriting or general
+maintenance reliability.
 
 Judge material qualifications and citations before utility; a supported
 read-only change is sufficient. Any new execution needs separate approval.

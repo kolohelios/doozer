@@ -54,8 +54,9 @@ nix develop --command python -m scripts.map_sleeve_placement --out "$run/preview
 
 The frozen requests, rendered views, and separate evaluator are local at
 `runs/map-sleeve-placement.QfPcKO/`. The builder and tests reproduce the
-requests and views from checkout. Neither arm has run; execution needs its own
-verified binding and explicit approval.
+requests and views from checkout. The loopback-only binding passed verify-only;
+its review is local at `runs/map-sleeve-execution.QynIgC/review.md`. Neither arm
+has run. Execution still requires explicit approval of this binding.
 
 ### Caption routing after a decision
 

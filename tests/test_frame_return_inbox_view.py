@@ -83,6 +83,54 @@ class FrameReturnInboxViewTests(unittest.TestCase):
             self.assertEqual((span["status"], span["quote"], span["anchor"]),
                              ("source-span", ref["quote"], ref["anchor"]))
 
+    def test_circulation_review_reopens_view_without_turning_notice_into_guidance(self):
+        self.seed()
+        original = self.read()
+        original_staffed = self.read(hours="staffed")
+        original_decision = self.read(task="decision")
+        self.assertEqual(self.read(review="circulation")["status"], "coverage-unreviewed")
+
+        inbox.receive(self.path, LATER_ID, LATER)
+        self.assertEqual(self.read(review="circulation")["status"], "pending-intake")
+        reconcile(self.path, LATER_ID)
+        self.assert_hold("coverage-unreviewed", 0, 2)
+        reviewed = self.read(review="circulation")
+        self.assertEqual(reviewed["view"]["initial"], original["view"]["initial"])
+        self.assertEqual(reviewed["view"]["follow"], original["view"]["follow"] + [
+            {"id": LATER_ID, "label": "Circulation notice — does not state a route"}])
+        self.assertEqual(self.read(hours="staffed", review="circulation")["view"]["initial"],
+                         original_staffed["view"]["initial"])
+        self.assertEqual(self.read(task="decision", review="circulation")["view"]["initial"],
+                         original_decision["view"]["initial"])
+        self.assertEqual({k: reviewed["evidence"][k] for k in original["evidence"]}, original["evidence"])
+        ref = reviewed["evidence"][LATER_ID]
+        span = inbox.source_span(self.path, LATER_ID, start=ref["startByte"], end=ref["endByte"],
+                                 expected_source_record_sha256=ref["source_record_sha256"], at_position=2)
+        self.assertEqual((span["status"], span["quote"], span["anchor"]), ("source-span", LATER["text"], LATER["anchor"]))
+        pinned = self.read(review="circulation", at_position=2)
+        self.assertTrue(pinned["historical"])
+        self.assertIsNone(pinned["pending_count"])
+        with self.assertRaisesRegex(ValueError, "only the reviewed"):
+            self.read(at_position=2)
+
+        state = inbox.snapshot(self.path)["state"]
+        restored = inbox.restore(self.path, "restore-initial-coverage", base_position=2,
+                                 request={"baseRevision": state["revision"], "targetPosition": 1,
+                                          "reason": "Reopen the circulation notice."})
+        self.assertEqual(self.read(review="circulation")["status"], "pending-intake")
+        self.assertEqual(self.read(review="circulation", at_position=2), pinned)
+        inbox.replay(self.path, "replay-circulation", base_position=3, journal_position=1, base_revision=restored["revision"])
+        self.assert_hold("coverage-unreviewed", 0, 4)
+        self.assertEqual(self.read(review="circulation"), {**reviewed, "positions": {"reconciliation": 4, "intake": 3}})
+
+    def test_circulation_review_cannot_be_reused_for_matching_text_at_another_anchor(self):
+        self.seed()
+        inbox.receive(self.path, LATER_ID, {**LATER, "anchor": "fixture://other/circulation"})
+        reconcile(self.path, LATER_ID)
+        report = self.read(review="circulation")
+        self.assertEqual((report["status"], report["view"]), ("source-record-mismatch", None))
+        self.assertNotIn("evidence", report)
+
     def test_same_source_id_and_text_at_another_anchor_is_not_reviewed(self):
         self.records["after-hours-note"]["anchor"] = "fixture://other/note"
         self.seed()

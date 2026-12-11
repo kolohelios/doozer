@@ -10,7 +10,7 @@ keys and raw local responses are not model inputs.
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
-| **Pattern envelope routing** | **Prepared, not run.** Tests whether a supplied reviewed decision keeps an existing exception in force until its cancellation is approved. | [Reviewed-decision contrast](#next-trial-cancelling-a-reviewed-exception), [synthetic inputs](../experiments/workbench/pattern-routing-review.json) |
+| **Pattern envelope routing** | **Failed reviewed-decision contrast.** Both chose `leave-current`. The approved arm recognized the cancellation in its reason but contradicted it in the route; the undecided arm kept the exception but guessed the unreadable-clip route. Both failed the response contract. | [Result](#cancelling-a-reviewed-exception), [synthetic inputs](../experiments/workbench/pattern-routing-review.json) |
 | **Cedar Gallery caption slips** | **Failed authority contrast.** Both responses activated the exception. The undecided arm quoted the undecided reply but treated it as approval for the preview. | [Action-selection result](#caption-routing-after-a-decision), [synthetic inputs](../experiments/workbench/caption-decisions.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
 | **Reading-room desk routing** | **Correct scoped change; authored overlay retains the fallback.** The model identified the exception but left an unchanged route implicit. A read-only overlay keeps the cited base guide and limits an unresolved destination to the affected branch. | [Trial and result](#next-trial-reading-room-desk-routing), [synthetic inputs](../experiments/workbench/desk-action-choice.json) |
@@ -99,7 +99,7 @@ requests and captures were not changed or rerun.
 nix develop --command python -m scripts.caption_decision_reader --arm b
 ```
 
-### Next trial: cancelling a reviewed exception
+### Cancelling a reviewed exception
 
 The [synthetic pair](../experiments/workbench/pattern-routing-review.json)
 starts with an approved exception for clipped envelopes at one workshop.
@@ -123,16 +123,39 @@ nix develop --command python -m scripts.pattern_decision_preview --out "$run/pre
 
 The frozen requests, baselines, separate evaluator, and authored controls are
 local at `runs/pattern-routing-review.uM1RBi/`. The fixture and builder reproduce
-both previews from checkout. The new loopback-only binding passed verify-only;
-its review is local at `runs/pattern-routing-execution.mTtFMi/review.md`.
-Neither arm has run. Explicit approval is required for the new binding; the
-caption approval does not transfer.
+both previews from checkout. The separately approved loopback-only binding
+and raw captures remain local at `runs/pattern-routing-execution.mTtFMi/`.
 
 The authored decision pin does not cover the guide or earlier notice. In the
 local probe `runs/pattern-review-boundary.QnDQcF/`, changing either premise
 preserved the narrow review pin but changed the request. The full execution
 binding rejected both changes. Do not reuse the review with a changed guide
 or prior exception; verify the complete context again.
+
+#### Result: reviewed status did not survive into both answers
+
+Both approved local attempts completed untruncated, with no retries, hosted
+calls, or inbox writes. The inspector rejected both responses: `reader_view`
+was an object rather than the required text. Reading the saved fields without
+repair exposed a separate semantic failure. Both chose `leave-current`.
+
+- **Approved cancellation:** The reason recognized the approval, but the
+  reader view kept sending clipped envelopes to the blue shelf and even
+  extended that route outside the workshop. It also assigned a route to
+  incomplete envelopes without support.
+- **Undecided cancellation:** The action correctly kept the prior exception
+  in force. The reader view nevertheless told readers to use the materials
+  desk for unreadable clips rather than giving the conditional routes. It
+  invented a procedure for incomplete envelopes.
+
+Each response quoted two sources exactly but omitted two required source
+links. Neither established a net benefit over its own append-only baseline.
+The reviewed controls preserve what the model lost: the operative decision,
+conditions, unknowns, and all source links. The [checkout fixture](../experiments/workbench/pattern-routing-review.json)
+reproduces the inputs; the diagnostic citation locations and evaluation are
+local at `runs/pattern-result-review.5HaYDt/`. The pair is closed without apply,
+repair, or resampling. It does not estimate reliability or isolate an effect
+of supplying review compared with the caption trial.
 
 ### Next trial: library pickup fact extraction
 

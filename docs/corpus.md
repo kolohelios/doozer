@@ -140,6 +140,17 @@ hold without renewing review. The pinned prefix still opens both exact source
 ranges and says that historical intake was not reconstructed. Identical text
 and source ID at a different anchor do not qualify.
 
+A second, explicitly selected fixture review (`--review circulation`) covers
+all three exact records. It lifts the hold without changing the staffed
+routing, the pending decision note, or the scoped after-hours no-answer. The
+added record says only that a procedure was circulated; its labeled link opens
+that exact text, not a route. The original review still holds on the larger
+inventory. Restore makes the later record pending again; replay makes the
+already-reviewed inventory usable only when that second review is selected.
+The original and expanded inventories remain separately readable at pinned
+positions 1 and 2, respectively. Neither review establishes that the inbox
+contains every relevant source.
+
 ### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests

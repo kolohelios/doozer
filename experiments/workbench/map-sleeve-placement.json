@@ -1,0 +1,15 @@
+{
+  "scope": "Visitor map sleeves at staffed open day",
+  "sources": {
+    "open-day-guide": "During staffed open day, stamp visitor map sleeves at the welcome table. Sleeves with a green corner go to the map desk instead.",
+    "meeting-note": "Proposed for the next staffed open day: stamp every visitor map sleeve at the map desk. No decision has been recorded."
+  },
+  "bundles": {
+    "current": {"label": "Current guidance", "source": "open-day-guide"},
+    "discussion": {"label": "Pending discussion — not guidance", "source": "meeting-note"}
+  },
+  "questions": {
+    "a": "I have a green-corner visitor map sleeve during staffed open day. Where should I take it, and what's the usual route?",
+    "b": "Has sending all visitor map sleeves to the map desk been decided? What is still under discussion?"
+  }
+}

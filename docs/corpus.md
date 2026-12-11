@@ -10,6 +10,7 @@ keys and raw local responses are not model inputs.
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
+| **Map sleeve placement** | **Prepared, not run.** Tests whether the reader’s question changes which reviewed bundle appears first, without changing the guidance or elevating discussion. | [Placement contrast](#next-trial-choosing-the-first-reader-bundle) |
 | **Pattern envelope routing** | **Failed reviewed-decision contrast.** Both chose `leave-current`. The approved arm recognized the cancellation in its reason but contradicted it in the route; the undecided arm kept the exception but guessed the unreadable-clip route. Both failed the response contract. | [Result](#cancelling-a-reviewed-exception), [synthetic inputs](../experiments/workbench/pattern-routing-review.json) |
 | **Cedar Gallery caption slips** | **Failed authority contrast.** Both responses activated the exception. The undecided arm quoted the undecided reply but treated it as approval for the preview. | [Action-selection result](#caption-routing-after-a-decision), [synthetic inputs](../experiments/workbench/caption-decisions.json) |
 | **Print-studio sleeves** | **Overbroad exception.** The response kept the base routes but dropped the release-stamp boundary. A valid quote from the update did not support the expanded scope. | [Trial brief](#next-trial-print-studio-sleeves), [synthetic inputs](../experiments/workbench/studio-scope-choice.json) |
@@ -30,6 +31,31 @@ keys and raw local responses are not model inputs.
 | **Exact duplicate cleanup** | **Deterministic reader control.** Grouping exact hits surfaces the same distinct instruction as retiring a duplicate within a two-result budget, without changing claim membership. | [Reader comparison](workbench.md#reader-comparison-for-exact-duplicate-cleanup) |
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
 | **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
+
+### Next trial: choosing the first reader bundle
+
+The [synthetic map sleeve fixture](../experiments/workbench/map-sleeve-placement.json)
+separates current staffed-day guidance from a pending proposal. Each layout has
+one initial slot and one labeled link to the other bundle. Both use the same
+verbatim text, scope, and citation ranges. Only the reader question changes
+between requests; the response can select a placement but cannot rewrite a
+rule or promote discussion to guidance.
+
+The fixed baseline puts guidance first for either question. Check which
+bundle the reader needs in the initial slot and verify that the other remains
+reachable. This tests a bounded placement choice, not authority extraction,
+semantic editing, or reader effort.
+
+```sh
+mkdir -p runs
+run=$(mktemp -d runs/map-sleeve-placement.XXXXXX)
+nix develop --command python -m scripts.map_sleeve_placement --out "$run/preview"
+```
+
+The frozen requests, rendered views, and separate evaluator are local at
+`runs/map-sleeve-placement.QfPcKO/`. The builder and tests reproduce the
+requests and views from checkout. Neither arm has run; execution needs its own
+verified binding and explicit approval.
 
 ### Caption routing after a decision
 

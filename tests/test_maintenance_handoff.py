@@ -502,6 +502,16 @@ class MaintenanceHandoffTests(unittest.TestCase):
                      base_revision=restored["revision"])
         self.assertEqual(wb.material(inbox.snapshot(self.path)["state"]), wb.material(after))
 
+    def test_duplicate_reader_choices_hold_on_pending_intake_and_require_bounded_queries(self):
+        inbox.receive(self.path, "pending-note", {**SOURCE, "anchor": "fixture://lantern/pending"})
+        physical = self.path.read_bytes()
+        report = handoff.duplicate_reader_choices(self.path, [("lanterns", 2)])
+        self.assertEqual((report["status"], report["pending_count"], report["choices"]), ("pending-intake", 1, []))
+        self.assertEqual(self.path.read_bytes(), physical)
+        for probes in ([], [("lanterns", 1)] * 17, [("", 1)], [("lanterns", 0)], [("lanterns", None)]):
+            with self.subTest(probes=probes), self.assertRaises(ValueError):
+                handoff.duplicate_reader_choices(self.path, probes)
+
     def test_duplicate_chooser_exposes_distinct_guidance_at_same_result_budget(self):
         query, scope, budget = "lanterns", "inventory", 2
         original = inbox.snapshot(self.path)["state"]["claims"]["claim-count-one"]
@@ -595,6 +605,32 @@ class MaintenanceHandoffTests(unittest.TestCase):
         inbox.commit(self.path, "record-bronze-fixture", **request)
 
         physical = self.path.read_bytes()
+        with patch.object(inbox, "snapshot", wraps=inbox.snapshot) as snapshot:
+            panel = handoff.duplicate_reader_choices(self.path, [("lanterns count", 2), (query, budget), ("urns", 1)],
+                                                     scope=scope)
+            snapshot.assert_called_once_with(self.path)
+        self.assertEqual(self.path.read_bytes(), physical)
+        self.assertEqual(panel["status"], "compared")
+        self.assertNotIn("inspection", panel)
+        gain, harm, no_match = panel["choices"]
+        self.assertEqual(gain["action"], "group-exact")
+        self.assertEqual(gain["ungrouped_ids"], [original["id"], duplicate["id"]])
+        self.assertEqual(gain["grouped_ids"], [original["id"], distinct["id"]])
+        self.assertEqual(gain["grouped_ids"], gain["retirement_ids"])
+        self.assertEqual(gain["newly_visible_ids"], [distinct["id"]])
+        self.assertEqual(harm["action"], "leave-unchanged")
+        self.assertEqual(harm["grouped_ids"], [distinct["id"]])
+        self.assertEqual(harm["retirement_ids"], [original["id"]])
+        self.assertEqual(harm["grouped_records_missing_from_retired_prefix"], [distinct["id"]])
+        self.assertEqual((no_match["action"], no_match["grouped_ids"]), ("leave-unchanged", []))
+        self.assertTrue(all(row["grouping_preserves_visible_records"] for row in panel["choices"]))
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(handoff.main(["--db", str(self.path), "duplicate-reader-choices", "--scope", scope,
+                                           "--probe", "lanterns count", "2", "--probe", query, "1",
+                                           "--probe", "urns", "1"]), 0)
+        self.assertEqual(json.loads(output.getvalue()), panel)
+        self.assertEqual(self.path.read_bytes(), physical)
+
         grouped = inbox.discover(self.path, query, scope=scope, group_exact=True, limit=budget)
         hit, = grouped["hits"]
         self.assertEqual((hit["claim"], hit["score"], grouped["matching_hits"], grouped["truncated"]),

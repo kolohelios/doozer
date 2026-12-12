@@ -100,6 +100,14 @@ def measure(units, originals):
             "units_to_reach_all_original_passages": minimum(covers)}
 
 
+def _search_probe(state, query):
+    hits = wb.discover(state, query, scope=SCOPE, match_details=True)["hits"]
+    action, rows = reviewed_grouping.choose_pair(hits, PORTAL, 2)
+    return {"query": query, "limit": 2, "action": action,
+            "plain_ids": [row["claim"]["id"] for row in hits[:2]], "rows": rows,
+            "desk_matched": any(row["claim"]["id"] == DESK for row in hits)}
+
+
 def compare(state):
     view = card(state)
     originals = ranges([c for key in (*PORTAL, DESK) for c in citations(state, key)])
@@ -119,14 +127,13 @@ def compare(state):
     variants["reader-card"] = {"active_claims": len(state["claims"]), **measure([(shown_roles, shown)], originals)}
     # The pinned card review assigns the two portal claims to the same interval;
     # they remain separate evidence records. This control only packs ranked hits.
-    search = []
-    for query in ("booking portal more than 30 minutes", "more than"):
-        hits = wb.discover(state, query, scope=SCOPE, match_details=True)["hits"]
-        action, rows = reviewed_grouping.choose_pair(hits, PORTAL, 2)
-        search.append({"query": query, "limit": 2, "action": action,
-                       "plain_ids": [row["claim"]["id"] for row in hits[:2]], "rows": rows,
-                       "desk_matched": any(row["claim"]["id"] == DESK for row in hits)})
-    return {"scope": SCOPE, "variants": variants, "reviewed_search": search,
+    search = [_search_probe(state, query) for query in ("booking portal more than 30 minutes", "more than")]
+    scope_contrast = {
+        booking: {"retrieval": _search_probe(state, f"{booking} booking portal more than 30 minutes"),
+                  "scoped_answer": card(state, booking=booking, minutes=31)}
+        for booking in ("unpaid", "paid")
+    }
+    return {"scope": SCOPE, "variants": variants, "reviewed_search": search, "scope_contrast": scope_contrast,
             "boundary": "Authored task walk-through. Units are displayed claims or one grouped card, not clicks, measured reader effort, or independent evidence."}
 
 

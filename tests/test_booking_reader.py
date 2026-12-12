@@ -168,6 +168,18 @@ class BookingReaderTests(unittest.TestCase):
             self.assertEqual((unmatched["action"], unmatched["desk_matched"]), ("leave-unchanged", False))
             self.assertEqual([row["claim"]["id"] for row in unmatched["rows"]], unmatched["plain_ids"])
             self.assertEqual(set(unmatched["plain_ids"]), set(reader.PORTAL))
+            unpaid = comparison["scope_contrast"]["unpaid"]
+            paid = comparison["scope_contrast"]["paid"]
+            for probe in (unpaid, paid):
+                self.assertEqual(probe["retrieval"]["action"], "group-reviewed")
+                self.assertEqual(probe["scoped_answer"]["minutes_before_start"], 31)
+            self.assertEqual([row["claim"] for row in paid["retrieval"]["rows"]],
+                             [row["claim"] for row in unpaid["retrieval"]["rows"]])
+            self.assertEqual(unpaid["scoped_answer"]["status"], "scoped-guidance")
+            portal_only, = unpaid["scoped_answer"]["rows"]
+            self.assertIn(portal_only["representative_claim_id"], reader.PORTAL)
+            self.assertEqual((paid["scoped_answer"]["status"], paid["scoped_answer"]["rows"]),
+                             ("not-established-in-this-snapshot", []))
             self.assertEqual(inbox.snapshot(path), before)
             self.assertEqual(path.read_bytes(), physical)
         keys = ("active_claims", "units_for_both_routes", "units_for_both_routes_and_explicit_prohibition",

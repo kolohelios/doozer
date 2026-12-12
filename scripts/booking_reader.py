@@ -5,7 +5,7 @@ from hashlib import sha256
 from itertools import combinations
 import json
 
-from scripts import inbox_trial, source_inbox as inbox, workbench as wb
+from scripts import inbox_trial, reviewed_grouping, source_inbox as inbox, workbench as wb
 
 
 SCOPE = "unpaid room booking changes"
@@ -117,7 +117,16 @@ def compare(state):
     shown = ranges([c for row in view["rows"] for c in row["citations"]])
     shown_roles = set().union(*(roles[row["representative_claim_id"]] for row in view["rows"]))
     variants["reader-card"] = {"active_claims": len(state["claims"]), **measure([(shown_roles, shown)], originals)}
-    return {"scope": SCOPE, "variants": variants,
+    # The pinned card review assigns the two portal claims to the same interval;
+    # they remain separate evidence records. This control only packs ranked hits.
+    search = []
+    for query in ("booking portal more than 30 minutes", "more than"):
+        hits = wb.discover(state, query, scope=SCOPE, match_details=True)["hits"]
+        action, rows = reviewed_grouping.choose_pair(hits, PORTAL, 2)
+        search.append({"query": query, "limit": 2, "action": action,
+                       "plain_ids": [row["claim"]["id"] for row in hits[:2]], "rows": rows,
+                       "desk_matched": any(row["claim"]["id"] == DESK for row in hits)})
+    return {"scope": SCOPE, "variants": variants, "reviewed_search": search,
             "boundary": "Authored task walk-through. Units are displayed claims or one grouped card, not clicks, measured reader effort, or independent evidence."}
 
 

@@ -996,7 +996,11 @@ did not reproduce this result: the model put pending discussion first for all
 three questions and never selected the available insufficient-evidence view.
 An option can be necessary to express the right answer without being reliably
 selected. Neither trial establishes automatic semantic rewriting or general
-maintenance reliability.
+maintenance reliability. The [display-label contrast](corpus.md#choosing-whether-to-group)
+also failed: grouping exposed the exception for routing but put one original
+behind a link for a question that needed both phrasings side by side. Both
+choices retained exact evidence; reachability alone did not meet the task's
+two-row budget.
 
 Judge material qualifications and citations before utility; a supported
 read-only change is sufficient. Any new execution needs separate approval.

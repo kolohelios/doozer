@@ -10,13 +10,15 @@ from scripts import standards_replay as replay
 CAPTURE = "3bf70034dc78e227d076ef234062161a5906b184928c9f1882efd87a71b8ff58"
 CUTOFFS = {"checkpoint-03": "2023-01-24T12:00:00Z", "checkpoint-04": "2023-01-25T12:00:00Z"}
 BOUNDARIES = {"before-proposal": "2023-01-24T23:06:19Z", "proposal-visible": "2023-01-24T23:06:20Z",
-              "before-reply": "2023-01-25T07:42:01Z", "reply-visible": "2023-01-25T07:42:02Z"}
-DRAFT, RFC = "draft-04", "rfc7807"
+              "before-reply": "2023-01-25T07:42:01Z", "reply-visible": "2023-01-25T07:42:02Z",
+              "before-draft-upload": "2023-01-27T02:05:41Z", "draft-upload": "2023-01-27T02:05:42Z"}
+DRAFT, NEXT_DRAFT, RFC = "draft-04", "draft-05", "rfc7807"
 PROPOSAL, REPLY = "g67-c-1402805495", "g67-c-1403213007"
-# Exact record ranges from the reviewed January placement control.
+# Exact retained ranges from the reviewed placement and draft transition.
 RANGES = {
     RFC: (6896, 12599, "2985de83e31481ea037496ad3785614654e07495bcb3897c425d78809e03e671"),
     DRAFT: (18788, 20617, "05a05332403a52f7ae6549b9a17e0f990da6836ad831400d0df9439fbbcb595b"),
+    NEXT_DRAFT: (17343, 21420, "62ba2af944030fcb3cb718e8496503df52c5601658edfb7fff2af4c95aa8c120"),
     PROPOSAL: (0, 70, "caf3620fec6a153ca900bd758932fa4b0fe6d4d803a7a22665c6cb4a62e737df"),
     REPLY: (0, 2325, "84d555c6d11e1e4ba1e5e82eeb771b54ace77b7f5b47f792d462f76e009c5845"),
 }
@@ -58,10 +60,17 @@ def _view(capture, plan, checkpoint_id, task):
 
     rows = []
     if task in ("draft", "both"):
-        rows.append({"kind": "published-reference-and-working-draft", "text":
-                     "RFC 7807 does not define the proposed Problem HTTP field. Draft 04 §4 proposes a limited "
-                     "Dictionary Structured Field for problem details in HTTP headers or trailers; it is not a published requirement.",
-                     "references": references(RFC, DRAFT)})
+        if NEXT_DRAFT in sources:
+            rows.append({"kind": "published-reference-and-working-draft", "text":
+                         "RFC 7807 does not define the proposed Problem HTTP field. In draft 05, section 3.2 leads "
+                         "into section 4, Defining New Problem Types; the standalone field proposal from draft 04 is omitted. "
+                         "This is a working-draft change, not a published rule or a prohibition on headers or trailers.",
+                         "references": references(RFC, NEXT_DRAFT), "historical_draft_reference": references(DRAFT)[0]})
+        else:
+            rows.append({"kind": "published-reference-and-working-draft", "text":
+                         "RFC 7807 does not define the proposed Problem HTTP field. Draft 04 §4 proposes a limited "
+                         "Dictionary Structured Field for problem details in HTTP headers or trailers; it is not a published requirement.",
+                         "references": references(RFC, DRAFT)})
     status, hold = "reviewed-view", None
     if task in ("discussion", "both"):
         if PROPOSAL not in sources:
@@ -107,6 +116,8 @@ def compare(before_id, after_id):
     old, new = discussion_refs(before), discussion_refs(after)
     return {"status": "compared", "before": before, "after": after,
             "draft_row_unchanged": before["rows"][0] == after["rows"][0],
+            "published_reference_unchanged": before["rows"][0]["references"][0] == after["rows"][0]["references"][0],
+            "discussion_row_unchanged": (before["rows"][1:] == after["rows"][1:] if old and new else None),
             "added_discussion_references": [key for key in new if key not in old],
             "boundary": "Compares the reviewed rows and conditional excerpt visibility, not edit history or authority."}
 

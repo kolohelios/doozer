@@ -654,6 +654,17 @@ standalone field proposal. The [pinned capture](../corpus/standards/http-field/c
 retains the original source records and ranges. This says nothing about a
 universal prohibition, release status, or deployment behavior.
 
+The read-only comparison below uses the second before and the instant of the
+recorded draft 05 availability event (`2023-01-27T02:05:42Z`). Only the working
+draft answer changes. RFC 7807 and the attributed discussion remain unchanged.
+The earlier side exposes no draft 05 reference; the later side cites the
+retained §3.2–§4 transition and keeps draft 04 §4 as a historical reference.
+
+```sh
+nix develop --command python -m scripts.http_field_discussion_view \
+  --from-cutoff before-draft-upload --cutoff draft-upload --task both
+```
+
 The first local attempt timed out before returning a proposal. A separately
 approved Qwen2.5-7B-Instruct attempt finished offline in about 12 minutes
 (186 output tokens; not truncated). Its JSON repeated the protected draft 04

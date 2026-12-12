@@ -151,6 +151,20 @@ The original and expanded inventories remain separately readable at pinned
 positions 1 and 2, respectively. Neither review establishes that the inbox
 contains every relevant source.
 
+For a disposable fixture inbox, compare the initial reviewed prefix with the
+explicitly selected live view:
+
+```sh
+nix develop --command python -m scripts.frame_return_inbox_view \
+  --db "$db" --task route --hours unstaffed --review circulation --compare-initial
+```
+
+Both sides come from one inbox snapshot. The expanded review leaves the
+initial answer intact and adds one exact evidence link. A pending or
+unreviewed side produces no change verdict, rather than reporting that the
+answer or evidence was removed. Use `--at-position 2` to compare the two
+reviewed prefixes without reconstructing their historical intake.
+
 ### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests

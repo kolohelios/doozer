@@ -1,0 +1,17 @@
+{
+  "scope": "Completed display-label returns during staffed setup",
+  "sources": {
+    "setup-guide": "During staffed setup, put completed display-label returns without a copper sticker in the sorting tray.",
+    "table-notice": "For completed display-label returns with no copper sticker, use the sorting tray during staffed setup.",
+    "sticker-card": "During staffed setup, hand completed display-label returns with a copper sticker to the setup lead, not to the sorting tray."
+  },
+  "bundles": {
+    "guide": {"label": "Setup guide", "source": "setup-guide"},
+    "notice": {"label": "Table notice", "source": "table-notice"},
+    "exception": {"label": "Copper-sticker exception", "source": "sticker-card"}
+  },
+  "questions": {
+    "a": "During staffed setup, where do completed display-label returns go with a copper sticker and without one?",
+    "b": "How do the setup guide and the table notice phrase the sorting-tray instruction? I need to compare their exact wording side by side."
+  }
+}

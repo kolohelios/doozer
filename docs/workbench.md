@@ -2140,8 +2140,24 @@ the same two route records as the archived retirement at that budget; a query
 for `place` still returned the paraphrase directly. The note was bound to the
 exact claim and source records. It refused the unreviewed priority pair even
 though it shared the citation, and refused the original pair after retirement.
-This is a local authored display control, not a production grouping mode or
-an automatic equivalence check.
+The [fixture-bound reader](../scripts/parcel_reviewed_reader.py) reproduces
+that grouping from checkout, keeping the first match's placement and each
+member's own score and citation. It groups only if both members match and the
+same result budget admits another record. `place`, the exception-specific
+query, and the three-result view stay unchanged. Pending intake or a changed
+reviewed record withholds the grouped view. Restore makes it available only
+when the exact members are active again; replaying retirement makes it stale.
+This is an authored display control, not an automatic equivalence check or a
+change to default discovery.
+
+```sh
+nix develop --command python -m scripts.parcel_reviewed_reader \
+  --db "$db" --query 'sealed parcels no priority tag' --limit 2
+```
+
+Use a disposable `parcel-a` fixture inbox. The
+[regression](../tests/test_parcel_reviewed_reader.py) builds one and checks the
+exact card spans and restore/replay behavior.
 
 ### Held-out room booking pair: distinct citation paths
 

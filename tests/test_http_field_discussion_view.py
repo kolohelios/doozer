@@ -57,16 +57,20 @@ class HttpFieldDiscussionViewTests(unittest.TestCase):
         refs = [ref for row in report["rows"] for ref in row["references"]]
         self.assertEqual([ref["source_id"] for ref in refs], [reader.RFC, reader.DRAFT, reader.PROPOSAL, reader.REPLY])
         for ref in refs:
-            source = sources[ref["source_id"]]
-            start, end = ref["startByte"], ref["endByte"]
-            excerpt, = (value for value in source["excerpts"] if value["startByte"] <= start < end <= value["endByte"])
-            offset = excerpt["startByte"]
-            raw = excerpt["text"].encode()[start - offset:end - offset]
-            self.assertEqual(sha256(raw).hexdigest(), ref["sha256"])
-            self.assertEqual((ref["source_sha256"], ref["anchor"]), (source["bodySHA256"], source["anchor"]))
-            self.assertLessEqual(replay.instant(ref["versionNotBefore"]), replay.instant(report["as_of"]))
+            self.open_reference(sources, ref, report["as_of"])
         self.assertTrue(report["unavailable_context"])
         self.assertTrue(all("excerpts" not in row for row in report["unavailable_context"]))
+
+    def open_reference(self, sources, ref, as_of):
+        source = sources[ref["source_id"]]
+        start, end = ref["startByte"], ref["endByte"]
+        excerpt, = (value for value in source["excerpts"] if value["startByte"] <= start < end <= value["endByte"])
+        offset = excerpt["startByte"]
+        raw = excerpt["text"].encode()[start - offset:end - offset]
+        self.assertEqual(sha256(raw).hexdigest(), ref["sha256"])
+        self.assertEqual((ref["source_sha256"], ref["anchor"]), (source["bodySHA256"], source["anchor"]))
+        self.assertLessEqual(replay.instant(ref["versionNotBefore"]), replay.instant(as_of))
+        return raw.decode()
 
     def test_comparison_reports_only_new_discussion_references(self):
         for before, after, added in (("before-proposal", "proposal-visible", [reader.PROPOSAL]),
@@ -83,6 +87,33 @@ class HttpFieldDiscussionViewTests(unittest.TestCase):
                     self.assertIn(key, json.dumps(result["after"]))
         with self.assertRaisesRegex(ValueError, "strictly increasing"):
             reader.compare("reply-visible", "before-reply")
+
+    def test_draft_upload_changes_only_the_working_draft(self):
+        result = reader.compare("before-draft-upload", "draft-upload")
+        self.assertFalse(result["draft_row_unchanged"])
+        self.assertTrue(result["published_reference_unchanged"])
+        self.assertTrue(result["discussion_row_unchanged"])
+        self.assertEqual(result["added_discussion_references"], [])
+        before, after = (result[side]["rows"][0] for side in ("before", "after"))
+        self.assertNotIn(reader.NEXT_DRAFT, json.dumps(result["before"]))
+        self.assertEqual([ref["source_id"] for ref in before["references"]], [reader.RFC, reader.DRAFT])
+        self.assertEqual([ref["source_id"] for ref in after["references"]], [reader.RFC, reader.NEXT_DRAFT])
+        self.assertEqual(after["historical_draft_reference"], before["references"][1])
+        self.assertEqual(after["references"][1]["versionNotBefore"], result["after"]["as_of"])
+        self.assertIn("standalone field proposal from draft 04 is omitted", after["text"])
+        self.assertIn("not a published rule or a prohibition", after["text"])
+        self.assertNotIn("rfc9457", json.dumps(result))
+
+        capture, _ = replay.load()
+        sources = {row["id"]: row for row in capture["sources"]}
+        later = result["after"]["as_of"]
+        old_text = self.open_reference(sources, after["historical_draft_reference"], later)
+        new_text = self.open_reference(sources, after["references"][1], later)
+        self.assertTrue(old_text.startswith("4.  The Problem HTTP Field\n"))
+        self.assertIn("Dictionary Structured", old_text)
+        self.assertTrue(new_text.startswith("3.2.  Extension Members\n"))
+        self.assertEqual([line for line in new_text.splitlines() if line.startswith("4.")],
+                         ["4.  Defining New Problem Types"])
 
     def test_does_not_fall_forward_to_another_checkpoint(self):
         with self.assertRaisesRegex(ValueError, "reviewed January cutoff"):

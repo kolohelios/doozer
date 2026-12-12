@@ -610,7 +610,7 @@ class MaintenanceHandoffTests(unittest.TestCase):
                                                      scope=scope)
             snapshot.assert_called_once_with(self.path)
         self.assertEqual(self.path.read_bytes(), physical)
-        self.assertEqual(panel["status"], "compared")
+        self.assertEqual((panel["status"], panel["simulated_retirements"]), ("compared", 1))
         self.assertNotIn("inspection", panel)
         gain, harm, no_match = panel["choices"]
         self.assertEqual(gain["action"], "group-exact")
@@ -622,7 +622,8 @@ class MaintenanceHandoffTests(unittest.TestCase):
         self.assertEqual(harm["grouped_ids"], [distinct["id"]])
         self.assertEqual(harm["retirement_ids"], [original["id"]])
         self.assertEqual(harm["grouped_records_missing_from_retired_prefix"], [distinct["id"]])
-        self.assertEqual((no_match["action"], no_match["grouped_ids"]), ("leave-unchanged", []))
+        self.assertEqual((no_match["action"], no_match["grouped_ids"], no_match["retirement_ids"]),
+                         ("leave-unchanged", [], []))
         self.assertTrue(all(row["grouping_preserves_visible_records"] for row in panel["choices"]))
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(handoff.main(["--db", str(self.path), "duplicate-reader-choices", "--scope", scope,

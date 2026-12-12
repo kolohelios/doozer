@@ -149,6 +149,17 @@ class ParcelTrialTests(unittest.TestCase):
             self.assertEqual([(hit["claim"]["id"], hit["also_matched"]) for hit in grouped["hits"]],
                              [("sealed-parcels", []), ("green-rack", [])])
             self.assertEqual((grouped["ungrouped_hit_count"], grouped["matching_hits"], grouped["truncated"]), (3, 3, True))
+            probes = [(route_query, 2), ("desk attendant", 1), ("place", 1), ("orchard pruning", 2)]
+            choices = handoff.duplicate_reader_choices(db, probes, scope=SCOPE)
+            self.assertEqual((choices["status"], choices["simulated_retirements"]), ("compared", 0))
+            self.assertEqual([row["grouped_ids"] for row in choices["choices"]],
+                             [["sealed-parcels", "green-rack"], ["priority-handoff"], ["sealed-parcels"], []])
+            for row in choices["choices"]:
+                self.assertEqual(row["action"], "leave-unchanged")
+                self.assertEqual(row["ungrouped_ids"], row["grouped_ids"])
+                self.assertIsNone(row["retirement_ids"])
+                self.assertIsNone(row["grouped_records_missing_from_retired_prefix"])
+                self.assertEqual(row["newly_visible_ids"], [])
             self.assertEqual(db.read_bytes(), physical)
             inspected = inbox_trial.inspect(checkpoint, saved)
             self.assertEqual(inspected["status"], "applicable-in-isolated-copy")

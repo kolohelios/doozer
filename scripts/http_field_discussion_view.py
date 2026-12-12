@@ -21,6 +21,7 @@ RANGES = {
     REPLY: (0, 2325, "84d555c6d11e1e4ba1e5e82eeb771b54ace77b7f5b47f792d462f76e009c5845"),
 }
 TASKS = ("draft", "discussion", "both")
+REVIEWED_CUTOFFS = CUTOFFS | BOUNDARIES
 
 
 def _reference(source, meta, key):
@@ -36,14 +37,15 @@ def _reference(source, meta, key):
     raise ValueError("reviewed source range not retained at this cutoff")
 
 
-def view(checkpoint_id, task):
-    cutoffs = CUTOFFS | BOUNDARIES
-    if checkpoint_id not in cutoffs or task not in TASKS:
-        raise ValueError("requires a reviewed January cutoff and task")
+def _load_reviewed():
     capture, plan = replay.load()
     if plan["captureSHA256"] != CAPTURE:
         raise ValueError("reviewed January capture changed")
-    as_of = cutoffs[checkpoint_id]
+    return capture, plan
+
+
+def _view(capture, plan, checkpoint_id, task):
+    as_of = REVIEWED_CUTOFFS[checkpoint_id]
     if checkpoint_id in CUTOFFS:
         checkpoint, = [row for row in plan["checkpoints"] if row["id"] == checkpoint_id]
         if checkpoint["asOf"] != as_of:
@@ -83,14 +85,46 @@ def view(checkpoint_id, task):
             "boundary": "Selected retained excerpts only. Historical visibility is conditional; discussion is not guidance."}
 
 
+def view(checkpoint_id, task):
+    if checkpoint_id not in REVIEWED_CUTOFFS or task not in TASKS:
+        raise ValueError("requires a reviewed January cutoff and task")
+    return _view(*_load_reviewed(), checkpoint_id, task)
+
+
+def compare(before_id, after_id):
+    """Compare the same two reviewed questions using a single capture."""
+    if before_id not in REVIEWED_CUTOFFS or after_id not in REVIEWED_CUTOFFS:
+        raise ValueError("requires two reviewed January cutoffs")
+    if replay.instant(REVIEWED_CUTOFFS[before_id]) >= replay.instant(REVIEWED_CUTOFFS[after_id]):
+        raise ValueError("compare cutoffs in strictly increasing time order")
+    capture, plan = _load_reviewed()
+    before, after = (_view(capture, plan, key, "both") for key in (before_id, after_id))
+
+    def discussion_refs(side):
+        return {ref["source_id"]: ref for row in side["rows"] if row["kind"] == "attributed-discussion"
+                for ref in row["references"]}
+
+    old, new = discussion_refs(before), discussion_refs(after)
+    return {"status": "compared", "before": before, "after": after,
+            "draft_row_unchanged": before["rows"][0] == after["rows"][0],
+            "added_discussion_references": [key for key in new if key not in old],
+            "boundary": "Compares the reviewed rows and conditional excerpt visibility, not edit history or authority."}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cutoff", choices=tuple(CUTOFFS | BOUNDARIES), required=True)
+    parser.add_argument("--cutoff", choices=tuple(REVIEWED_CUTOFFS), required=True)
     parser.add_argument("--task", choices=TASKS, required=True)
+    parser.add_argument("--from-cutoff", choices=tuple(REVIEWED_CUTOFFS), help="Compare with an earlier cutoff; requires --task both")
     args = parser.parse_args(argv)
-    result = view(args.cutoff, args.task)
+    try:
+        if args.from_cutoff and args.task != "both":
+            raise ValueError("--from-cutoff requires --task both")
+        result = compare(args.from_cutoff, args.cutoff) if args.from_cutoff else view(args.cutoff, args.task)
+    except ValueError as exc:
+        parser.error(str(exc))
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0 if result["status"] == "reviewed-view" else 2
+    return 0 if result["status"] in ("compared", "reviewed-view") else 2
 
 
 if __name__ == "__main__":

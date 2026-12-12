@@ -1529,6 +1529,24 @@ ranking counterexample does not. This equality test says nothing about other
 queries, unshown results, or reader effort. The budget does not change the
 commit request.
 
+To compare a fixed query panel against one disposable inbox snapshot, use:
+
+```sh
+nix develop --command python -m scripts.maintenance_handoff --db "$db" \
+  duplicate-reader-choices --scope inventory --probe 'lanterns count' 2 \
+  --probe 'lanterns one silver bronze' 1 --probe urns 1
+```
+
+The panel compares ungrouped discovery, exact grouping, and a simulated exact
+retirement. It selects `group-exact` only for a probe where that presentation
+keeps every visible exact record and brings another into view; otherwise it
+leaves the view unchanged. In the ranking counterexample's fixture, grouping
+and retirement both surface the bronze record in two slots for `lanterns count`,
+but retirement pushes it below the only slot for the second query. The no-match
+probe does not recommend a change. Pending intake holds the panel. This is a
+lexical access check, not a relevance judgment, a global ranking change, or
+an artifact that can be applied.
+
 Add `--citation-supersets` to `duplicates` for an offline preview that also
 considers claims identical apart from ID and citations. A survivor must already
 carry every exact source-and-quote pair from the retired claim in the same

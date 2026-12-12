@@ -145,11 +145,7 @@ def _check_result_budget(query, limit):
         raise ValueError("result budget requires a nonempty lexical query")
 
 
-def preview_duplicates(path, *, citation_supersets=False, query=None, scope=None, result_budget=None):
-    """Inspect exact duplicates or opt in to existing ordered citation supersets."""
-    _check_result_budget(query, result_budget)
-    saved = inbox.snapshot(path)
-    state = saved["state"]
+def _duplicate_patch(state, citation_supersets):
     groups = {}
     operations = []
     for key, claim in sorted(state["claims"].items()):
@@ -177,12 +173,64 @@ def preview_duplicates(path, *, citation_supersets=False, query=None, scope=None
     operations.sort(key=lambda op: op["id"])
     if not operations:
         return None
-    patch = {"baseRevision": state["revision"], "operations": operations, "accounting": {},
-             "rationale": ("Retire identical assertions whose exact citations are carried in order by surviving claims."
-                           if citation_supersets else
-                           "Retire exact duplicate active records without changing wording, scope, attribution, or citations.")}
+    return {"baseRevision": state["revision"], "operations": operations, "accounting": {},
+            "rationale": ("Retire identical assertions whose exact citations are carried in order by surviving claims."
+                          if citation_supersets else
+                          "Retire exact duplicate active records without changing wording, scope, attribution, or citations.")}
+
+
+def preview_duplicates(path, *, citation_supersets=False, query=None, scope=None, result_budget=None):
+    """Inspect exact duplicates or opt in to existing ordered citation supersets."""
+    _check_result_budget(query, result_budget)
+    saved = inbox.snapshot(path)
+    patch = _duplicate_patch(saved["state"], citation_supersets)
+    if patch is None:
+        return None
     return inspect_snapshot(saved, json.dumps(patch, allow_nan=False).encode(), query=query, scope=scope,
                             result_budget=result_budget)
+
+
+def duplicate_reader_choices(path, probes, *, scope=None):
+    """Prefer a per-query read-only grouping only when it exposes another exact record."""
+    if not 1 <= len(probes) <= 16:
+        raise ValueError("supply 1–16 query/budget pairs")
+    for query, limit in probes:
+        if limit is None:
+            raise ValueError("each query requires a fixed result budget")
+        _check_result_budget(query, limit)
+    saved = inbox.snapshot(path)
+    before = saved["state"]
+    pending = len(before["received"].keys() - set(before["processed"]))
+    base = {"snapshot": _snapshot_binding(saved), "scope": scope, "pending_count": pending,
+            "boundary": "Exact records and bounded lexical access only. Not a meaning verdict or apply artifact."}
+    if pending:
+        return {**base, "status": "pending-intake", "choices": []}
+    patch = _duplicate_patch(before, False)
+    after = (wb.maintain(before, patch, {"assertions": list(before["claims"].values())}, {"action": "analyze"})
+             if patch else before)
+
+    def keys(rows):
+        return {wb.claim_record_key(hit["claim"]) for hit in rows}
+
+    def ids(rows):
+        return [hit["claim"]["id"] for hit in rows]
+
+    choices = []
+    for query, limit in probes:
+        hits = wb.discover(before, query, scope=scope)["hits"]
+        plain, grouped = hits[:limit], wb.group_exact_hits(hits)[:limit]
+        retired = wb.discover(after, query, scope=scope, limit=limit)["hits"]
+        plain_keys, grouped_keys, retired_keys = keys(plain), keys(grouped), keys(retired)
+        newly_visible = [hit for hit in grouped if wb.claim_record_key(hit["claim"]) not in plain_keys]
+        missing_if_retired = [hit for hit in grouped if wb.claim_record_key(hit["claim"]) not in retired_keys]
+        preserved = plain_keys <= grouped_keys
+        choices.append({"query": query, "limit": limit,
+                        "action": "group-exact" if preserved and newly_visible else "leave-unchanged",
+                        "ungrouped_ids": ids(plain), "grouped_ids": ids(grouped), "retirement_ids": ids(retired),
+                        "newly_visible_ids": ids(newly_visible),
+                        "grouped_records_missing_from_retired_prefix": ids(missing_if_retired),
+                        "grouping_preserves_visible_records": preserved})
+    return {**base, "status": "compared", "choices": choices}
 
 
 def inspect(path, raw, *, prepared=None, query=None, scope=None):
@@ -300,6 +348,9 @@ def main(argv=None):
     duplicates.add_argument("--query", help="Compare local lexical search before and after cleanup")
     duplicates.add_argument("--result-budget", type=int, help="Show displacement within the first 1–64 ungrouped hits; requires --query")
     duplicates.add_argument("--scope", help="Compare this exact scope, optionally filtered by --query")
+    choice = modes.add_parser("duplicate-reader-choices", help="Compare grouping and retirement without applying either")
+    choice.add_argument("--probe", nargs=2, action="append", required=True, metavar=("QUERY", "LIMIT"))
+    choice.add_argument("--scope", help="Compare one exact scope across the query panel")
     compact = modes.add_parser("compact-duplicates", help="Commit one bounded cleanup of exact duplicate active records")
     compact.add_argument("--max-retirements", type=int, required=True, help="Refuse cleanup if more records would be retired")
     review = modes.add_parser("inspect")
@@ -313,6 +364,13 @@ def main(argv=None):
     persist.add_argument("--sha256", required=True)
     persist.add_argument("--operation-id", required=True)
     args = parser.parse_args(argv)
+    if args.mode == "duplicate-reader-choices":
+        try:
+            report = duplicate_reader_choices(args.db, [(query, int(limit)) for query, limit in args.probe], scope=args.scope)
+        except ValueError as error:
+            choice.error(str(error))
+        print(json.dumps(report, indent=2, allow_nan=False))
+        return 0 if report["status"] == "compared" else 2
     if args.mode == "compact-duplicates":
         print(json.dumps(compact_duplicates(args.db, max_retirements=args.max_retirements)))
         return 0

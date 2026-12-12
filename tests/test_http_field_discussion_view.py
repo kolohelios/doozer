@@ -28,6 +28,26 @@ class HttpFieldDiscussionViewTests(unittest.TestCase):
         self.assertEqual(reader.view("checkpoint-04", "discussion")["rows"], [discussion])
         self.assertEqual(reader.view("checkpoint-03", "discussion")["rows"], [])
 
+    def test_each_comment_enters_at_its_own_conditional_visibility_boundary(self):
+        before = reader.view("before-proposal", "both")
+        proposal = reader.view("proposal-visible", "both")
+        before_reply = reader.view("before-reply", "both")
+        reply = reader.view("reply-visible", "both")
+        self.assertEqual(before["status"], "discussion-view-withheld")
+        self.assertEqual((proposal["status"], before_reply["status"]), ("partial-discussion", "partial-discussion"))
+        self.assertEqual(reply["status"], "reviewed-view")
+        self.assertEqual(proposal["rows"], before_reply["rows"])
+        self.assertEqual(before["rows"], proposal["rows"][:1])
+        self.assertEqual(proposal["rows"][:1], reply["rows"][:1])
+        self.assertEqual([ref["source_id"] for ref in proposal["rows"][1]["references"]], [reader.PROPOSAL])
+        self.assertEqual([ref["source_id"] for ref in reply["rows"][1]["references"]], [reader.PROPOSAL, reader.REPLY])
+        for earlier in (before, proposal, before_reply):
+            self.assertNotIn(reader.REPLY, json.dumps(earlier))
+            self.assertNotIn("conditionally accepted", json.dumps(earlier))
+        self.assertNotIn(reader.PROPOSAL, json.dumps(before))
+        self.assertIn("does not change draft 04", proposal["rows"][1]["text"])
+        self.assertEqual(reader.view("proposal-visible", "draft")["status"], "reviewed-view")
+
     def test_each_reference_opens_exact_range_without_a_later_source(self):
         capture, plan = replay.load()
         sources = {row["id"]: row for row in capture["sources"]}

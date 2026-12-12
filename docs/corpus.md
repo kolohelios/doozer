@@ -10,7 +10,7 @@ keys and raw local responses are not model inputs.
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
-| **Display-label grouping** | **Preview only.** Tests when grouping reviewed matches helps a reader see both routes and when leaving them separate preserves side-by-side wording. | [Grouping choice](#choosing-whether-to-group) |
+| **Display-label grouping** | **Failed choice contrast.** Both responses grouped. The routing question got both routes, but the wording question lost side-by-side visibility. All originals remained reachable. | [Grouping result](#choosing-whether-to-group) |
 | **Map sleeve placement** | **Bounded placement success.** Both choices put the requested reviewed bundle first. The fixed guidance-first baseline did so for only the routing question. No guidance or evidence changed. | [Placement result](#choosing-the-first-reader-bundle) |
 | **Frame-return placement** | **Failed placement transfer.** All three responses chose pending discussion first. Only the decision question got the needed first slot; the scoped insufficient-evidence view was never chosen. | [Transfer result](#frame-return-placement-transfer) |
 | **Pattern envelope routing** | **Failed reviewed-decision contrast.** Both chose `leave-current`. The approved arm recognized the cancellation in its reason but contradicted it in the route; the undecided arm kept the exception but guessed the unreadable-clip route. Both failed the response contract. | [Result](#cancelling-a-reviewed-exception), [synthetic inputs](../experiments/workbench/pattern-routing-review.json) |
@@ -54,8 +54,16 @@ nix develop --command python -m scripts.grouping_choice --out "$run/preview"
 ```
 
 The requests, layouts, and separate evaluator are frozen locally at
-`runs/grouping-choice.zrZ5Uq/`. The preview sends nothing. Execution requires
-a new verified binding and explicit approval.
+`runs/grouping-choice.zrZ5Uq/`. The approved local run returned
+`group-reviewed` for both questions. Both responses passed the action-only
+contract. The grouping answered the routing question but put the table notice
+behind a link, so it failed the side-by-side wording task. Each fixed baseline
+passes one question; the selected pair did not improve on either baseline.
+No wording, scope, or evidence was lost.
+
+The original captures are local at `runs/grouping-choice-execution.tcbL2f/`;
+the scores and evaluation are at `runs/grouping-choice-result.dFPWPy/`.
+Nothing was applied, repaired, or resampled.
 
 ### Choosing the first reader bundle
 

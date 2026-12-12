@@ -10,6 +10,7 @@ keys and raw local responses are not model inputs.
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
+| **Display-label grouping** | **Preview only.** Tests when grouping reviewed matches helps a reader see both routes and when leaving them separate preserves side-by-side wording. | [Grouping choice](#choosing-whether-to-group) |
 | **Map sleeve placement** | **Bounded placement success.** Both choices put the requested reviewed bundle first. The fixed guidance-first baseline did so for only the routing question. No guidance or evidence changed. | [Placement result](#choosing-the-first-reader-bundle) |
 | **Frame-return placement** | **Failed placement transfer.** All three responses chose pending discussion first. Only the decision question got the needed first slot; the scoped insufficient-evidence view was never chosen. | [Transfer result](#frame-return-placement-transfer) |
 | **Pattern envelope routing** | **Failed reviewed-decision contrast.** Both chose `leave-current`. The approved arm recognized the cancellation in its reason but contradicted it in the route; the undecided arm kept the exception but guessed the unreadable-clip route. Both failed the response contract. | [Result](#cancelling-a-reviewed-exception), [synthetic inputs](../experiments/workbench/pattern-routing-review.json) |
@@ -32,6 +33,29 @@ keys and raw local responses are not model inputs.
 | **Exact duplicate cleanup** | **Deterministic reader control.** Within one query panel, grouping matches retirement's gain on one probe and avoids its displacement on another. The chooser recommends grouping only where it exposes another exact record without losing a visible one. | [Reader comparison](workbench.md#reader-comparison-for-exact-duplicate-cleanup) |
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
 | **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
+
+### Choosing whether to group
+
+The [display-label fixture](../experiments/workbench/grouping-choice.json) fixes
+three originals and two visible rows. The unchanged layout shows the setup
+guide and the table notice side by side. The grouped layout keeps the guide
+visible, links the notice, and brings the copper-sticker exception into the
+second row. Both retain exact originals and apply only during staffed setup.
+
+Only the question varies. The route question needs both destinations visible;
+the wording question needs both original phrasings visible. Links preserve
+access but do not count as visible rows. A fixed preference for either layout
+passes only one question. This tests choosing a read-only grouping, not
+whether two records are equivalent or whether a reader works faster.
+
+```sh
+run=$(mktemp -d runs/grouping-choice.XXXXXX)
+nix develop --command python -m scripts.grouping_choice --out "$run/preview"
+```
+
+The requests, layouts, and separate evaluator are frozen locally at
+`runs/grouping-choice.zrZ5Uq/`. The preview sends nothing. Execution requires
+a new verified binding and explicit approval.
 
 ### Choosing the first reader bundle
 

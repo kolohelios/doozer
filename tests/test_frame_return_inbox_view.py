@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from scripts import frame_return_inbox_view as reader, source_inbox as inbox
 
@@ -122,6 +123,42 @@ class FrameReturnInboxViewTests(unittest.TestCase):
         inbox.replay(self.path, "replay-circulation", base_position=3, journal_position=1, base_revision=restored["revision"])
         self.assert_hold("coverage-unreviewed", 0, 4)
         self.assertEqual(self.read(review="circulation"), {**reviewed, "positions": {"reconciliation": 4, "intake": 3}})
+
+    def test_comparison_distinguishes_added_evidence_from_a_changed_answer(self):
+        self.seed()
+        inbox.receive(self.path, LATER_ID, LATER)
+        pending = reader.compare_initial(self.path, "route", "unstaffed", review="circulation")
+        self.assertEqual((pending["status"], pending["changes"]), ("uncompared", None))
+        self.assertEqual(pending["after"]["status"], "pending-intake")
+        self.assertEqual(pending["before"]["placement"], "insufficient-first")
+        self.assertIsNone(pending["before"]["pending_count"])
+        self.assertNotIn("evidence", pending["after"])
+
+        reconcile(self.path, LATER_ID)
+        unreviewed = reader.compare_initial(self.path, "route", "unstaffed")
+        self.assertEqual((unreviewed["status"], unreviewed["after"]["status"], unreviewed["changes"]),
+                         ("uncompared", "coverage-unreviewed", None))
+        before_db = self.path.read_bytes()
+        with patch.object(inbox, "_reader_state", wraps=inbox._reader_state) as load:
+            reviewed = reader.compare_initial(self.path, "route", "unstaffed", review="circulation")
+            load.assert_called_once_with(self.path)
+        self.assertEqual(self.path.read_bytes(), before_db)
+        self.assertEqual(reviewed["status"], "compared")
+        self.assertEqual(reviewed["changes"], {"initial_changed": False, "links_changed": True,
+                                               "evidence_added": [LATER_ID], "evidence_removed": [], "evidence_changed": []})
+        self.assertEqual(reviewed["after"]["evidence"][LATER_ID]["quote"], LATER["text"])
+        self.assertNotIn(LATER_ID, reviewed["before"]["evidence"])
+        pinned = reader.compare_initial(self.path, "route", "unstaffed", review="circulation", at_position=2)
+        self.assertEqual(pinned["changes"], reviewed["changes"])
+        self.assertIsNone(pinned["after"]["pending_count"])
+
+    def test_comparison_does_not_fabricate_an_unrecorded_prefix(self):
+        source, record = next(iter(self.records.items()))
+        inbox.receive(self.path, source, record)
+        result = reader.compare_initial(self.path, "route", "unstaffed", review="circulation", at_position=2)
+        self.assertEqual((result["status"], result["changes"]), ("uncompared", None))
+        for side, position in (("before", 1), ("after", 2)):
+            self.assertEqual(result[side], {"status": "prefix-not-recorded", "requested_position": position, "view": None})
 
     def test_circulation_review_cannot_be_reused_for_matching_text_at_another_anchor(self):
         self.seed()

@@ -5,7 +5,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from scripts import frame_return_placement as trial, frame_return_reader as reader, source_inbox as inbox
+from scripts import frame_return_placement as trial, frame_return_reader as reader, source_inbox as inbox, workbench
 
 
 REVIEWED_POSITIONS = {"initial": 1, "circulation": 2}
@@ -31,18 +31,20 @@ def _evidence(source, record):
             "source_record_sha256": inbox.source_record_digest(source, record)}
 
 
-def view(path, task, hours, *, review="initial", at_position=None):
+def _check_review(review, at_position):
     if review not in REVIEWED_POSITIONS:
         raise ValueError("unknown frame-return coverage review")
     if at_position is not None and at_position != REVIEWED_POSITIONS[review]:
         raise ValueError("only the reviewed frame-return prefix can be opened historically")
-    state, positions = inbox._reader_state(path, at_position)
+
+
+def _view(state, positions, task, hours, review):
     received, processed = state["received"], set(state["processed"])
-    pending = len(received.keys() - processed) if at_position is None else None
-    base = {"positions": positions, "pending_count": pending, "historical": at_position is not None,
-            "coverage_review": review,
+    historical = positions["intake"] is None
+    pending = None if historical else len(received.keys() - processed)
+    base = {"positions": positions, "pending_count": pending, "historical": historical, "coverage_review": review,
             "boundary": ("Reviewed reconciliation prefix only; historical intake is not reconstructed."
-                         if at_position is not None else "Local fixture inventory only; not a complete source universe.")}
+                         if historical else "Local fixture inventory only; not a complete source universe.")}
     if pending:
         return {**base, "status": "pending-intake", "view": None}
     fixture = json.loads(trial.FIXTURE.read_bytes())
@@ -70,6 +72,40 @@ def view(path, task, hours, *, review="initial", at_position=None):
     return {**base, **result}
 
 
+def view(path, task, hours, *, review="initial", at_position=None):
+    _check_review(review, at_position)
+    state, positions = inbox._reader_state(path, at_position)
+    return _view(state, positions, task, hours, review)
+
+
+def compare_initial(path, task, hours, *, review="initial", at_position=None):
+    """Compare the same request at the initial prefix and a selected view, in one snapshot."""
+    _check_review(review, at_position)
+    state, positions = inbox._reader_state(path)
+
+    def pinned(key, position):
+        if position > positions["reconciliation"]:
+            return {"status": "prefix-not-recorded", "requested_position": position, "view": None}
+        prefix = workbench.reconciliation_prefix(state, position)
+        return _view(prefix, {"reconciliation": position, "intake": None}, task, hours, key)
+
+    before = pinned("initial", REVIEWED_POSITIONS["initial"])
+    after = (_view(state, positions, task, hours, review) if at_position is None
+             else pinned(review, at_position))
+    result = {"before": before, "after": after,
+              "boundary": "Compares exact reviewed views, not source entailment or policy authority."}
+    if before["view"] is None or after["view"] is None:
+        return {**result, "status": "uncompared", "changes": None}
+    old, new = before["evidence"], after["evidence"]
+    return {**result, "status": "compared", "changes": {
+        "initial_changed": before["view"]["initial"] != after["view"]["initial"],
+        "links_changed": before["view"]["follow"] != after["view"]["follow"],
+        "evidence_added": sorted(new.keys() - old.keys()),
+        "evidence_removed": sorted(old.keys() - new.keys()),
+        "evidence_changed": sorted(key for key in old.keys() & new.keys() if old[key] != new[key]),
+    }}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, required=True)
@@ -77,12 +113,15 @@ def main(argv=None):
     parser.add_argument("--hours", choices=("staffed", "unstaffed"), required=True)
     parser.add_argument("--review", choices=tuple(REVIEWED_POSITIONS), default="initial")
     parser.add_argument("--at-position", type=int, choices=tuple(REVIEWED_POSITIONS.values()))
+    parser.add_argument("--compare-initial", action="store_true", help="Compare with the first reviewed prefix")
     args = parser.parse_args(argv)
     if args.at_position is not None and args.at_position != REVIEWED_POSITIONS[args.review]:
         parser.error("--at-position must match the selected coverage review")
-    result = view(args.db, args.task, args.hours, review=args.review, at_position=args.at_position)
+    render = compare_initial if args.compare_initial else view
+    result = render(args.db, args.task, args.hours, review=args.review, at_position=args.at_position)
     print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
-    return 0 if result["view"] is not None else 2
+    ready = result["status"] == "compared" if args.compare_initial else result["view"] is not None
+    return 0 if ready else 2
 
 
 if __name__ == "__main__":

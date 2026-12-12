@@ -102,9 +102,10 @@ def compare_cutoffs(capture, plan, before_id, after_id):
             "network_calls": 0}
 
 
-def packet(capture, plan, checkpoint):
+def select_sources(capture, as_of):
+    """Select conditionally visible records without a prompt or reference answer."""
     validate(capture)
-    cutoff = instant(checkpoint["asOf"])
+    cutoff = instant(as_of)
     selected, gaps, audit = {}, [], []
     for source in capture["sources"]:
         timing = source["timing"]
@@ -120,6 +121,11 @@ def packet(capture, plan, checkpoint):
             gaps.append({"id": source["id"], "anchor": source["anchor"],
                          "reason": "Historical body version is not established at this cutoff; current body withheld."})
         audit.append({"id": source["id"], "status": status})
+    return selected, gaps, audit
+
+
+def packet(capture, plan, checkpoint):
+    selected, gaps, audit = select_sources(capture, checkpoint["asOf"])
     context = {"asOf": checkpoint["asOf"], "sources": selected, "unavailableContext": gaps,
                "questions": copy.deepcopy(plan["questions"]),
                "coverage": "Curated technical excerpts, not complete standards/mailbox coverage. Flat-thread membership is not a specific reply or agreement. Nested quotations are not independent witnesses. Historical availability is conditional on reported API/event metadata; author labels are accounts reported at capture, not verified past aliases or authority. Unknown review edits/commit publication times are not guessed. Nontechnical omissions, external discussion, and unavailable body versions limit conclusions."}

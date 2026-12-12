@@ -592,6 +592,14 @@ published-reference and draft row plus the attributed discussion row. All
 four references open exact retained ranges; the reader does not use the
 later draft, commit, or release.
 
+The reader also checks the seconds immediately before and at the captured
+comment thresholds. `proposal-visible` (January 24, `23:06:20Z`) shows the
+removal suggestion and possible separate reintroduction, without a response.
+`before-reply` still shows only the proposal; `reply-visible` (January 25,
+`07:42:02Z`) adds the conditional response without changing the draft row.
+These are conditional visibility thresholds from the capture, not verified edit
+history or proof of agreement. A proposal-only view reports `partial-discussion`.
+
 ```sh
 nix develop --command python -m scripts.http_field_discussion_view --cutoff checkpoint-04 --task both
 ```

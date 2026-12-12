@@ -9,6 +9,8 @@ from scripts import standards_replay as replay
 
 CAPTURE = "3bf70034dc78e227d076ef234062161a5906b184928c9f1882efd87a71b8ff58"
 CUTOFFS = {"checkpoint-03": "2023-01-24T12:00:00Z", "checkpoint-04": "2023-01-25T12:00:00Z"}
+BOUNDARIES = {"before-proposal": "2023-01-24T23:06:19Z", "proposal-visible": "2023-01-24T23:06:20Z",
+              "before-reply": "2023-01-25T07:42:01Z", "reply-visible": "2023-01-25T07:42:02Z"}
 DRAFT, RFC = "draft-04", "rfc7807"
 PROPOSAL, REPLY = "g67-c-1402805495", "g67-c-1403213007"
 # Exact record ranges from the reviewed January placement control.
@@ -35,16 +37,18 @@ def _reference(source, meta, key):
 
 
 def view(checkpoint_id, task):
-    if checkpoint_id not in CUTOFFS or task not in TASKS:
+    cutoffs = CUTOFFS | BOUNDARIES
+    if checkpoint_id not in cutoffs or task not in TASKS:
         raise ValueError("requires a reviewed January cutoff and task")
     capture, plan = replay.load()
     if plan["captureSHA256"] != CAPTURE:
         raise ValueError("reviewed January capture changed")
-    checkpoint, = [row for row in plan["checkpoints"] if row["id"] == checkpoint_id]
-    if checkpoint["asOf"] != CUTOFFS[checkpoint_id]:
-        raise ValueError("reviewed cutoff changed")
-    context = json.loads(replay.packet(capture, plan, checkpoint)["messages"][1]["content"])
-    sources = context["sources"]
+    as_of = cutoffs[checkpoint_id]
+    if checkpoint_id in CUTOFFS:
+        checkpoint, = [row for row in plan["checkpoints"] if row["id"] == checkpoint_id]
+        if checkpoint["asOf"] != as_of:
+            raise ValueError("reviewed cutoff changed")
+    sources, gaps, _ = replay.select_sources(capture, as_of)
     originals = {row["id"]: row for row in capture["sources"]}
 
     def references(*keys):
@@ -56,25 +60,32 @@ def view(checkpoint_id, task):
                      "RFC 7807 does not define the proposed Problem HTTP field. Draft 04 §4 proposes a limited "
                      "Dictionary Structured Field for problem details in HTTP headers or trailers; it is not a published requirement.",
                      "references": references(RFC, DRAFT)})
-    discussion_ready = PROPOSAL in sources and REPLY in sources
-    if task in ("discussion", "both") and discussion_ready:
-        rows.append({"kind": "attributed-discussion", "text":
-                     "One participant proposed removal and possible separate reintroduction. Another conditionally accepted "
-                     "removal if it was the only thing holding up publication, expressed disappointment, and discussed Link header syntax. "
-                     "This does not change draft 04 or establish consensus, an adopted replacement, or the actual reason for publication timing.",
-                     "references": references(PROPOSAL, REPLY)})
-    held = task != "draft" and not discussion_ready
-    return {"as_of": checkpoint["asOf"], "task": task, "rows": rows,
-            "status": "discussion-view-withheld" if held else "reviewed-view",
-            "hold": ("The selected discussion view is not supported at this cutoff. This is not a claim that no discussion occurred."
-                     if held else None),
-            "unavailable_context": context["unavailableContext"], "notice": plan["notice"],
+    status, hold = "reviewed-view", None
+    if task in ("discussion", "both"):
+        if PROPOSAL not in sources:
+            status = "discussion-view-withheld"
+            hold = "The selected discussion view is not supported at this cutoff. This is not a claim that no discussion occurred."
+        elif REPLY not in sources:
+            rows.append({"kind": "attributed-discussion", "text":
+                         "One participant proposed removal and possible separate reintroduction. "
+                         "The proposal does not change draft 04 or establish consensus or an adopted replacement.",
+                         "references": references(PROPOSAL)})
+            status = "partial-discussion"
+            hold = "The selected excerpts support the proposal, not a response to it at this cutoff."
+        else:
+            rows.append({"kind": "attributed-discussion", "text":
+                         "One participant proposed removal and possible separate reintroduction. Another conditionally accepted "
+                         "removal if it was the only thing holding up publication, expressed disappointment, and discussed Link header syntax. "
+                         "This does not change draft 04 or establish consensus, an adopted replacement, or the actual reason for publication timing.",
+                         "references": references(PROPOSAL, REPLY)})
+    return {"as_of": as_of, "task": task, "rows": rows, "status": status, "hold": hold,
+            "unavailable_context": gaps, "notice": plan["notice"],
             "boundary": "Selected retained excerpts only. Historical visibility is conditional; discussion is not guidance."}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cutoff", choices=tuple(CUTOFFS), required=True)
+    parser.add_argument("--cutoff", choices=tuple(CUTOFFS | BOUNDARIES), required=True)
     parser.add_argument("--task", choices=TASKS, required=True)
     args = parser.parse_args(argv)
     result = view(args.cutoff, args.task)

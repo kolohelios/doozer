@@ -1,0 +1,86 @@
+"""Read the reviewed January Problem Details views without generation or intake."""
+
+import argparse
+from hashlib import sha256
+import json
+
+from scripts import standards_replay as replay
+
+
+CAPTURE = "3bf70034dc78e227d076ef234062161a5906b184928c9f1882efd87a71b8ff58"
+CUTOFFS = {"checkpoint-03": "2023-01-24T12:00:00Z", "checkpoint-04": "2023-01-25T12:00:00Z"}
+DRAFT, RFC = "draft-04", "rfc7807"
+PROPOSAL, REPLY = "g67-c-1402805495", "g67-c-1403213007"
+# Exact record ranges from the reviewed January placement control.
+RANGES = {
+    RFC: (6896, 12599, "2985de83e31481ea037496ad3785614654e07495bcb3897c425d78809e03e671"),
+    DRAFT: (18788, 20617, "05a05332403a52f7ae6549b9a17e0f990da6836ad831400d0df9439fbbcb595b"),
+    PROPOSAL: (0, 70, "caf3620fec6a153ca900bd758932fa4b0fe6d4d803a7a22665c6cb4a62e737df"),
+    REPLY: (0, 2325, "84d555c6d11e1e4ba1e5e82eeb771b54ace77b7f5b47f792d462f76e009c5845"),
+}
+TASKS = ("draft", "discussion", "both")
+
+
+def _reference(source, meta, key):
+    start, end, digest = RANGES[key]
+    for excerpt in source["excerpts"]:
+        offset = excerpt["startByte"]
+        if offset <= start < end <= excerpt["endByte"]:
+            raw = excerpt["text"].encode()[start - offset:end - offset]
+            if sha256(raw).hexdigest() == digest:
+                return {"source_id": key, "source_sha256": meta["bodySHA256"], "startByte": start,
+                        "endByte": end, "sha256": digest,
+                        **{k: source[k] for k in ("anchor", "attribution", "versionNotBefore", "availabilityBasis")}}
+    raise ValueError("reviewed source range not retained at this cutoff")
+
+
+def view(checkpoint_id, task):
+    if checkpoint_id not in CUTOFFS or task not in TASKS:
+        raise ValueError("requires a reviewed January cutoff and task")
+    capture, plan = replay.load()
+    if plan["captureSHA256"] != CAPTURE:
+        raise ValueError("reviewed January capture changed")
+    checkpoint, = [row for row in plan["checkpoints"] if row["id"] == checkpoint_id]
+    if checkpoint["asOf"] != CUTOFFS[checkpoint_id]:
+        raise ValueError("reviewed cutoff changed")
+    context = json.loads(replay.packet(capture, plan, checkpoint)["messages"][1]["content"])
+    sources = context["sources"]
+    originals = {row["id"]: row for row in capture["sources"]}
+
+    def references(*keys):
+        return [_reference(sources[key], originals[key], key) for key in keys]
+
+    rows = []
+    if task in ("draft", "both"):
+        rows.append({"kind": "published-reference-and-working-draft", "text":
+                     "RFC 7807 does not define the proposed Problem HTTP field. Draft 04 §4 proposes a limited "
+                     "Dictionary Structured Field for problem details in HTTP headers or trailers; it is not a published requirement.",
+                     "references": references(RFC, DRAFT)})
+    discussion_ready = PROPOSAL in sources and REPLY in sources
+    if task in ("discussion", "both") and discussion_ready:
+        rows.append({"kind": "attributed-discussion", "text":
+                     "One participant proposed removal and possible separate reintroduction. Another conditionally accepted "
+                     "removal if it was the only thing holding up publication, expressed disappointment, and discussed Link header syntax. "
+                     "This does not change draft 04 or establish consensus, an adopted replacement, or the actual reason for publication timing.",
+                     "references": references(PROPOSAL, REPLY)})
+    held = task != "draft" and not discussion_ready
+    return {"as_of": checkpoint["asOf"], "task": task, "rows": rows,
+            "status": "discussion-view-withheld" if held else "reviewed-view",
+            "hold": ("The selected discussion view is not supported at this cutoff. This is not a claim that no discussion occurred."
+                     if held else None),
+            "unavailable_context": context["unavailableContext"], "notice": plan["notice"],
+            "boundary": "Selected retained excerpts only. Historical visibility is conditional; discussion is not guidance."}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cutoff", choices=tuple(CUTOFFS), required=True)
+    parser.add_argument("--task", choices=TASKS, required=True)
+    args = parser.parse_args(argv)
+    result = view(args.cutoff, args.task)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if result["status"] == "reviewed-view" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

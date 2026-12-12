@@ -584,6 +584,18 @@ ask a model to pick one universal placement or write a claim. Close this as a
 read-only control. It is a content comparison, not measured reader effort or an
 autonomous selection result.
 
+The [checkout reader](../scripts/http_field_discussion_view.py) can also show
+both answers as separate rows. On January 24 at noon UTC it gives the draft
+answer but withholds the selected discussion note; that is not a finding that
+no discussion occurred. At the January 25 cutoff, it gives the identical
+published-reference and draft row plus the attributed discussion row. All
+four references open exact retained ranges; the reader does not use the
+later draft, commit, or release.
+
+```sh
+nix develop --command python -m scripts.http_field_discussion_view --cutoff checkpoint-04 --task both
+```
+
 Local evidence: `runs/standards-discussion-placement.SPEBJj/` contains
 `guidance-with-link.md`, `discussion.md`, `guidance-with-note.md`, and
 `evidence.json` (exact ranges, hashes, notices, and visibility limits).

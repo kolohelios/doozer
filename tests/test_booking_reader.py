@@ -149,7 +149,25 @@ class BookingReaderTests(unittest.TestCase):
             physical = path.read_bytes()
             with redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(reader.main(["--db", str(path), "--compare"]), 0)
-            result = json.loads(output.getvalue())["variants"]
+            comparison = json.loads(output.getvalue())
+            result = comparison["variants"]
+            ranked, unmatched = comparison["reviewed_search"]
+            self.assertEqual((ranked["action"], ranked["desk_matched"]), ("group-reviewed", True))
+            self.assertEqual(set(ranked["plain_ids"]), set(reader.PORTAL))
+            portal, desk = ranked["rows"]
+            self.assertEqual(desk["claim"]["id"], reader.DESK)
+            self.assertEqual([row["claim"]["id"] for row in portal["reviewed_matches"]], ranked["plain_ids"])
+            refs = [c for row in portal["reviewed_matches"]
+                    for c in reader.citations(before["state"], row["claim"]["id"])]
+            self.assertEqual({c["source"] for c in refs}, {"guide", "notice"})
+            for ref in refs:
+                offsets, = ref["quote_locations"]["matches"]
+                quote = inbox.source_span(path, ref["source"], start=offsets["startByte"], end=offsets["endByte"],
+                                          expected_source_record_sha256=ref["source_record_sha256"], at_position=1)
+                self.assertEqual((quote["status"], quote["quote"]), ("source-span", ref["quote"]))
+            self.assertEqual((unmatched["action"], unmatched["desk_matched"]), ("leave-unchanged", False))
+            self.assertEqual([row["claim"]["id"] for row in unmatched["rows"]], unmatched["plain_ids"])
+            self.assertEqual(set(unmatched["plain_ids"]), set(reader.PORTAL))
             self.assertEqual(inbox.snapshot(path), before)
             self.assertEqual(path.read_bytes(), physical)
         keys = ("active_claims", "units_for_both_routes", "units_for_both_routes_and_explicit_prohibition",

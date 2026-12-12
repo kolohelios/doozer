@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from scripts import source_inbox as inbox, workbench as wb
+from scripts import reviewed_grouping, source_inbox as inbox, workbench as wb
 
 
 SCOPE = "parcel desk staffed intake"
@@ -34,16 +34,7 @@ def view(path, query, *, limit):
         return {**base, "status": "reviewed-source-mismatch", "action": None, "rows": []}
 
     hits = wb.discover(state, query, scope=SCOPE, match_details=True)["hits"]
-    plain = hits[:limit]
-    matched = [hit for hit in hits if hit["claim"]["id"] in MEMBERS]
-    rows, action = plain, "leave-unchanged"
-    if len(matched) == len(MEMBERS):
-        first, second = matched
-        candidate = [{**first, "reviewed_matches": matched} if hit is first else hit
-                     for hit in hits if hit is not second][:limit]
-        plain_ids = {hit["claim"]["id"] for hit in plain}
-        if any(hit["claim"]["id"] not in plain_ids for hit in candidate):
-            rows, action = candidate, "group-reviewed"
+    action, rows = reviewed_grouping.choose_pair(hits, MEMBERS, limit)
     return {**base, "status": "parcel-view", "action": action, "rows": rows}
 
 

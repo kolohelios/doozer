@@ -2300,6 +2300,15 @@ passages at the pinned position and checks the 31/30-minute boundary and the
 unsupported paid case. No claims are retired. The card uses known scope and
 reviewed conditions, not inferred query intent or automatic paraphrase grouping.
 
+The same reviewed-pair grouping used for parcels also transfers to booking's
+separate guide and notice citations. The `--compare` report shows the desk rule
+in the two-result view for `booking portal more than 30 minutes`: both portal
+matches fit in one row, with each original record and quote intact. For
+`more than`, the desk rule does not match at all, so grouping leaves the two
+hits unchanged. The booking card is different: with its explicit scope and
+reviewed time conditions it can show both routes without depending on lexical
+matches. The transfer checks result packing, not relevance or applicability.
+
 #### Automatic grouping under a narrow input contract
 
 Can a read-only view derive groups without a card authored for each case, and

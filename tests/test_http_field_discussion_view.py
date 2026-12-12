@@ -3,6 +3,7 @@
 from hashlib import sha256
 import json
 import unittest
+from unittest.mock import patch
 
 from scripts import http_field_discussion_view as reader, standards_replay as replay
 
@@ -66,6 +67,22 @@ class HttpFieldDiscussionViewTests(unittest.TestCase):
             self.assertLessEqual(replay.instant(ref["versionNotBefore"]), replay.instant(report["as_of"]))
         self.assertTrue(report["unavailable_context"])
         self.assertTrue(all("excerpts" not in row for row in report["unavailable_context"]))
+
+    def test_comparison_reports_only_new_discussion_references(self):
+        for before, after, added in (("before-proposal", "proposal-visible", [reader.PROPOSAL]),
+                                     ("proposal-visible", "before-reply", []),
+                                     ("before-reply", "reply-visible", [reader.REPLY])):
+            with self.subTest(before=before, after=after):
+                with patch.object(replay, "load", wraps=replay.load) as load:
+                    result = reader.compare(before, after)
+                    load.assert_called_once_with()
+                self.assertTrue(result["draft_row_unchanged"])
+                self.assertEqual(result["added_discussion_references"], added)
+                for key in added:
+                    self.assertNotIn(key, json.dumps(result["before"]))
+                    self.assertIn(key, json.dumps(result["after"]))
+        with self.assertRaisesRegex(ValueError, "strictly increasing"):
+            reader.compare("reply-visible", "before-reply")
 
     def test_does_not_fall_forward_to_another_checkpoint(self):
         with self.assertRaisesRegex(ValueError, "reviewed January cutoff"):

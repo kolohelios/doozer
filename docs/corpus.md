@@ -612,7 +612,12 @@ history or proof of agreement. A proposal-only view reports `partial-discussion`
 
 ```sh
 nix develop --command python -m scripts.http_field_discussion_view --cutoff checkpoint-04 --task both
+nix develop --command python -m scripts.http_field_discussion_view --from-cutoff before-reply --cutoff reply-visible --task both
 ```
+
+The second command compares both cutoffs from one pinned capture. It reports
+an unchanged draft row and one added discussion reference, with the exact
+locator on the later side. Neither side borrows the other's evidence.
 
 Local evidence: `runs/standards-discussion-placement.SPEBJj/` contains
 `guidance-with-link.md`, `discussion.md`, `guidance-with-note.md`, and

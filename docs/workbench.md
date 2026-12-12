@@ -1543,9 +1543,11 @@ keeps every visible exact record and brings another into view; otherwise it
 leaves the view unchanged. In the ranking counterexample's fixture, grouping
 and retirement both surface the bronze record in two slots for `lanterns count`,
 but retirement pushes it below the only slot for the second query. The no-match
-probe does not recommend a change. Pending intake holds the panel. This is a
-lexical access check, not a relevance judgment, a global ranking change, or
-an artifact that can be applied.
+probe does not recommend a change. If no exact retirement is available, the
+panel reports zero simulated retirements and `null` retirement results, not a
+simulated no-op. Pending intake holds the panel. This is a lexical access check,
+not a relevance judgment, a global ranking change, or an artifact that can be
+applied.
 
 Add `--citation-supersets` to `duplicates` for an offline preview that also
 considers claims identical apart from ID and citations. A survivor must already
@@ -2125,7 +2127,12 @@ retirement instead surfaces the rack rule and the priority-tag exception. This
 case needs more than exact grouping to get that particular result; it does not
 establish that paraphrases can be retired in general. The checkout regression
 exercises both paths, and the separate offline probe is at
-`runs/parcel-grouped-control.9NRAn6/`.
+`runs/parcel-grouped-control.9NRAn6/`. On the same input, the exact-only
+`duplicate-reader-choices` panel recommends no change and simulates no
+retirement. The two results still omit the priority exception; leaving the
+records untouched is not a finding that both routes are easy to discover.
+The exception-specific and old-wording queries still reach their respective
+records, and the unrelated query stays empty.
 
 A separate probe at `runs/parcel-reviewed-group.CpeOH5/` kept both paraphrase
 claims active and displayed them as one row. It surfaced

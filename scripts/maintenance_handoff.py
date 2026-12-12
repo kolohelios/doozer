@@ -207,7 +207,7 @@ def duplicate_reader_choices(path, probes, *, scope=None):
         return {**base, "status": "pending-intake", "choices": []}
     patch = _duplicate_patch(before, False)
     after = (wb.maintain(before, patch, {"assertions": list(before["claims"].values())}, {"action": "analyze"})
-             if patch else before)
+             if patch else None)
 
     def keys(rows):
         return {wb.claim_record_key(hit["claim"]) for hit in rows}
@@ -219,18 +219,23 @@ def duplicate_reader_choices(path, probes, *, scope=None):
     for query, limit in probes:
         hits = wb.discover(before, query, scope=scope)["hits"]
         plain, grouped = hits[:limit], wb.group_exact_hits(hits)[:limit]
-        retired = wb.discover(after, query, scope=scope, limit=limit)["hits"]
-        plain_keys, grouped_keys, retired_keys = keys(plain), keys(grouped), keys(retired)
+        plain_keys, grouped_keys = keys(plain), keys(grouped)
         newly_visible = [hit for hit in grouped if wb.claim_record_key(hit["claim"]) not in plain_keys]
-        missing_if_retired = [hit for hit in grouped if wb.claim_record_key(hit["claim"]) not in retired_keys]
+        retired_ids = missing_if_retired = None
+        if after is not None:
+            retired = wb.discover(after, query, scope=scope, limit=limit)["hits"]
+            retired_keys = keys(retired)
+            retired_ids = ids(retired)
+            missing_if_retired = ids([hit for hit in grouped if wb.claim_record_key(hit["claim"]) not in retired_keys])
         preserved = plain_keys <= grouped_keys
         choices.append({"query": query, "limit": limit,
                         "action": "group-exact" if preserved and newly_visible else "leave-unchanged",
-                        "ungrouped_ids": ids(plain), "grouped_ids": ids(grouped), "retirement_ids": ids(retired),
+                        "ungrouped_ids": ids(plain), "grouped_ids": ids(grouped), "retirement_ids": retired_ids,
                         "newly_visible_ids": ids(newly_visible),
-                        "grouped_records_missing_from_retired_prefix": ids(missing_if_retired),
+                        "grouped_records_missing_from_retired_prefix": missing_if_retired,
                         "grouping_preserves_visible_records": preserved})
-    return {**base, "status": "compared", "choices": choices}
+    return {**base, "status": "compared", "simulated_retirements": len(patch["operations"]) if patch else 0,
+            "choices": choices}
 
 
 def inspect(path, raw, *, prepared=None, query=None, scope=None):

@@ -2309,6 +2309,13 @@ hits unchanged. The booking card is different: with its explicit scope and
 reviewed time conditions it can show both routes without depending on lexical
 matches. The transfer checks result packing, not relevance or applicability.
 
+The `scope_contrast` in that report changes `unpaid` to `paid` in the same
+lexical query. Both queries produce the same ordered claim records after
+reviewed grouping. With explicit booking type and 31 minutes supplied, the
+card shows the portal route for unpaid bookings and no established route for
+paid bookings. The paired inputs are authored, not inferred from the query;
+packing the same records does not establish the same answer.
+
 #### Automatic grouping under a narrow input contract
 
 Can a read-only view derive groups without a card authored for each case, and

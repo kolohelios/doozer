@@ -48,6 +48,16 @@ access but do not count as visible rows. A fixed preference for either layout
 passes only one question. This tests choosing a read-only grouping, not
 whether two records are equivalent or whether a reader works faster.
 
+The [explicit-task control](../scripts/grouping_choice_reader.py) also checks a
+reader who needs both routes and both original phrasings at once. Neither
+layout fits that task in two rows. The control reports what is linked rather
+than missing, and shows all three exact originals if the caller allows three
+rows. It does not infer the task from prose or rerun the model.
+
+```sh
+nix develop --command python -m scripts.grouping_choice_reader --task routes --task wording --limit 2
+```
+
 ```sh
 run=$(mktemp -d runs/grouping-choice.XXXXXX)
 nix develop --command python -m scripts.grouping_choice --out "$run/preview"

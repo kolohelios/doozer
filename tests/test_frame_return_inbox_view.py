@@ -84,6 +84,44 @@ class FrameReturnInboxViewTests(unittest.TestCase):
             self.assertEqual((span["status"], span["quote"], span["anchor"]),
                              ("source-span", ref["quote"], ref["anchor"]))
 
+    def test_processing_an_exact_echo_does_not_expand_reviewed_coverage(self):
+        self.seed()
+        pinned = self.read(at_position=1)
+        card = self.records["staffed-guide"]
+        echo = "guide-echo"
+        inbox.receive(self.path, echo, {**card, "kind": "projection", "anchor": "fixture://frame-return/echo",
+                                       "derivedFrom": ["staffed-guide"]})
+        self.assert_hold("pending-intake", 1, 1)
+        reviewed_state = inbox.snapshot(self.path)["state"]
+        selection = inbox.preview_projection_echoes(self.path, [echo])
+        self.assertEqual(selection["eligible_ids"], [echo])
+        inspection = selection["inspection"]
+        applied = inbox.apply_batch(self.path, "process-echo", inspection,
+                                    inspection_sha256=inspection["inspection_sha256"])
+        self.assertEqual(applied["revision"], reviewed_state["revision"])
+        self.assertEqual(inbox.snapshot(self.path)["state"]["claims"], reviewed_state["claims"])
+        self.assert_hold("coverage-unreviewed", 0, 2)
+        usage = inbox.source_usage(self.path, echo, processing_history=True)
+        self.assertEqual((usage["active"], usage["historical"]), ([], []))
+        processing = usage["effective_processing"]
+        self.assertEqual(processing["mode"], "dependent-no-op")
+        basis, = processing["basis"]["citations"]
+        offsets, = basis["quote_locations"]["matches"]
+        span = inbox.source_span(self.path, basis["source_id"], start=offsets["startByte"], end=offsets["endByte"],
+                                 expected_source_record_sha256=basis["source_record_sha256"])
+        self.assertEqual((span["status"], span["quote"], span["anchor"]), ("source-span", card["text"], card["anchor"]))
+
+        restored = inbox.restore(self.path, "restore-before-echo", base_position=applied["position"], request={
+            "baseRevision": applied["revision"], "targetPosition": 1, "reason": "Reopen the echo receipt."})
+        self.assert_hold("pending-intake", 1, 3)
+        self.assertIsNone(inbox.source_usage(self.path, echo, processing_history=True)["effective_processing"])
+        inbox.replay(self.path, "replay-echo", base_position=restored["position"], journal_position=1,
+                     base_revision=restored["revision"])
+        self.assert_hold("coverage-unreviewed", 0, 4)
+        replayed = inbox.source_usage(self.path, echo, processing_history=True)["effective_processing"]
+        self.assertEqual(replayed["basis"], processing["basis"])
+        self.assertEqual(self.read(at_position=1), pinned)
+
     def test_circulation_review_reopens_view_without_turning_notice_into_guidance(self):
         self.seed()
         original = self.read()

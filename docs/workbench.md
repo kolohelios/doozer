@@ -1370,6 +1370,12 @@ A new receipt also invalidates the inspection even if the reconciliation
 position and revision haven't advanced. A fresh preview can select the same
 exact echo without selecting or exposing the new arrival.
 
+An exact repeat can also be accounted for while two contrary instructions
+remain active. The processing basis points to the copied statement's original
+source; it is not a vote for that statement. Both claims, citations, and ranked
+hits stay unchanged. This control preserves the disagreement without trying
+to decide which instruction applies.
+
 The [handbook regression](../tests/test_source_inbox.py) uses a sentence from
 an actual rendered view. After a correction, the old source still exists and
 its passage is still cited, but the matching claim is historical. The sentence

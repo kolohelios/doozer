@@ -88,6 +88,28 @@ class HttpFieldDiscussionViewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "strictly increasing"):
             reader.compare("reply-visible", "before-reply")
 
+    def test_comparison_separates_visibility_from_an_exact_reference_moving_to_history(self):
+        proposal = reader.compare("before-proposal", "proposal-visible")
+        draft = reader.compare("before-draft-upload", "draft-upload")
+        release = reader.compare("before-rfc-availability", "rfc-available", task="published")
+        self.assertEqual(proposal["reference_changes"], [
+            {"source_id": reader.PROPOSAL, "before_role": None, "after_role": "attributed-discussion",
+             "exact_reference_unchanged": None},
+        ])
+        self.assertEqual(draft["reference_changes"], [
+            {"source_id": reader.DRAFT, "before_role": "published-reference-and-working-draft",
+             "after_role": "historical-working-draft", "exact_reference_unchanged": True},
+            {"source_id": reader.NEXT_DRAFT, "before_role": None, "after_role": "published-reference-and-working-draft",
+             "exact_reference_unchanged": None},
+        ])
+        self.assertEqual(release["reference_changes"], [
+            {"source_id": reader.RFC, "before_role": "published-reference",
+             "after_role": "historical-published-reference", "exact_reference_unchanged": True},
+            {"source_id": reader.RELEASE, "before_role": None, "after_role": "published-reference",
+             "exact_reference_unchanged": None},
+        ])
+        self.assertEqual(reader.compare("proposal-visible", "before-reply")["reference_changes"], [])
+
     def test_draft_upload_changes_only_the_working_draft(self):
         result = reader.compare("before-draft-upload", "draft-upload")
         self.assertFalse(result["draft_row_unchanged"])

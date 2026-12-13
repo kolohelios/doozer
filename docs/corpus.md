@@ -663,7 +663,13 @@ retained §3.2–§4 transition and keeps draft 04 §4 as a historical reference
 ```sh
 nix develop --command python -m scripts.http_field_discussion_view \
   --from-cutoff before-draft-upload --cutoff draft-upload --task both
+nix develop --command python -m scripts.http_field_discussion_view \
+  --cutoff draft-upload --task both --open-source draft-04
 ```
+
+The second command opens exactly the cited range and labels it as historical.
+`--open-source` follows only a citation in the selected cutoff and task. It
+returns no text or locator for a later source or a citation from another view.
 
 The first local attempt timed out before returning a proposal. A separately
 approved Qwen2.5-7B-Instruct attempt finished offline in about 12 minutes

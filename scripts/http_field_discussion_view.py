@@ -26,17 +26,22 @@ TASKS = ("draft", "discussion", "both")
 REVIEWED_CUTOFFS = CUTOFFS | BOUNDARIES
 
 
-def _reference(source, meta, key):
-    start, end, digest = RANGES[key]
+def _retained_bytes(source, start, end, digest):
     for excerpt in source["excerpts"]:
         offset = excerpt["startByte"]
         if offset <= start < end <= excerpt["endByte"]:
             raw = excerpt["text"].encode()[start - offset:end - offset]
             if sha256(raw).hexdigest() == digest:
-                return {"source_id": key, "source_sha256": meta["bodySHA256"], "startByte": start,
-                        "endByte": end, "sha256": digest,
-                        **{k: source[k] for k in ("anchor", "attribution", "versionNotBefore", "availabilityBasis")}}
+                return raw
     raise ValueError("reviewed source range not retained at this cutoff")
+
+
+def _reference(source, meta, key):
+    start, end, digest = RANGES[key]
+    _retained_bytes(source, start, end, digest)
+    return {"source_id": key, "source_sha256": meta["bodySHA256"], "startByte": start,
+            "endByte": end, "sha256": digest,
+            **{k: source[k] for k in ("anchor", "attribution", "versionNotBefore", "availabilityBasis")}}
 
 
 def _load_reviewed():
@@ -100,6 +105,27 @@ def view(checkpoint_id, task):
     return _view(*_load_reviewed(), checkpoint_id, task)
 
 
+def open_source(checkpoint_id, task, source_id):
+    """Open the exact locator on this side only, not any occurrence of the source."""
+    if checkpoint_id not in REVIEWED_CUTOFFS or task not in TASKS:
+        raise ValueError("requires a reviewed January cutoff and task")
+    capture, plan = _load_reviewed()
+    report = _view(capture, plan, checkpoint_id, task)
+    refs = {}
+    for row in report["rows"]:
+        refs.update((ref["source_id"], (row["kind"], ref)) for ref in row["references"])
+        if historical := row.get("historical_draft_reference"):
+            refs[historical["source_id"]] = ("historical-working-draft", historical)
+    result = {"as_of": report["as_of"], "task": task, "notice": report["notice"],
+              "boundary": "Literal retained range of a selected record, not an authority judgment."}
+    if source_id not in refs:
+        return {**result, "status": "not-in-selected-view"}
+    role, ref = refs[source_id]
+    source, = (source for source in capture["sources"] if source["id"] == source_id)
+    quote = _retained_bytes(source, ref["startByte"], ref["endByte"], ref["sha256"]).decode()
+    return {**result, "status": "source-span", "view_role": role, "reference": ref, "quote": quote}
+
+
 def compare(before_id, after_id):
     """Compare the same two reviewed questions using a single capture."""
     if before_id not in REVIEWED_CUTOFFS or after_id not in REVIEWED_CUTOFFS:
@@ -126,16 +152,23 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cutoff", choices=tuple(REVIEWED_CUTOFFS), required=True)
     parser.add_argument("--task", choices=TASKS, required=True)
-    parser.add_argument("--from-cutoff", choices=tuple(REVIEWED_CUTOFFS), help="Compare with an earlier cutoff; requires --task both")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--from-cutoff", choices=tuple(REVIEWED_CUTOFFS), help="Compare with an earlier cutoff; requires --task both")
+    mode.add_argument("--open-source", metavar="ID", help="Open a cited retained range in the selected view")
     args = parser.parse_args(argv)
     try:
         if args.from_cutoff and args.task != "both":
             raise ValueError("--from-cutoff requires --task both")
-        result = compare(args.from_cutoff, args.cutoff) if args.from_cutoff else view(args.cutoff, args.task)
+        if args.open_source is not None:
+            result = open_source(args.cutoff, args.task, args.open_source)
+        elif args.from_cutoff:
+            result = compare(args.from_cutoff, args.cutoff)
+        else:
+            result = view(args.cutoff, args.task)
     except ValueError as exc:
         parser.error(str(exc))
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0 if result["status"] in ("compared", "reviewed-view") else 2
+    return 0 if result["status"] in ("compared", "reviewed-view", "source-span") else 2
 
 
 if __name__ == "__main__":

@@ -147,9 +147,39 @@ class HttpFieldDiscussionViewTests(unittest.TestCase):
         self.assertEqual(reply["view_role"], "attributed-discussion")
         self.assertEqual(sha256(reply["quote"].encode()).hexdigest(), reply["reference"]["sha256"])
 
-    def test_does_not_fall_forward_to_another_checkpoint(self):
-        with self.assertRaisesRegex(ValueError, "reviewed January cutoff"):
+    def test_release_cutoff_changes_the_published_reference_only(self):
+        result = reader.compare("before-rfc-availability", "rfc-available", task="published")
+        self.assertFalse(result["published_reference_unchanged"])
+        self.assertNotIn("draft_row_unchanged", result)
+        self.assertNotIn("added_discussion_references", result)
+        self.assertNotIn(reader.RELEASE, json.dumps(result["before"]))
+        before, = result["before"]["rows"]
+        after, = result["after"]["rows"]
+        self.assertEqual(before["kind"], "published-reference")
+        self.assertEqual(after["kind"], "published-reference")
+        self.assertEqual(after["historical_rfc_reference"], before["references"][0])
+        release, = after["references"]
+        self.assertEqual(release["source_id"], reader.RELEASE)
+        self.assertEqual(release["versionNotBefore"], result["after"]["as_of"])
+        self.assertIn("does not establish what any implementation deploys", after["text"])
+
+        unavailable = reader.open_source("before-rfc-availability", "published", reader.RELEASE)
+        self.assertEqual(unavailable["status"], "not-in-selected-view")
+        self.assertNotIn("quote", unavailable)
+        old = reader.open_source("rfc-available", "published", reader.RFC)
+        self.assertEqual(old["view_role"], "historical-published-reference")
+        self.assertEqual(old["reference"], before["references"][0])
+        opened = reader.open_source("rfc-available", "published", reader.RELEASE)
+        self.assertEqual(opened["reference"], release)
+        self.assertEqual(sha256(opened["quote"].encode()).hexdigest(), release["sha256"])
+        self.assertTrue(opened["quote"].startswith("3.2.  Extension Members\n"))
+        self.assertTrue(opened["quote"].endswith("4.  Defining New Problem Types\n"))
+
+    def test_does_not_fall_forward_to_another_checkpoint_or_infer_latest_draft(self):
+        with self.assertRaisesRegex(ValueError, "reviewed Problem Details cutoff"):
             reader.view("checkpoint-06", "both")
+        with self.assertRaisesRegex(ValueError, "not the latest draft"):
+            reader.view("rfc-available", "draft")
 
 
 if __name__ == "__main__":

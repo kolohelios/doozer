@@ -671,6 +671,20 @@ The second command opens exactly the cited range and labels it as historical.
 `--open-source` follows only a citation in the selected cutoff and task. It
 returns no text or locator for a later source or a citation from another view.
 
+**Published-reference check.** A separate comparison uses the second before
+and the instant of the recorded RFC 9457 availability threshold
+(`2023-08-01T04:38:04Z`). The view switches from RFC 7807 to RFC 9457, with
+RFC 7807 still openable at its historical locator. The RFC 9457 citation
+opens its §3.2–§4 transition; the earlier side exposes no RFC 9457 text or
+locator. This checks conditional visibility in the capture, not the exact
+time every reader could obtain the RFC or what any implementation deploys.
+The release cutoffs do not review the latest intervening draft or discussion.
+
+```sh
+nix develop --command python -m scripts.http_field_discussion_view \
+  --from-cutoff before-rfc-availability --cutoff rfc-available --task published
+```
+
 The first local attempt timed out before returning a proposal. A separately
 approved Qwen2.5-7B-Instruct attempt finished offline in about 12 minutes
 (186 output tokens; not truncated). Its JSON repeated the protected draft 04

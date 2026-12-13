@@ -1348,6 +1348,25 @@ and replay recovers the recorded basis. The synthetic controls keep changed
 text, another scope, missing lineage, a new reply context, and a non-projection
 pending for ordinary reconciliation.
 
+`preview-projection-echoes --source-id ID --source-id OTHER --output FILE`
+checks a mixed selection against one inbox snapshot. It reports eligible IDs
+and mechanical hold reasons without returning held text, and saves a single
+inspection for the eligible subset only. Held and unselected sources remain
+pending; a selection with no matches writes no inspection file. The existing
+`apply-batch` gate still requires explicit apply of the saved inspection. The
+mixed-intake regression processes two exact echoes in a disposable inbox
+without changing claims, then restores and replays only that accounting.
+
+When a correction retires one of the two supporting claims, the old mixed
+inspection refuses to apply. A fresh preview selects only the unaffected
+projection. The retired claim's source can still be cited by the correction,
+so source access alone is not enough: the other echo is held with
+`no-exact-active-match`. The hold reasons describe this exact rule, not a
+semantic judgment about the pending source. Exact grouping in discovery does
+not resolve `ambiguous-active-match`: a single visible row can still represent
+two active claim IDs. In that case the echo stays pending and no inspection is
+written. Neither claim is retired just to make the echo eligible.
+
 The [handbook regression](../tests/test_source_inbox.py) uses a sentence from
 an actual rendered view. After a correction, the old source still exists and
 its passage is still cited, but the matching claim is historical. The sentence

@@ -916,6 +916,37 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual((replayed["claims"], replayed["received"], replayed["processed"]),
                          (after["claims"], after["received"], after["processed"]))
 
+    def test_accounting_for_one_echo_preserves_both_sides_of_a_disagreement(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        objection = {**SOURCE, "anchor": "fixture://lantern/objection", "text": "Count the lanterns once, not twice."}
+        inbox.receive(self.path, "objection", objection)
+        request = reconciliation("objection", base_position=1, revision=1)
+        other, = request["analysis"]["assertions"]
+        other.update(text=objection["text"], evidence=[{"source": "objection", "quote": objection["text"]}])
+        inbox.commit(self.path, "record-objection", **request)
+        inbox.receive(self.path, "echo", {**SOURCE, "kind": "projection", "anchor": "fixture://projection/disputed",
+                                        "derivedFrom": ["count-one"]})
+        prior = inbox.snapshot(self.path)["state"]
+        before = inbox.discover(self.path, "lanterns", scope="inventory", match_details=True)["hits"]
+        self.assertEqual({row["claim"]["id"] for row in before}, {"claim-count-one", "claim-objection"})
+
+        selection = inbox.preview_projection_echoes(self.path, ["echo"])
+        self.assertEqual(selection["eligible_ids"], ["echo"])
+        report = selection["inspection"]
+        self.assertEqual(report["request"]["patch"]["operations"], [])
+        inbox.apply_batch(self.path, "account-for-echo", report, inspection_sha256=report["inspection_sha256"])
+        after = inbox.snapshot(self.path)["state"]
+        for field in ("claims", "history", "redirects", "revision"):
+            self.assertEqual(after[field], prior[field])
+        self.assertEqual(inbox.discover(self.path, "lanterns", scope="inventory", match_details=True)["hits"], before)
+        usage = inbox.source_usage(self.path, "echo", processing_history=True)
+        self.assertEqual((usage["active"], usage["historical"]), ([], []))
+        disposition = usage["effective_processing"]
+        self.assertEqual(disposition["mode"], "dependent-no-op")
+        basis, = disposition["basis"]["citations"]
+        self.assertEqual(basis["source_id"], "count-one")
+
     def test_echo_inspection_is_stale_after_new_intake_without_reconciliation(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

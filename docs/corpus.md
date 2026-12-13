@@ -180,7 +180,10 @@ hold; processing changes the hold to `coverage-unreviewed`, not back to a
 no-answer. Restore reopens pending intake, and replay restores the processing
 hold without renewing review. The pinned prefix still opens both exact source
 ranges and says that historical intake was not reconstructed. Identical text
-and source ID at a different anchor do not qualify.
+and source ID at a different anchor do not qualify. A verified projection echo
+also moves from `pending-intake` to `coverage-unreviewed` when processed as a
+`dependent-no-op`. Its accounting basis opens the original guide, not a new
+supporting citation. Replay restores that basis without extending the review.
 
 A second, explicitly selected fixture review (`--review circulation`) covers
 all three exact records. It lifts the hold without changing the staffed

@@ -859,6 +859,133 @@ class SourceInboxTests(unittest.TestCase):
                      base_revision=restored["revision"])
         check_processed()
 
+    def test_projection_echo_panel_selects_only_matching_pending_sources(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        echo = {**SOURCE, "kind": "projection", "derivedFrom": ["count-one"]}
+        changed_text = "Use the revised count procedure."
+        for key, fields in (("echo-1", {}), ("edited", {"text": changed_text}), ("echo-2", {}),
+                            ("other-scope", {"scope": "warehouse inventory"}), ("unselected", {})):
+            inbox.receive(self.path, key, {**echo, "anchor": f"fixture://projection/{key}", **fields})
+        physical = self.path.read_bytes()
+        with patch.object(inbox, "snapshot", wraps=inbox.snapshot) as snapshot:
+            result = inbox.preview_projection_echoes(self.path, ["echo-1", "edited", "echo-2", "other-scope"])
+            snapshot.assert_called_once_with(self.path)
+        self.assertEqual((result["eligible_ids"], result["held_ids"]), (["echo-1", "echo-2"], ["edited", "other-scope"]))
+        reasons = {key: "text-or-scope-mismatch" for key in ("edited", "other-scope")}
+        self.assertEqual(result["held_reasons"], reasons)
+        report = result["inspection"]
+        request = report["request"]
+        self.assertEqual(request["batch"], ["echo-1", "echo-2"])
+        self.assertEqual(request["patch"]["operations"], [])
+        self.assertEqual(len(request["analysis"]["assertions"]), 1)
+        self.assertEqual(set(request["patch"]["accounting"]), {"echo-1", "echo-2"})
+        self.assertNotIn(changed_text, json.dumps(result))
+        self.assertEqual(inbox.preview_projection_echoes(self.path, ["edited"]),
+                         {"eligible_ids": [], "held_ids": ["edited"], "held_reasons": {"edited": reasons["edited"]},
+                          "inspection": None})
+        self.assertEqual(self.path.read_bytes(), physical)
+
+        artifact = self.path.with_suffix(".echo-panel.json")
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(inbox.main(["--db", str(self.path), "preview-projection-echoes", "--source-id", "echo-1",
+                                         "--source-id", "edited", "--source-id", "echo-2", "--source-id", "other-scope",
+                                         "--output", str(artifact)]), 0)
+        self.assertEqual(json.loads(artifact.read_bytes()), report)
+        self.assertEqual(json.loads(output.getvalue()), {"eligible_ids": ["echo-1", "echo-2"],
+                                                         "held_ids": ["edited", "other-scope"], "held_reasons": reasons,
+                                                         "inspection_sha256": report["inspection_sha256"]})
+        self.assertEqual(self.path.read_bytes(), physical)
+        before = inbox.snapshot(self.path)["state"]
+        applied = inbox.apply_batch(self.path, "process-echo-panel", report, inspection_sha256=report["inspection_sha256"])
+        after = inbox.snapshot(self.path)["state"]
+        self.assertEqual((after["revision"], after["claims"], after["history"]),
+                         (before["revision"], before["claims"], before["history"]))
+        self.assertEqual(set(after["processed"]), {"count-one", "echo-1", "echo-2"})
+        self.assertEqual(set(after["received"]) - set(after["processed"]), {"edited", "other-scope", "unselected"})
+        for key in ("echo-1", "echo-2"):
+            usage = inbox.source_usage(self.path, key, processing_history=True)
+            self.assertEqual(usage["effective_processing"]["mode"], "dependent-no-op")
+            self.assertEqual((usage["active"], usage["historical"]), ([], []))
+        restored = inbox.restore(self.path, "undo-echo-panel", base_position=applied["position"], request={
+            "baseRevision": applied["revision"], "targetPosition": 1, "reason": "Reopen the two projection receipts."})
+        self.assertEqual(set(inbox.snapshot(self.path)["state"]["processed"]), {"count-one"})
+        inbox.replay(self.path, "redo-echo-panel", base_position=restored["position"], journal_position=1,
+                     base_revision=restored["revision"])
+        replayed = inbox.snapshot(self.path)["state"]
+        self.assertEqual((replayed["claims"], replayed["received"], replayed["processed"]),
+                         (after["claims"], after["received"], after["processed"]))
+
+    def test_grouped_discovery_does_not_resolve_ambiguous_echo_basis(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        request = reconciliation()
+        original, = request["analysis"]["assertions"]
+        duplicate = {**original, "id": "duplicate-count"}
+        request["analysis"]["assertions"].append(duplicate)
+        request["patch"]["operations"].append({"op": "add", "assertion": duplicate})
+        request["patch"]["accounting"]["count-one"]["claims"].append(duplicate["id"])
+        inbox.commit(self.path, "record-two-identical-claims", **request)
+        inbox.receive(self.path, "echo", {**SOURCE, "kind": "projection", "anchor": "fixture://projection/ambiguous",
+                                        "derivedFrom": ["count-one"]})
+        physical = self.path.read_bytes()
+        plain = inbox.discover(self.path, "lanterns", scope="inventory")
+        grouped = inbox.discover(self.path, "lanterns", scope="inventory", group_exact=True, limit=1)
+        self.assertEqual([hit["claim"]["id"] for hit in plain["hits"]], [original["id"], duplicate["id"]])
+        row, = grouped["hits"]
+        self.assertEqual(row["claim"], original)
+        self.assertEqual([match["claim_id"] for match in row["also_matched"]], [duplicate["id"]])
+        result = inbox.preview_projection_echoes(self.path, ["echo"])
+        self.assertEqual(result, {"eligible_ids": [], "held_ids": ["echo"],
+                                  "held_reasons": {"echo": "ambiguous-active-match"}, "inspection": None})
+        artifact = self.path.with_suffix(".ambiguous.json")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(inbox.main(["--db", str(self.path), "preview-projection-echoes", "--source-id", "echo",
+                                         "--output", str(artifact)]), 0)
+        self.assertFalse(artifact.exists())
+        self.assertEqual(inbox.source_usage(self.path, "echo")["status"], "pending")
+        for claim in (original, duplicate):
+            self.assertEqual(inbox.evidence(self.path, claim["id"])["status"], "active-claim")
+        self.assertEqual(self.path.read_bytes(), physical)
+
+    def test_fresh_echo_panel_excludes_a_newly_retired_claim(self):
+        racks = {**SOURCE, "anchor": "fixture://rack/count", "text": "Count the display racks before opening."}
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        inbox.receive(self.path, "rack-count", racks)
+        rack_request = reconciliation("rack-count", base_position=1, revision=1)
+        rack_claim, = rack_request["analysis"]["assertions"]
+        rack_claim.update(text=racks["text"], evidence=[{"source": "rack-count", "quote": racks["text"]}])
+        inbox.commit(self.path, "apply-rack", **rack_request)
+        for key, source, parent in (("lantern-echo", SOURCE, "count-one"), ("rack-echo", racks, "rack-count")):
+            inbox.receive(self.path, key, {**source, "kind": "projection", "anchor": f"fixture://echo/{key}",
+                                          "derivedFrom": [parent]})
+        selected = ["lantern-echo", "rack-echo"]
+        old = inbox.preview_projection_echoes(self.path, selected)["inspection"]
+        self.assertEqual(old["request"]["batch"], selected)
+
+        correction = {**SOURCE, "text": "Count the lanterns once, not twice.", "anchor": "fixture://lantern/thread/2"}
+        inbox.receive(self.path, "correction", correction)
+        request = reconciliation("correction", base_position=2, revision=2)
+        updated, = request["analysis"]["assertions"]
+        updated.update(text="Count the lanterns once.", evidence=[{"source": "correction", "quote": correction["text"]},
+                                                                  {"source": "count-one", "quote": SOURCE["text"]}])
+        request["patch"]["operations"].append({"op": "retire", "id": "claim-count-one", "replacement": updated["id"],
+                                                 "reason": "Preserve the old evidence while recording the corrected count."})
+        inbox.commit(self.path, "adopt-correction", **request)
+        physical = self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "stale reconciliation position"):
+            inbox.apply_batch(self.path, "obsolete-selection", old, inspection_sha256=old["inspection_sha256"])
+        fresh = inbox.preview_projection_echoes(self.path, selected)
+        self.assertEqual(fresh["eligible_ids"], ["rack-echo"])
+        self.assertEqual(fresh["held_reasons"], {"lantern-echo": "no-exact-active-match"})
+        self.assertEqual(self.path.read_bytes(), physical)
+        report = fresh["inspection"]
+        self.assertEqual(report["request"]["batch"], ["rack-echo"])
+        inbox.apply_batch(self.path, "fresh-selection", report, inspection_sha256=report["inspection_sha256"])
+        self.assertEqual(inbox.source_usage(self.path, "lantern-echo")["status"], "pending")
+        self.assertEqual(inbox.source_usage(self.path, "rack-echo")["status"], "processed")
+        self.assertEqual(inbox.evidence(self.path, "claim-count-one")["status"], "historical-claim")
+
     def test_rendered_echo_requires_the_matching_claim_to_remain_active(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

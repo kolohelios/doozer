@@ -755,9 +755,12 @@ def _batch_validator_fingerprints():
 
 def inspect_batch(path, prepared, proposal, *, query=None, scope=None):
     """Preview a saved reconciliation request without writing to the inbox."""
+    return _inspect_batch_snapshot(snapshot(path), prepared, proposal, query=query, scope=scope)
+
+
+def _inspect_batch_snapshot(saved, prepared, proposal, *, query=None, scope=None):
     if not isinstance(proposal, dict) or set(proposal) != {"patch", "analysis", "route"}:
         raise ValueError("proposal requires exactly patch, analysis, and route")
-    saved = snapshot(path)
     binding = prepared["commit_binding"]
     extra = list(prepared.get("additional_evidence", {}))
     comparison = prepared.get("source_comparison")
@@ -799,31 +802,57 @@ def inspect_batch(path, prepared, proposal, *, query=None, scope=None):
     return report
 
 
-def preview_projection_echo(path, source_id):
-    """Inspect a processing-only choice for a narrowly defined exact projection echo."""
-    prepared = prepare_batch(path, [source_id])
+def _projection_echo_match(prepared, source_id):
     incoming = prepared["incoming"][source_id]
     if (set(incoming) != {"kind", "text", "anchor", "scope", "derivedFrom"}
             or incoming["kind"] != "projection" or len(incoming["derivedFrom"]) != 1):
-        return None
+        return None, "not-a-single-input-whole-projection"
     parent_id, = incoming["derivedFrom"]
     parent = prepared["cited_sources"].get(parent_id)
-    if (parent is None or parent["kind"] == "projection" or parent.get("text") != incoming["text"]
-            or parent["scope"] != incoming["scope"]):
-        return None
+    if parent is None:
+        return None, "input-not-in-active-citations"
+    if parent["kind"] == "projection" or "text" not in parent:
+        return None, "input-not-a-whole-source"
+    if parent["text"] != incoming["text"] or parent["scope"] != incoming["scope"]:
+        return None, "text-or-scope-mismatch"
     citation = {"source": parent_id, "quote": incoming["text"]}
     matches = [claim for claim in prepared["current_claims"] if claim["scope"] == incoming["scope"]
                and claim["text"] == incoming["text"] and citation in claim["evidence"]]
     if len(matches) != 1:
-        return None
+        return None, "ambiguous-active-match" if matches else "no-exact-active-match"
     claim, = matches
-    proposal = {"analysis": {"assertions": [claim]}, "route": {"action": "analyze"},
-                "patch": {"baseRevision": prepared["base_revision"], "operations": [],
-                          "rationale": "A declared projection repeats retained guidance without adding evidence.",
-                          "accounting": {source_id: {"mode": "dependent-no-op", "claims": [claim["id"]],
-                              "reason": "Same whole text and exact scope as the declared source and active claim.",
-                              "basis": [citation]}}}}
-    return inspect_batch(path, prepared, proposal)
+    return (claim, citation), None
+
+
+def preview_projection_echoes(path, source_ids):
+    """Select only exact echo matches from a bounded set of pending sources."""
+    saved = snapshot(path)
+    prepared = _prepare_batch(saved, source_ids)
+    claims, accounting, held = {}, {}, {}
+    for source_id in source_ids:
+        match, reason = _projection_echo_match(prepared, source_id)
+        if match is None:
+            held[source_id] = reason
+            continue
+        claim, citation = match
+        claims[claim["id"]] = claim
+        accounting[source_id] = {"mode": "dependent-no-op", "claims": [claim["id"]],
+                                 "reason": "Same whole text and exact scope as the declared source and active claim.",
+                                 "basis": [citation]}
+    eligible = list(accounting)
+    inspection = None
+    if eligible:
+        proposal = {"analysis": {"assertions": list(claims.values())}, "route": {"action": "analyze"},
+                    "patch": {"baseRevision": prepared["base_revision"], "operations": [],
+                              "rationale": "A declared projection repeats retained guidance without adding evidence.",
+                              "accounting": accounting}}
+        inspection = _inspect_batch_snapshot(saved, _prepare_batch(saved, eligible), proposal)
+    return {"eligible_ids": eligible, "held_ids": list(held), "held_reasons": held, "inspection": inspection}
+
+
+def preview_projection_echo(path, source_id):
+    """Inspect a processing-only choice for a narrowly defined exact projection echo."""
+    return preview_projection_echoes(path, [source_id])["inspection"]
 
 
 def apply_batch(path, operation_id, report, *, inspection_sha256):
@@ -1513,6 +1542,9 @@ def main(argv=None):
     echo = modes.add_parser("preview-projection-echo", help="Inspect a processing-only choice for an exact projection echo")
     echo.add_argument("--source-id", required=True, help="One pending source ID")
     echo.add_argument("--output", required=True, help="New inspection artifact if the exact rule matches")
+    echoes = modes.add_parser("preview-projection-echoes", help="Select exact projection echoes from mixed pending intake")
+    echoes.add_argument("--source-id", action="append", required=True, help="Selected pending source ID; repeat for a batch")
+    echoes.add_argument("--output", required=True, help="New inspection artifact for the matching subset")
     apply_inspection = modes.add_parser("apply-batch", help="Commit the request from an exact saved batch inspection")
     apply_inspection.add_argument("--inspection", required=True)
     apply_inspection.add_argument("--sha256", required=True)
@@ -1673,6 +1705,14 @@ def main(argv=None):
             json.dump(report, stream, indent=2, allow_nan=False)
             stream.write("\n")
         print(report["inspection_sha256"])
+    elif args.mode == "preview-projection-echoes":
+        choices = preview_projection_echoes(args.db, args.source_id)
+        report = choices.pop("inspection")
+        if report is not None:
+            with Path(args.output).open("x") as stream:
+                json.dump(report, stream, indent=2, allow_nan=False)
+                stream.write("\n")
+        print(json.dumps({**choices, "inspection_sha256": report["inspection_sha256"] if report else None}, indent=2))
     elif args.mode == "apply-batch":
         report = _read_bounded_json(args.inspection, MAX_BATCH_INSPECTION_BYTES)
         print(json.dumps(apply_batch(args.db, args.operation_id, report, inspection_sha256=args.sha256)))

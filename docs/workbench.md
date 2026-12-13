@@ -1366,6 +1366,9 @@ semantic judgment about the pending source. Exact grouping in discovery does
 not resolve `ambiguous-active-match`: a single visible row can still represent
 two active claim IDs. In that case the echo stays pending and no inspection is
 written. Neither claim is retired just to make the echo eligible.
+A new receipt also invalidates the inspection even if the reconciliation
+position and revision haven't advanced. A fresh preview can select the same
+exact echo without selecting or exposing the new arrival.
 
 The [handbook regression](../tests/test_source_inbox.py) uses a sentence from
 an actual rendered view. After a correction, the old source still exists and

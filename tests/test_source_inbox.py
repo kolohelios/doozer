@@ -916,6 +916,40 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual((replayed["claims"], replayed["received"], replayed["processed"]),
                          (after["claims"], after["received"], after["processed"]))
 
+    def test_echo_inspection_is_stale_after_new_intake_without_reconciliation(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        inbox.receive(self.path, "echo", {**SOURCE, "kind": "projection", "anchor": "fixture://projection/exact",
+                                        "derivedFrom": ["count-one"]})
+        before = inbox.snapshot(self.path)
+        old = inbox.preview_projection_echoes(self.path, ["echo"])["inspection"]
+        later = {**SOURCE, "anchor": "fixture://inventory/later", "text": "A separate inventory process is under review."}
+        inbox.receive(self.path, "later-note", later)
+        pending = inbox.snapshot(self.path)
+        self.assertEqual(pending["reconciliation_position"], before["reconciliation_position"])
+        self.assertEqual(pending["state"]["revision"], before["state"]["revision"])
+        physical = self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "inbox state changed since inspection"):
+            inbox.apply_batch(self.path, "stale-echo", old, inspection_sha256=old["inspection_sha256"])
+        self.assertEqual(self.path.read_bytes(), physical)
+        self.assertEqual(inbox.source_usage(self.path, "echo")["status"], "pending")
+        self.assertEqual(inbox.source_usage(self.path, "later-note")["status"], "pending")
+
+        choice = inbox.preview_projection_echoes(self.path, ["echo"])
+        self.assertEqual(choice["eligible_ids"], ["echo"])
+        self.assertEqual(choice["held_ids"], [])  # The later note was not selected at all.
+        fresh = choice["inspection"]
+        self.assertEqual(fresh["request"]["base_position"], old["request"]["base_position"])
+        self.assertNotEqual(fresh["request"]["expected_state_sha256"], old["request"]["expected_state_sha256"])
+        self.assertEqual(fresh["request"]["patch"], old["request"]["patch"])
+        self.assertNotIn(later["text"], json.dumps(choice))
+        inbox.apply_batch(self.path, "fresh-echo", fresh, inspection_sha256=fresh["inspection_sha256"])
+        after = inbox.snapshot(self.path)["state"]
+        self.assertEqual(after["claims"], pending["state"]["claims"])
+        self.assertEqual(after["received"], pending["state"]["received"])
+        self.assertEqual(set(after["processed"]), {"count-one", "echo"})
+        self.assertEqual(inbox.source_usage(self.path, "later-note")["status"], "pending")
+
     def test_grouped_discovery_does_not_resolve_ambiguous_echo_basis(self):
         inbox.receive(self.path, "count-one", SOURCE)
         request = reconciliation()

@@ -680,6 +680,12 @@ locator. This checks conditional visibility in the capture, not the exact
 time every reader could obtain the RFC or what any implementation deploys.
 The release cutoffs do not review the latest intervening draft or discussion.
 
+The `reference_changes` report distinguishes a newly visible citation from an
+exact citation moving to history. The proposal enters as discussion. At the
+working-draft upload and RFC release, the older reference changes role but its
+locator is unchanged. A `null` role means the selected view did not cite the
+record on that side, not that the record did not exist.
+
 ```sh
 nix develop --command python -m scripts.http_field_discussion_view \
   --from-cutoff before-rfc-availability --cutoff rfc-available --task published

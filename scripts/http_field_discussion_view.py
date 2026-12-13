@@ -125,18 +125,36 @@ def view(checkpoint_id, task):
     return _view(*_load_reviewed(), checkpoint_id, task)
 
 
-def open_source(checkpoint_id, task, source_id):
-    """Open the exact locator on this side only, not any occurrence of the source."""
-    _check_task(checkpoint_id, task)
-    capture, plan = _load_reviewed()
-    report = _view(capture, plan, checkpoint_id, task)
+def _view_references(view):
     refs = {}
-    for row in report["rows"]:
+    for row in view["rows"]:
         refs.update((ref["source_id"], (row["kind"], ref)) for ref in row["references"])
         for field, role in (("historical_draft_reference", "historical-working-draft"),
                             ("historical_rfc_reference", "historical-published-reference")):
             if historical := row.get(field):
                 refs[historical["source_id"]] = (role, historical)
+    return refs
+
+
+def _reference_changes(before, after):
+    old, new = (_view_references(view) for view in (before, after))
+    changes = []
+    for source in sorted(old.keys() | new.keys()):
+        before_role, before_ref = old.get(source, (None, None))
+        after_role, after_ref = new.get(source, (None, None))
+        if (before_role, before_ref) == (after_role, after_ref):
+            continue
+        changes.append({"source_id": source, "before_role": before_role, "after_role": after_role,
+                        "exact_reference_unchanged": before_ref == after_ref if before_ref and after_ref else None})
+    return changes
+
+
+def open_source(checkpoint_id, task, source_id):
+    """Open the exact locator on this side only, not any occurrence of the source."""
+    _check_task(checkpoint_id, task)
+    capture, plan = _load_reviewed()
+    report = _view(capture, plan, checkpoint_id, task)
+    refs = _view_references(report)
     result = {"as_of": report["as_of"], "task": task, "notice": report["notice"],
               "boundary": "Literal retained range of a selected record, not an authority judgment."}
     if source_id not in refs:
@@ -158,6 +176,7 @@ def compare(before_id, after_id, *, task="both"):
     capture, plan = _load_reviewed()
     before, after = (_view(capture, plan, key, task) for key in (before_id, after_id))
     result = {"status": "compared", "before": before, "after": after,
+              "reference_changes": _reference_changes(before, after),
               "published_reference_unchanged": before["rows"][0]["references"][0] == after["rows"][0]["references"][0],
               "boundary": "Compares the reviewed rows and conditional excerpt visibility, not edit history or authority."}
     if task == "published":

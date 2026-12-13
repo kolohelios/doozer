@@ -115,6 +115,38 @@ class HttpFieldDiscussionViewTests(unittest.TestCase):
         self.assertEqual([line for line in new_text.splitlines() if line.startswith("4.")],
                          ["4.  Defining New Problem Types"])
 
+    def test_open_source_preserves_the_exact_locator_and_historical_role(self):
+        result = reader.compare("before-draft-upload", "draft-upload")
+        earlier = reader.open_source("before-draft-upload", "both", reader.DRAFT)
+        historical = reader.open_source("draft-upload", "both", reader.DRAFT)
+        replacement = reader.open_source("draft-upload", "both", reader.NEXT_DRAFT)
+        self.assertEqual(earlier["status"], "source-span")
+        self.assertNotEqual(earlier["view_role"], historical["view_role"])
+        self.assertEqual(historical["view_role"], "historical-working-draft")
+        self.assertEqual(historical["quote"], earlier["quote"])
+        row = result["after"]["rows"][0]
+        self.assertEqual(historical["reference"], row["historical_draft_reference"])
+        self.assertEqual(replacement["reference"], row["references"][1])
+        for span in (earlier, historical, replacement):
+            ref = span["reference"]
+            raw = span["quote"].encode()
+            self.assertEqual((len(raw), sha256(raw).hexdigest()), (ref["endByte"] - ref["startByte"], ref["sha256"]))
+            self.assertEqual(span["notice"], result["after"]["notice"])
+
+    def test_open_source_refuses_other_tasks_and_future_cutoffs(self):
+        for cutoff, task, source in (("before-draft-upload", "both", reader.NEXT_DRAFT),
+                                     ("before-reply", "discussion", reader.REPLY),
+                                     ("reply-visible", "draft", reader.REPLY),
+                                     ("draft-upload", "discussion", reader.DRAFT)):
+            with self.subTest(cutoff=cutoff, task=task, source=source):
+                result = reader.open_source(cutoff, task, source)
+                self.assertEqual(result["status"], "not-in-selected-view")
+                self.assertNotIn("quote", result)
+                self.assertNotIn("reference", result)
+        reply = reader.open_source("reply-visible", "discussion", reader.REPLY)
+        self.assertEqual(reply["view_role"], "attributed-discussion")
+        self.assertEqual(sha256(reply["quote"].encode()).hexdigest(), reply["reference"]["sha256"])
+
     def test_does_not_fall_forward_to_another_checkpoint(self):
         with self.assertRaisesRegex(ValueError, "reviewed January cutoff"):
             reader.view("checkpoint-06", "both")

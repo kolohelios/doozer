@@ -1977,9 +1977,13 @@ recorded dispositions and coverage changes from restore or replay. The separate
 `effective_processing` field identifies the accounting on the selected branch,
 or is null if the source is unprocessed there. For `dependent-no-op` it shows
 up to eight recorded basis citations, with exact locations and record hashes
-for processed sources. To open an occurrence with `source-span`, use the basis
-source ID, its hash and byte range, and the report's reconciliation position.
-Basis links are not current claim citations or support judgments. Use
+for processed sources. It also shows up to eight claim IDs named in the
+original accounting, labeled by membership in the selected view. A correction
+can make a claim historical without changing the basis citation. The report
+does not substitute the replacement claim. To open an occurrence with
+`source-span`, use the basis source ID, its hash and byte range, and the
+report's reconciliation position. Basis links and membership labels are not
+current support judgments. Use
 `--at-position N` for a recorded prefix, not reconstructed historical intake.
 
 Follow a citing claim's recorded membership and reference changes with

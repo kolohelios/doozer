@@ -947,6 +947,51 @@ class SourceInboxTests(unittest.TestCase):
         basis, = disposition["basis"]["citations"]
         self.assertEqual(basis["source_id"], "count-one")
 
+    def test_echo_basis_keeps_original_claim_across_retirement_restore_and_replay(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        inbox.receive(self.path, "echo", {**SOURCE, "kind": "projection", "anchor": "fixture://projection/basis",
+                                        "derivedFrom": ["count-one"]})
+        report = inbox.preview_projection_echo(self.path, "echo")
+        inbox.apply_batch(self.path, "process-echo", report, inspection_sha256=report["inspection_sha256"])
+
+        def read_basis(membership, **options):
+            physical = self.path.read_bytes()
+            usage = inbox.source_usage(self.path, "echo", processing_history=True, **options)
+            self.assertEqual((usage["status"], usage["active"], usage["historical"]), ("processed", [], []))
+            self.assertEqual(usage["effective_processing"]["position"], 2)
+            basis = usage["effective_processing"]["basis"]
+            self.assertEqual(basis["recorded_claims"], [{"id": "claim-count-one", "membership": membership}])
+            self.assertFalse(basis["recorded_claims_truncated"])
+            self.assertEqual(self.path.read_bytes(), physical)
+            return basis["citations"]
+
+        original = read_basis("active")
+        edit = {**SOURCE, "text": "Count the lanterns once, not twice.", "anchor": "fixture://lantern/correction"}
+        inbox.receive(self.path, "correction", edit)
+        request = reconciliation("correction", base_position=2, revision=1)
+        updated, = request["analysis"]["assertions"]
+        updated.update(text=edit["text"], evidence=[{"source": "correction", "quote": edit["text"]},
+                                                   {"source": "count-one", "quote": SOURCE["text"]}])
+        request["patch"]["operations"].append({"op": "retire", "id": "claim-count-one", "replacement": updated["id"],
+                                                 "reason": "The correction changes the count."})
+        corrected = inbox.commit(self.path, "record-correction", **request)
+        self.assertEqual(read_basis("historical"), original)
+        self.assertEqual(read_basis("active", at_position=2), original)
+        citation, = original
+        span, = citation["quote_locations"]["matches"]
+        opened = inbox.source_span(self.path, citation["source_id"], start=span["startByte"], end=span["endByte"],
+                                   expected_source_record_sha256=citation["source_record_sha256"])
+        self.assertEqual((opened["status"], opened["quote"]), ("source-span", SOURCE["text"]))
+
+        restored = inbox.restore(self.path, "undo-correction", base_position=corrected["position"], request={
+            "baseRevision": corrected["revision"], "targetPosition": 2, "reason": "Restore the original active claim."})
+        self.assertEqual(read_basis("active"), original)
+        self.assertEqual(read_basis("historical", at_position=3), original)
+        inbox.replay(self.path, "redo-correction", base_position=restored["position"], journal_position=2,
+                     base_revision=restored["revision"])
+        self.assertEqual(read_basis("historical"), original)
+
     def test_echo_inspection_is_stale_after_new_intake_without_reconciliation(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

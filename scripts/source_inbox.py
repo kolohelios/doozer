@@ -1267,7 +1267,8 @@ def _effective_processing_basis(state, source_id, at_position):
     if result is None or result["mode"] != "dependent-no-op":
         return result
     entry = state["journal"][result["position"] - 1]
-    basis = entry["patch"]["accounting"][source_id]["basis"]
+    accounting = entry["patch"]["accounting"][source_id]
+    basis = accounting["basis"]
     citations = []
     for item in basis[:8]:
         key = item["source"]
@@ -1278,7 +1279,12 @@ def _effective_processing_basis(state, source_id, at_position):
             row.update(anchor=source["anchor"], source_record_sha256=source_record_digest(key, source),
                        quote_locations=wb.quote_locations(source, item["quote"]))
         citations.append(row)
-    return {**result, "basis": {"citations": citations, "truncated": len(basis) > 8}}
+    claim_ids = accounting["claims"]
+    claims = [{"id": key, "membership": ("active" if key in state["claims"] else
+                                          "historical" if key in state["history"] else "not-in-view")}
+              for key in claim_ids[:8]]
+    return {**result, "basis": {"citations": citations, "truncated": len(basis) > 8,
+                               "recorded_claims": claims, "recorded_claims_truncated": len(claim_ids) > 8}}
 
 
 def _claim_citations(state, source_ids):

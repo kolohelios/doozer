@@ -75,6 +75,14 @@ The original captures are local at `runs/grouping-choice-execution.tcbL2f/`;
 the scores and evaluation are at `runs/grouping-choice-result.dFPWPy/`.
 Nothing was applied, repaired, or resampled.
 
+The explicit-task reader can check a single proposal without substituting a
+layout. With `--task wording --limit 2 --proposed-action group-reviewed`, it
+withholds the layout and identifies the table notice as linked, not lost.
+The same saved action passes for `--task routes`. The offline check of both
+captures is at `runs/grouping-proposal-check.UY1wc6/`. This check uses the
+explicit task, not a guess from the original question. It neither repairs the
+failed choice nor makes the proposed layout fit by expanding the budget.
+
 ### Choosing the first reader bundle
 
 The [synthetic map sleeve fixture](../experiments/workbench/map-sleeve-placement.json)

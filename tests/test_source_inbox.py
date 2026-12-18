@@ -916,6 +916,38 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual((replayed["claims"], replayed["received"], replayed["processed"]),
                          (after["claims"], after["received"], after["processed"]))
 
+    def test_matching_retained_excerpt_does_not_qualify_as_a_whole_source_echo(self):
+        raw = SOURCE["text"].encode()
+        start = 128
+        excerpt = {**SOURCE, "anchor": "fixture://lantern/partial", "excerpts": [
+            {"startByte": start, "endByte": start + len(raw), "text": SOURCE["text"],
+             "sha256": hashlib.sha256(raw).hexdigest()}]}
+        for index, (key, record) in enumerate((("count-one", SOURCE), ("partial", excerpt))):
+            inbox.receive(self.path, key, record)
+            inbox.commit(self.path, f"record-{key}", **reconciliation(key, base_position=index, revision=index))
+            inbox.receive(self.path, f"echo-{key}", {**SOURCE, "kind": "projection",
+                          "anchor": f"fixture://projection/{key}", "derivedFrom": [key]})
+
+        citation, = inbox.evidence(self.path, "claim-partial", locate_quotes=True)["citations"]
+        match, = citation["quote_locations"]["matches"]
+        self.assertEqual(match, {"startByte": start, "endByte": start + len(raw)})
+        span = inbox.source_span(self.path, "partial", start=start, end=start + len(raw),
+                                 expected_source_record_sha256=citation["source_record_sha256"])
+        self.assertEqual((span["status"], span["quote"]), ("source-span", SOURCE["text"]))
+        physical = self.path.read_bytes()
+        result = inbox.preview_projection_echoes(self.path, ["echo-partial", "echo-count-one"])
+        self.assertEqual(result["eligible_ids"], ["echo-count-one"])
+        self.assertEqual(result["held_reasons"], {"echo-partial": "input-not-a-whole-source"})
+        report = result["inspection"]
+        self.assertEqual(report["request"]["batch"], ["echo-count-one"])
+        self.assertEqual(report["request"]["patch"]["accounting"]["echo-count-one"]["basis"],
+                         [{"source": "count-one", "quote": SOURCE["text"]}])
+        self.assertEqual(self.path.read_bytes(), physical)
+        inbox.apply_batch(self.path, "account-for-whole-echo", report, inspection_sha256=report["inspection_sha256"])
+        self.assertEqual(inbox.source_usage(self.path, "echo-partial")["status"], "pending")
+        self.assertEqual(inbox.source_usage(self.path, "echo-count-one")["active"], [])
+        self.assertEqual(inbox.evidence(self.path, "claim-partial", locate_quotes=True)["citations"], [citation])
+
     def test_echo_preview_prepares_only_the_matching_subset(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

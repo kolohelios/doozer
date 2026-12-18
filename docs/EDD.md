@@ -1000,7 +1000,9 @@ maintenance reliability. The [display-label contrast](corpus.md#choosing-whether
 also failed: grouping exposed the exception for routing but put one original
 behind a link for a question that needed both phrasings side by side. Both
 choices retained exact evidence; reachability alone did not meet the task's
-two-row budget.
+two-row budget. A reader with an explicit task can withhold that valid but
+unsuitable layout without choosing a fallback. This is a check on a supplied
+requirement, not a solution for inferring intent or evidence coverage.
 
 Judge material qualifications and citations before utility; a supported
 read-only change is sufficient. Any new execution needs separate approval.

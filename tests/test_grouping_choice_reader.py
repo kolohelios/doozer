@@ -36,6 +36,27 @@ class GroupingChoiceReaderTests(unittest.TestCase):
         self.assertEqual(result["view"]["follow"], [])
         self.assertEqual(reader.view(self.raw, ["wording"], limit=3)["action"], "leave-unchanged")
 
+    def test_one_valid_proposal_passes_routes_but_is_withheld_for_wording(self):
+        proposed = "group-reviewed"
+        routes = reader.view(self.raw, ["routes"], limit=2, proposed_action=proposed)
+        self.assertEqual((routes["status"], routes["action"]), ("fits", proposed))
+        self.assertEqual(routes["view"], trial.render(self.fixture, proposed))
+        wording = reader.view(self.raw, ["wording"], limit=2, proposed_action=proposed)
+        self.assertEqual(wording["status"], "proposal-does-not-fit")
+        self.assertEqual(wording["proposed_action"], proposed)
+        self.assertEqual(wording["visible_ids"], ["guide", "exception"])
+        self.assertEqual(wording["required_but_linked"], [{"id": "notice", "label": "Table notice"}])
+        self.assertIsNone(wording["view"])
+        self.assertIsNone(wording["action"])
+
+    def test_proposal_review_does_not_expand_even_when_budget_allows_it(self):
+        for proposal, linked in (("group-reviewed", "notice"), ("leave-unchanged", "exception")):
+            result = reader.view(self.raw, ["routes", "wording"], limit=3, proposed_action=proposal)
+            self.assertEqual((result["status"], result["view"]), ("proposal-does-not-fit", None))
+            self.assertEqual([row["id"] for row in result["required_but_linked"]], [linked])
+        with self.assertRaisesRegex(ValueError, "unknown proposed grouping action"):
+            reader.view(self.raw, ["routes", "wording"], limit=3, proposed_action="show-originals")
+
     def test_no_fallback_for_unreviewed_fixture_or_task(self):
         changed = self.raw.replace(b"sorting tray", b"mail shelf")
         with self.assertRaisesRegex(ValueError, "exact reviewed"):

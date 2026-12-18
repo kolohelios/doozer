@@ -1351,8 +1351,11 @@ pending for ordinary reconciliation.
 `preview-projection-echoes --source-id ID --source-id OTHER --output FILE`
 checks a mixed selection against one inbox snapshot. It reports eligible IDs
 and mechanical hold reasons without returning held text, and saves a single
-inspection for the eligible subset only. Held and unselected sources remain
-pending; a selection with no matches writes no inspection file. The existing
+inspection for the eligible subset only. The preparation size limit applies
+once that subset is selected: a large nonmatching edit stays pending without
+blocking a small exact echo, but an oversized eligible preparation still
+fails without trimming. Held and unselected sources remain pending; a
+selection with no matches writes no inspection file. The existing
 `apply-batch` gate still requires explicit apply of the saved inspection. The
 mixed-intake regression processes two exact echoes in a disposable inbox
 without changing claims, then restores and replays only that accounting.

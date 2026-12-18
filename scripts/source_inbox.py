@@ -698,13 +698,21 @@ def _retained_source_view(source):
     return record
 
 
-def _prepare_batch(saved, source_ids, evidence_ids=(), *, nominate_evidence=False, compare_pair=None, citations_only=False):
-    if citations_only and compare_pair is None:
-        raise ValueError("citation-only preparation requires a version pair")
+def _selected_pending(state, source_ids):
     if (not isinstance(source_ids, list) or not 1 <= len(source_ids) <= MAX_BATCH_SOURCES
             or any(not isinstance(key, str) for key in source_ids) or len(set(source_ids)) != len(source_ids)):
         raise ValueError("select between 1 and 64 distinct pending source IDs")
+    pending_ids = state["received"].keys() - set(state["processed"])
+    if not set(source_ids) <= pending_ids:
+        raise ValueError("selected sources must all be durably received and pending")
+    return pending_ids
+
+
+def _prepare_batch(saved, source_ids, evidence_ids=(), *, nominate_evidence=False, compare_pair=None, citations_only=False):
+    if citations_only and compare_pair is None:
+        raise ValueError("citation-only preparation requires a version pair")
     state = saved["state"]
+    pending_ids = _selected_pending(state, source_ids)
     received = state["received"]
     processed = set(state["processed"])
     if (not isinstance(evidence_ids, (list, tuple)) or len(evidence_ids) > MAX_BATCH_SOURCES
@@ -712,9 +720,6 @@ def _prepare_batch(saved, source_ids, evidence_ids=(), *, nominate_evidence=Fals
         raise ValueError("select at most 64 distinct evidence source IDs")
     if not set(evidence_ids) <= processed:
         raise ValueError("additional evidence must already be processed")
-    pending_ids = received.keys() - processed
-    if not set(source_ids) <= pending_ids:
-        raise ValueError("selected sources must all be durably received and pending")
     claims = [state["claims"][key] for key in sorted(state["claims"])]
     cited = {c["source"] for claim in claims for c in claim["evidence"]}
     extra = set(evidence_ids) - cited
@@ -802,21 +807,21 @@ def _inspect_batch_snapshot(saved, prepared, proposal, *, query=None, scope=None
     return report
 
 
-def _projection_echo_match(prepared, source_id):
-    incoming = prepared["incoming"][source_id]
+def _projection_echo_match(state, cited_ids, source_id):
+    incoming = state["received"][source_id]
     if (set(incoming) != {"kind", "text", "anchor", "scope", "derivedFrom"}
             or incoming["kind"] != "projection" or len(incoming["derivedFrom"]) != 1):
         return None, "not-a-single-input-whole-projection"
     parent_id, = incoming["derivedFrom"]
-    parent = prepared["cited_sources"].get(parent_id)
-    if parent is None:
+    if parent_id not in cited_ids:
         return None, "input-not-in-active-citations"
-    if parent["kind"] == "projection" or "text" not in parent:
+    parent = state["received"][parent_id]
+    if parent["kind"] == "projection" or "excerpts" in parent or "text" not in parent:
         return None, "input-not-a-whole-source"
     if parent["text"] != incoming["text"] or parent["scope"] != incoming["scope"]:
         return None, "text-or-scope-mismatch"
     citation = {"source": parent_id, "quote": incoming["text"]}
-    matches = [claim for claim in prepared["current_claims"] if claim["scope"] == incoming["scope"]
+    matches = [claim for claim in state["claims"].values() if claim["scope"] == incoming["scope"]
                and claim["text"] == incoming["text"] and citation in claim["evidence"]]
     if len(matches) != 1:
         return None, "ambiguous-active-match" if matches else "no-exact-active-match"
@@ -827,10 +832,13 @@ def _projection_echo_match(prepared, source_id):
 def preview_projection_echoes(path, source_ids):
     """Select only exact echo matches from a bounded set of pending sources."""
     saved = snapshot(path)
-    prepared = _prepare_batch(saved, source_ids)
+    state = saved["state"]
+    _selected_pending(state, source_ids)
+    cited_ids = {ref["source"] for claim in state["claims"].values() for ref in claim["evidence"]}
+    cited_ids.intersection_update(state["processed"])
     claims, accounting, held = {}, {}, {}
     for source_id in source_ids:
-        match, reason = _projection_echo_match(prepared, source_id)
+        match, reason = _projection_echo_match(state, cited_ids, source_id)
         if match is None:
             held[source_id] = reason
             continue
@@ -843,7 +851,7 @@ def preview_projection_echoes(path, source_ids):
     inspection = None
     if eligible:
         proposal = {"analysis": {"assertions": list(claims.values())}, "route": {"action": "analyze"},
-                    "patch": {"baseRevision": prepared["base_revision"], "operations": [],
+                    "patch": {"baseRevision": state["revision"], "operations": [],
                               "rationale": "A declared projection repeats retained guidance without adding evidence.",
                               "accounting": accounting}}
         inspection = _inspect_batch_snapshot(saved, _prepare_batch(saved, eligible), proposal)

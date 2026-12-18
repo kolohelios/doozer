@@ -1339,7 +1339,10 @@ processing-only `dependent-no-op` for one pending projection with one declared
 processed input. The projection, input, and exactly one active claim must
 have identical whole text and scope, and that claim must cite the full text
 from the declared input. The rule declines excerpts and extra context on the
-projection. It does not authenticate the lineage or match paraphrases.
+projection, and a retained excerpt does not qualify as a whole input even if
+its exact quoted bytes match. The mixed-source regression opens the excerpt at
+its original range but processes only the echo of a separately recorded whole
+source. The rule does not authenticate the lineage or match paraphrases.
 
 A nonmatch stays pending and writes no inspection. On a match, review the
 new inspection before applying it with `apply-batch`. The selected request

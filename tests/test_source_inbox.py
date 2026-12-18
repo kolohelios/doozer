@@ -916,6 +916,28 @@ class SourceInboxTests(unittest.TestCase):
         self.assertEqual((replayed["claims"], replayed["received"], replayed["processed"]),
                          (after["claims"], after["received"], after["processed"]))
 
+    def test_echo_preview_prepares_only_the_matching_subset(self):
+        inbox.receive(self.path, "count-one", SOURCE)
+        inbox.commit(self.path, "apply-one", **reconciliation())
+        echo = {**SOURCE, "kind": "projection", "derivedFrom": ["count-one"]}
+        inbox.receive(self.path, "echo", {**echo, "anchor": "fixture://projection/echo"})
+        marker = "Revised handbook paragraph."
+        text = marker + "x" * inbox.MAX_PREPARATION_BYTES
+        inbox.receive(self.path, "long-edit", {**echo, "anchor": "fixture://projection/long-edit", "text": text})
+        physical = self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "batch preparation exceeds local byte bound"):
+            inbox.prepare_batch(self.path, ["echo", "long-edit"])
+
+        mixed = inbox.preview_projection_echoes(self.path, ["long-edit", "echo"])
+        self.assertEqual(mixed["eligible_ids"], ["echo"])
+        self.assertEqual(mixed["held_reasons"], {"long-edit": "text-or-scope-mismatch"})
+        self.assertEqual(mixed["inspection"], inbox.preview_projection_echo(self.path, "echo"))
+        self.assertNotIn(marker, json.dumps(mixed))
+        self.assertIsNone(inbox.preview_projection_echo(self.path, "long-edit"))
+        with patch.object(inbox, "MAX_PREPARATION_BYTES", 1), self.assertRaisesRegex(ValueError, "no evidence was trimmed"):
+            inbox.preview_projection_echoes(self.path, ["long-edit", "echo"])
+        self.assertEqual(self.path.read_bytes(), physical)
+
     def test_accounting_for_one_echo_preserves_both_sides_of_a_disagreement(self):
         inbox.receive(self.path, "count-one", SOURCE)
         inbox.commit(self.path, "apply-one", **reconciliation())

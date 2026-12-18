@@ -84,6 +84,42 @@ class FrameReturnInboxViewTests(unittest.TestCase):
             self.assertEqual((span["status"], span["quote"], span["anchor"]),
                              ("source-span", ref["quote"], ref["anchor"]))
 
+    def test_same_proposal_passes_decision_but_not_either_routing_task(self):
+        self.seed()
+        proposed = "discussion-first"
+        decision = self.read(task="decision", proposed_placement=proposed)
+        self.assertEqual(decision["view"], self.read(task="decision")["view"])
+        self.assertEqual(decision["placement"], proposed)
+        for hours in ("staffed", "unstaffed"):
+            with self.subTest(hours=hours):
+                report = self.read(hours=hours, proposed_placement=proposed)
+                self.assertEqual((report["status"], report["view"]), ("proposal-does-not-fit", None))
+                self.assertEqual(report["proposed_placement"], proposed)
+                self.assertNotIn("placement", report)
+                self.assertNotIn("evidence", report)
+        with self.assertRaisesRegex(ValueError, "unknown proposed"):
+            self.read(proposed_placement="use-rack")
+
+    def test_correct_proposal_cannot_bypass_live_coverage_hold(self):
+        self.seed()
+        proposed = "insufficient-first"
+        pinned = self.read(at_position=1, proposed_placement=proposed)
+        self.assertEqual(pinned["placement"], proposed)
+        inbox.receive(self.path, LATER_ID, LATER)
+        for wanted in ("insufficient-first", "discussion-first"):
+            held = self.read(proposed_placement=wanted)
+            self.assertEqual((held["status"], held["view"]), ("pending-intake", None))
+            self.assertNotIn("evidence", held)
+            self.assertNotIn(LATER["text"], json.dumps(held))
+        reconcile(self.path, LATER_ID)
+        held = self.read(proposed_placement=proposed)
+        self.assertEqual((held["status"], held["view"]), ("coverage-unreviewed", None))
+        self.assertNotIn("evidence", held)
+        reviewed = self.read(review="circulation", proposed_placement=proposed)
+        self.assertEqual(reviewed["view"]["initial"], pinned["view"]["initial"])
+        self.assertIn(LATER_ID, reviewed["evidence"])
+        self.assertEqual(self.read(at_position=1, proposed_placement=proposed), pinned)
+
     def test_processing_an_exact_echo_does_not_expand_reviewed_coverage(self):
         self.seed()
         pinned = self.read(at_position=1)

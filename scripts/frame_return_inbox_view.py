@@ -38,13 +38,15 @@ def _check_review(review, at_position):
         raise ValueError("only the reviewed frame-return prefix can be opened historically")
 
 
-def _view(state, positions, task, hours, review):
+def _view(state, positions, task, hours, review, *, proposed_placement=None):
     received, processed = state["received"], set(state["processed"])
     historical = positions["intake"] is None
     pending = None if historical else len(received.keys() - processed)
     base = {"positions": positions, "pending_count": pending, "historical": historical, "coverage_review": review,
             "boundary": ("Reviewed reconciliation prefix only; historical intake is not reconstructed."
                          if historical else "Local fixture inventory only; not a complete source universe.")}
+    if proposed_placement is not None:
+        base.update(task=task, hours=hours, proposed_placement=proposed_placement)
     if pending:
         return {**base, "status": "pending-intake", "view": None}
     fixture = json.loads(trial.FIXTURE.read_bytes())
@@ -61,6 +63,8 @@ def _view(state, positions, task, hours, review):
     fixture["sources"] = {key: received[key]["text"] for key in processed if key != CIRCULATION_ID}
     result = reader.read(fixture, task, hours)
     if result["view"] is not None:
+        if proposed_placement is not None and result["placement"] != proposed_placement:
+            return {**base, "status": "proposal-does-not-fit", "view": None}
         evidence = {}
         for key in sorted(reader.REVIEWED.keys() - set(result["withheld_bundles"])):
             source = fixture["bundles"][key]["source"]
@@ -72,10 +76,12 @@ def _view(state, positions, task, hours, review):
     return {**base, **result}
 
 
-def view(path, task, hours, *, review="initial", at_position=None):
+def view(path, task, hours, *, review="initial", at_position=None, proposed_placement=None):
     _check_review(review, at_position)
+    if proposed_placement is not None and proposed_placement not in trial.PLACEMENTS:
+        raise ValueError("unknown proposed frame-return placement")
     state, positions = inbox._reader_state(path, at_position)
-    return _view(state, positions, task, hours, review)
+    return _view(state, positions, task, hours, review, proposed_placement=proposed_placement)
 
 
 def compare_initial(path, task, hours, *, review="initial", at_position=None):
@@ -113,12 +119,17 @@ def main(argv=None):
     parser.add_argument("--hours", choices=("staffed", "unstaffed"), required=True)
     parser.add_argument("--review", choices=tuple(REVIEWED_POSITIONS), default="initial")
     parser.add_argument("--at-position", type=int, choices=tuple(REVIEWED_POSITIONS.values()))
-    parser.add_argument("--compare-initial", action="store_true", help="Compare with the first reviewed prefix")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--compare-initial", action="store_true", help="Compare with the first reviewed prefix")
+    mode.add_argument("--proposed-placement", choices=trial.PLACEMENTS, help="Check only this placement without a fallback")
     args = parser.parse_args(argv)
     if args.at_position is not None and args.at_position != REVIEWED_POSITIONS[args.review]:
         parser.error("--at-position must match the selected coverage review")
-    render = compare_initial if args.compare_initial else view
-    result = render(args.db, args.task, args.hours, review=args.review, at_position=args.at_position)
+    options = {"review": args.review, "at_position": args.at_position}
+    if args.compare_initial:
+        result = compare_initial(args.db, args.task, args.hours, **options)
+    else:
+        result = view(args.db, args.task, args.hours, proposed_placement=args.proposed_placement, **options)
     print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
     ready = result["status"] == "compared" if args.compare_initial else result["view"] is not None
     return 0 if ready else 2

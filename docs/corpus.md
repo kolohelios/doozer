@@ -218,6 +218,15 @@ unreviewed side produces no change verdict, rather than reporting that the
 answer or evidence was removed. Use `--at-position 2` to compare the two
 reviewed prefixes without reconstructing their historical intake.
 
+To check one proposed placement instead of selecting a view, pass
+`--proposed-placement`. The offline check at
+`runs/frame-return-proposal-check.9rvH1I/` accepts the saved `discussion-first`
+only for the decision task, not for either routing task. It does not offer a
+replacement view. Even the correct `insufficient-first` is withheld when live
+coverage is pending or unreviewed; a separately selected pinned view can
+still open with its historical boundary. This checks a supplied task and
+review, not intent inferred from the original question.
+
 ### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests

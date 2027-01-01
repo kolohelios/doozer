@@ -10,6 +10,7 @@ keys and raw local responses are not model inputs.
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
+| **Reader-task cues** | **Small offline gain, low answer coverage.** Question cues got 10/16 first-slot tasks right versus 9/16 for each baseline, with six unnecessary holds and no wrong visible slots in this probe. | [Offline comparison](#choosing-a-slot-from-question-cues) |
 | **Display-label grouping** | **Failed choice contrast.** Both responses grouped. The routing question got both routes, but the wording question lost side-by-side visibility. All originals remained reachable. | [Grouping result](#choosing-whether-to-group) |
 | **Map sleeve placement** | **Bounded placement success.** Both choices put the requested reviewed bundle first. The fixed guidance-first baseline did so for only the routing question. No guidance or evidence changed. | [Placement result](#choosing-the-first-reader-bundle) |
 | **Frame-return placement** | **Failed placement transfer.** All three responses chose pending discussion first. Only the decision question got the needed first slot; the scoped insufficient-evidence view was never chosen. | [Transfer result](#frame-return-placement-transfer) |
@@ -33,6 +34,32 @@ keys and raw local responses are not model inputs.
 | **Exact duplicate cleanup** | **Deterministic reader control.** Within one query panel, grouping matches retirement's gain on one probe and avoids its displacement on another. The chooser recommends grouping only where it exposes another exact record without losing a visible one. | [Reader comparison](workbench.md#reader-comparison-for-exact-duplicate-cleanup) |
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
 | **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
+
+### Choosing a slot from question cues
+
+Two fresh synthetic cases (museum headsets and glaze sample tiles) test
+staffed routing, after-hours decision status, and insufficient evidence
+for an after-hours route. All methods see the same question, supplied staffing
+window, and reviewed one-slot layouts. None has to infer scope from prose. In every layout, including holds, both originals remain reachable with
+unchanged text, role labels, and exact citation ranges.
+
+| Method | Correct task outcome | Wrong visible slot | Unnecessary hold |
+| --- | ---: | ---: | ---: |
+| Scope alone | 9/16 | 7 | 0 |
+| Word overlap | 9/16 | 7 | 0 |
+| Routing and decision cues | 10/16 | 0 | 6 |
+
+Four tasks required a hold. The cue method held all four, while each baseline
+showed a slot on two of them. The cue method answered only six of twelve
+answerable tasks. It missed indirect requests and phrases such as “sign off,”
+and treated quoted decision context or a negated route question as competing
+cues. This clears the frozen criterion narrowly, but trades wrong layouts for
+unanswered questions. Do not replace default discovery with this rule.
+
+The exact inputs, evaluator, code, and scores are local at
+`runs/reader-task-choice.VblDcm/`. No model ran and no cases were tuned or
+resampled after scoring. These authored probes do not establish general task
+recognition or measure reader effort.
 
 ### Choosing whether to group
 

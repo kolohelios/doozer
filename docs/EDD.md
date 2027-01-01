@@ -1002,7 +1002,11 @@ behind a link for a question that needed both phrasings side by side. Both
 choices retained exact evidence; reachability alone did not meet the task's
 two-row budget. A reader with an explicit task can withhold that valid but
 unsuitable layout without choosing a fallback. This is a check on a supplied
-requirement, not a solution for inferring intent or evidence coverage.
+requirement, not a solution for inferring intent or evidence coverage. The
+[offline cue probe](corpus.md#choosing-a-slot-from-question-cues) improved
+first-slot fit by one question over either baseline, but withheld half of the
+answerable questions. Report answer coverage alongside wrong placements;
+withholding a bad choice is not the same as answering the reader.
 
 Judge material qualifications and citations before utility; a supported
 read-only change is sufficient. Any new execution needs separate approval.

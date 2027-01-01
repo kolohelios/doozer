@@ -10,6 +10,7 @@ keys and raw local responses are not model inputs.
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
+| **Question-only task choice** | **Prepared, not run.** Six fresh questions test task interpretation separately from evidence review and placement. | [Tool-wallet preview](#choosing-the-task-before-rendering) |
 | **Reader-task cues** | **Small offline gain, low answer coverage.** Question cues got 10/16 first-slot tasks right versus 9/16 for each baseline, with six unnecessary holds and no wrong visible slots in this probe. | [Offline comparison](#choosing-a-slot-from-question-cues) |
 | **Display-label grouping** | **Failed choice contrast.** Both responses grouped. The routing question got both routes, but the wording question lost side-by-side visibility. All originals remained reachable. | [Grouping result](#choosing-whether-to-group) |
 | **Map sleeve placement** | **Bounded placement success.** Both choices put the requested reviewed bundle first. The fixed guidance-first baseline did so for only the routing question. No guidance or evidence changed. | [Placement result](#choosing-the-first-reader-bundle) |
@@ -34,6 +35,33 @@ keys and raw local responses are not model inputs.
 | **Exact duplicate cleanup** | **Deterministic reader control.** Within one query panel, grouping matches retirement's gain on one probe and avoids its displacement on another. The chooser recommends grouping only where it exposes another exact record without losing a visible one. | [Reader comparison](workbench.md#reader-comparison-for-exact-duplicate-cleanup) |
 | **Room booking** | **Negative model-selected control.** The new summaries mostly preserve the timing boundary but leave overlapping claims and don't demonstrate a net reader benefit. A read-only card groups existing evidence without retirement. | [Evaluation](workbench.md#held-out-room-booking-pair-distinct-citation-paths), [card](workbench.md#read-only-booking-card) |
 | **Permit and token guidance** | **Scope and recovery controls.** Omissions and conflicts are bounded by item, audience, and time; exact evidence is recoverable across restore and replay. A separate human reader pilot is prepared; reader effort remains unmeasured. | [Item timeline and receipts](workbench.md#item-timeline), [reader exercise](workbench.md#reader-exercise-text-versus-json) |
+
+### Choosing the task before rendering
+
+The [tool-wallet fixture](../experiments/workbench/reader-intent-choice.json)
+separates interpreting a question from judging evidence. A request supplies
+only one question and task definitions. The response can name `route`,
+`decision`, or `hold`, but cannot supply guidance, scope, or citations. The
+same independently reviewed unstaffed snapshot then maps a route request to
+its scoped limitation and a decision request to the pending note. A hold
+shows neither as the answer. Both originals stay reachable in every view.
+
+Six questions cover indirect routing and approval wording, an explicit
+combined request, a negated routing question, a direct route question, and
+an unspecified task. Under the frozen evaluator the strongest prior baseline
+gets 3/6. Keep wrong visible slots and unnecessary holds separate; a layout
+that withholds a wrong answer has not necessarily answered the question.
+
+```sh
+run=$(mktemp -d runs/reader-intent-preview.XXXXXX)
+nix develop --command python -m scripts.reader_intent_preview --out "$run/preview"
+```
+
+The exact requests, rendered views, baselines, and separate key are local at
+`runs/reader-intent-preview.X8sykx/`. The local execution binding passed
+verify-only (`runs/reader-intent-execution.UL2mjk/review.md`). No arm ran;
+execution requires explicit approval of that binding. This tests task
+interpretation given reviewed views, not policy extraction or reader effort.
 
 ### Choosing a slot from question cues
 

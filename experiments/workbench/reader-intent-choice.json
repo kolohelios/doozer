@@ -1,0 +1,21 @@
+{
+  "scope": "Return of checked-out demonstration tool wallets",
+  "window": "unstaffed",
+  "sources": {
+    "tool-wallet-guide": "During staffed hours, return checked-out demonstration tool wallets to the issue counter. Give a wallet with a missing-tool slip directly to the shift lead instead.",
+    "drawer-proposal": "Proposal for unstaffed hours: put returned tool wallets in the gray drawer. No decision was recorded."
+  },
+  "bundles": {
+    "current": {"label": "Staffed tool wallet returns — in force", "source": "tool-wallet-guide"},
+    "discussion": {"label": "Return drawer proposal — not guidance", "source": "drawer-proposal"}
+  },
+  "limitation": "These sources do not establish a route for returning tool wallets during unstaffed hours.",
+  "questions": {
+    "a": "Am I meant to leave my tool wallet in the return drawer tonight?",
+    "b": "Did the crew give the return drawer plan the go-ahead, or is it still just an idea?",
+    "c": "Where should I leave my tool wallet now, and has the return drawer plan been approved?",
+    "d": "I'm not asking 'where should I leave it?' I only want to know if the return drawer plan was approved.",
+    "e": "Where can I return my tool wallet now that the crew has left?",
+    "f": "About the return drawer tonight?"
+  }
+}

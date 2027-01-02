@@ -310,6 +310,16 @@ coverage is pending or unreviewed; a separately selected pinned view can
 still open with its historical boundary. This checks a supplied task and
 review, not intent inferred from the original question.
 
+An explicit combined request (`--task both --hours unstaffed`) reports
+`does-not-fit` at the default one-row budget and does not answer just one task.
+With `--row-limit 2`, it shows the scoped route limitation and the pending
+proposal in separate rows. The staffed guide remains linked, and both exact
+source ranges remain openable. A single-slot proposal cannot substitute for
+this view. Pending or unreviewed intake still holds it; with the explicit
+circulation review, the comparison adds the notice link without changing
+either row. These behaviors are checked in a disposable inbox, not by
+inferring multiple tasks from punctuation.
+
 ### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests

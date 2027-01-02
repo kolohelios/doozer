@@ -1,5 +1,7 @@
 """Distinguish reviewed insufficiency from unreviewed inbox coverage."""
 
+from contextlib import redirect_stdout
+import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -83,6 +85,51 @@ class FrameReturnInboxViewTests(unittest.TestCase):
                                      expected_source_record_sha256=ref["source_record_sha256"], at_position=1)
             self.assertEqual((span["status"], span["quote"], span["anchor"]),
                              ("source-span", ref["quote"], ref["anchor"]))
+
+    def test_combined_task_needs_an_explicit_second_row(self):
+        self.seed()
+        args = ["--db", str(self.path), "--task", "both", "--hours", "unstaffed"]
+        physical = self.path.read_bytes()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(reader.main(args), 2)
+        held = json.loads(output.getvalue())
+        self.assertEqual((held["status"], held["view"], held["required_rows"]), ("does-not-fit", None, 2))
+        self.assertNotIn("evidence", held)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(reader.main([*args, "--row-limit", "2"]), 0)
+        report = json.loads(output.getvalue())
+        routing, decision = report["view"]["rows"]
+        self.assertEqual(routing, {"task": "route", **self.read()["view"]["initial"]})
+        self.assertNotIn("citation", routing)
+        self.assertEqual(decision, {"task": "decision", **self.read(task="decision")["view"]["initial"]})
+        self.assertIn("not guidance", decision["label"])
+        self.assertEqual(report["view"]["follow"], self.read(task="decision")["view"]["follow"])
+        for ref in report["evidence"].values():
+            span = inbox.source_span(self.path, ref["source"], start=ref["startByte"], end=ref["endByte"],
+                                     expected_source_record_sha256=ref["source_record_sha256"])
+            self.assertEqual((span["status"], span["quote"], span["anchor"]),
+                             ("source-span", ref["quote"], ref["anchor"]))
+        proposed = self.read(task="both", max_rows=2, proposed_placement="discussion-first")
+        self.assertEqual((proposed["status"], proposed["view"]), ("proposal-does-not-fit", None))
+        self.assertEqual(self.read(task="both", hours="staffed", max_rows=2)["status"], "needs-reviewed-request")
+        self.assertEqual(self.path.read_bytes(), physical)
+
+    def test_more_rows_do_not_skip_live_coverage_review(self):
+        self.seed()
+        pinned = self.read(task="both", max_rows=2, at_position=1)
+        inbox.receive(self.path, LATER_ID, LATER)
+        pending = self.read(task="both", max_rows=2)
+        self.assertEqual((pending["status"], pending["view"]), ("pending-intake", None))
+        self.assertNotIn(LATER["text"], json.dumps(pending))
+        reconcile(self.path, LATER_ID)
+        unreviewed = self.read(task="both", max_rows=2)
+        self.assertEqual((unreviewed["status"], unreviewed["view"]), ("coverage-unreviewed", None))
+        reviewed = reader.compare_initial(self.path, "both", "unstaffed", review="circulation", max_rows=2)
+        self.assertEqual(reviewed["before"], pinned)
+        self.assertEqual(reviewed["status"], "compared")
+        self.assertEqual(reviewed["changes"], {"rows_changed": False, "links_changed": True,
+                                              "evidence_added": [LATER_ID], "evidence_removed": [], "evidence_changed": []})
+        self.assertEqual(self.read(task="both", max_rows=2, at_position=1), pinned)
 
     def test_same_proposal_passes_decision_but_not_either_routing_task(self):
         self.seed()

@@ -42,6 +42,12 @@ class FrameReturnInboxViewTests(unittest.TestCase):
             inbox.receive(self.path, source, record)
         reconcile(self.path, *self.records)
 
+    def seed_through_tagged_route(self):
+        self.seed()
+        for key, record in ((LATER_ID, LATER), (reader.TAGGED_ROUTE_ID, reader.TAGGED_ROUTE)):
+            inbox.receive(self.path, key, record)
+            reconcile(self.path, key)
+
     def read(self, task="route", hours="unstaffed", **kwargs):
         before = self.path.read_bytes()
         report = reader.view(self.path, task, hours, **kwargs)
@@ -270,6 +276,80 @@ class FrameReturnInboxViewTests(unittest.TestCase):
         for task, hours in (("route", "staffed"), ("decision", "unstaffed")):
             with self.subTest(task=task, hours=hours), self.assertRaisesRegex(ValueError, "unstaffed routing task"):
                 self.read(task=task, hours=hours, review="tagged-route", tag="yellow")
+
+    def test_withdrawal_preserves_prohibition_and_history_without_a_fallback(self):
+        self.seed_through_tagged_route()
+        tagged, review = "tagged-route", "withdrawal"
+        old = self.read(task="both", review=tagged, at_position=3, max_rows=2, tag="unknown")
+        untagged = self.read(review=tagged, tag="not-yellow")["view"]["initial"]
+        staffed = self.read(hours="staffed", review=tagged)["view"]["initial"]
+        self.assertEqual(self.read(review=tagged, tag="yellow")["view"]["initial"]["destination"], "locked cabinet")
+        self.assertEqual(self.read(review=review)["status"], "coverage-unreviewed")
+
+        notice = reader.WITHDRAWAL_ID
+        inbox.receive(self.path, notice, reader.WITHDRAWAL)
+        options = {"from_review": tagged, "review": review, "max_rows": 2, "tag": "unknown"}
+        held = reader.compare_reviews(self.path, "both", "unstaffed", **options)
+        self.assertEqual((held["status"], held["after"]["status"], held["changes"]), ("uncompared", "pending-intake", None))
+        self.assertNotIn(reader.WITHDRAWAL["text"], json.dumps(held))
+        committed = reconcile(self.path, notice)
+        self.assertEqual(self.read(review=tagged)["status"], "coverage-unreviewed")
+
+        result = reader.compare_reviews(self.path, "both", "unstaffed", **options)
+        self.assertEqual(result["before"], old)
+        self.assertEqual(result["changes"], {"rows_changed": True, "links_changed": True, "changed_tasks": ["route"],
+                                            "evidence_added": [notice], "evidence_removed": [], "evidence_changed": [],
+                                            "route_outcome_changed": True, "changed_tag_branches": ["yellow"]})
+        live = result["after"]
+        condition, decision = live["view"]["rows"]
+        self.assertEqual(decision, old["view"]["rows"][1])
+        self.assertEqual(self.read(hours="staffed", review=review)["view"]["initial"], staffed)
+        self.assertEqual(self.read(review=review, tag="not-yellow")["view"]["initial"], untagged)
+        self.assertEqual((condition["outcome"], condition["citation"]["source"]), ("conditional", notice))
+        self.assertNotIn("destination", condition)
+        self.assertNotIn("prohibited_destination", condition)  # Unknown tag cannot inherit either action.
+        self.assertEqual(condition["branches"], [
+            {"tag": "yellow", "outcome": "withdrawn", "prohibited_destination": "locked cabinet"},
+            {"tag": "not-yellow", "outcome": "not-established"},
+        ])
+        yellow = self.read(review=review, tag="yellow")["view"]["initial"]
+        self.assertEqual((yellow["outcome"], yellow["prohibited_destination"]), ("withdrawn", "locked cabinet"))
+        self.assertNotIn("destination", yellow)
+        self.assertIn("No replacement route is established", yellow["text"])
+        self.assertIn({"id": reader.TAGGED_ROUTE_ID, "label": reader.HISTORICAL_ROUTE_LABEL}, live["view"]["follow"])
+        # Before approval and after withdrawal there is no destination, but only the latter rules out the cabinet.
+        earlier = reader.compare_reviews(self.path, "route", "unstaffed", from_review="circulation", review=review, tag="yellow")
+        self.assertTrue(earlier["changes"]["route_outcome_changed"])
+        self.assertNotIn("destination", earlier["before"]["view"]["initial"])
+        self.assertNotIn("prohibited_destination", earlier["before"]["view"]["initial"])
+        self.assertEqual(earlier["after"]["view"]["initial"], yellow)
+
+        # Neither evidence nor a more recent scope is borrowed by an older view.
+        for key in (reader.TAGGED_ROUTE_ID, notice):
+            ref = live["evidence"][key]
+            opened = inbox.source_span(self.path, key, start=ref["startByte"], end=ref["endByte"],
+                                       expected_source_record_sha256=ref["source_record_sha256"], at_position=4)
+            self.assertEqual((opened["status"], opened["quote"]), ("source-span", ref["quote"]))
+        self.assertNotIn(notice, old["evidence"])
+        pinned = self.read(task="both", review=review, at_position=4, max_rows=2, tag="unknown")
+        restored = inbox.restore(self.path, "reopen-withdrawal", base_position=committed["position"], request={
+            "baseRevision": committed["revision"], "targetPosition": 3, "reason": "Reopen the withdrawal notice."})
+        self.assertEqual(self.read(review=review, tag="yellow")["status"], "pending-intake")
+        self.assertEqual(self.read(task="both", review=review, at_position=4, max_rows=2, tag="unknown"), pinned)
+        inbox.replay(self.path, "replay-withdrawal", base_position=restored["position"], journal_position=3,
+                     base_revision=restored["revision"])
+        self.assertEqual(self.read(task="both", review=review, max_rows=2, tag="unknown"),
+                         {**live, "positions": {"reconciliation": 6, "intake": 5}})
+        self.assertEqual(self.read(task="both", review=tagged, at_position=3, max_rows=2, tag="unknown"), old)
+
+    def test_withdrawal_review_cannot_attach_to_a_matching_copy_at_another_anchor(self):
+        self.seed_through_tagged_route()
+        notice = reader.WITHDRAWAL_ID
+        inbox.receive(self.path, notice, {**reader.WITHDRAWAL, "anchor": "fixture://elsewhere/withdrawal"})
+        reconcile(self.path, notice)
+        result = self.read(review="withdrawal", tag="yellow")
+        self.assertEqual((result["status"], result["view"]), ("source-record-mismatch", None))
+        self.assertNotIn("evidence", result)
 
     def test_same_proposal_passes_decision_but_not_either_routing_task(self):
         self.seed()

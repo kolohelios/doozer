@@ -359,6 +359,31 @@ destination. This agrees with comparing the two known tag classes separately:
 the non-yellow branch remains unresolved. Omit `--at-position 3` to compare
 with live coverage; a hold still yields no change verdict.
 
+#### Withdrawal is not an ordinary no-answer
+
+The next exact notice withdraws the cabinet route for completed yellow-tagged
+returns during unstaffed hours and explicitly rules out that destination. With
+`--review withdrawal`, the known yellow branch shows the restriction and no
+replacement. Before approval there was also no destination, but no such
+restriction. A known non-yellow frame still has no established route; an
+unknown tag sees the restriction only in the yellow branch. Staffed routing
+and the decision row stay intact, and the reader does not fall back to the
+proposed rack.
+
+```sh
+nix develop --command python -m scripts.frame_return_inbox_view \
+  --db "$db" --task both --row-limit 2 --hours unstaffed --tag unknown \
+  --from-review tagged-route --review withdrawal --at-position 4
+```
+
+The comparison reports one changed branch and one new source. The previous
+cabinet notice remains openable as historical evidence, including at its
+original position 3. A matching notice at a different anchor cannot inherit
+the review. Receipt and processing alone do not select the withdrawal review;
+restore reopens the notice as pending, and replay returns to the same reviewed
+view only when explicitly selected. This is a fixture-bound review, not an
+inferred prohibition, reinstatement, or replacement route.
+
 ### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests

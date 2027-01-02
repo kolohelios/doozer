@@ -8,7 +8,7 @@ from pathlib import Path
 from scripts import frame_return_placement as trial, frame_return_reader as reader, source_inbox as inbox, workbench
 
 
-REVIEWED_POSITIONS = {"initial": 1, "circulation": 2, "tagged-route": 3}
+REVIEWED_POSITIONS = {"initial": 1, "circulation": 2, "tagged-route": 3, "withdrawal": 4}
 CIRCULATION_ID = "after-hours-update"
 # The fixture review accepts this record as evidence of circulation only.
 CIRCULATION = {"kind": "document", "scope": "Completed exhibition frame returns",
@@ -21,12 +21,24 @@ TAGGED_ROUTE = {"kind": "document", "scope": "Completed exhibition frame returns
                 "text": "During unstaffed hours, place completed frame returns with a yellow tag in the locked cabinet. "
                         "This notice does not decide the separate return-rack proposal or establish a route for other after-hours returns."}
 TAGGED_ROUTE_LABEL = "Reviewed unstaffed route — yellow tag only"
+WITHDRAWAL_ID = "yellow-tag-route-withdrawal"
+WITHDRAWAL = {"kind": "document", "scope": "Completed exhibition frame returns",
+              "anchor": "fixture://frame-return/yellow-tag-route-withdrawal",
+              "text": "The locked-cabinet route is withdrawn for completed yellow-tagged frame returns during unstaffed hours. "
+                      "Do not put those returns in that cabinet. No replacement route is established, and the separate "
+                      "return-rack proposal is still undecided."}
+WITHDRAWAL_LABEL = "Unstaffed yellow-tag cabinet route withdrawn — no replacement"
+HISTORICAL_ROUTE_LABEL = "Earlier yellow-tag notice — cabinet route withdrawn"
 TAG_BRANCHES = ("yellow", "not-yellow")
 TAGS = (*TAG_BRANCHES, "unknown")
+CIRCULATION_SOURCES = {CIRCULATION_ID: (CIRCULATION, CIRCULATION_LABEL)}
+TAGGED_ROUTE_SOURCES = {**CIRCULATION_SOURCES, TAGGED_ROUTE_ID: (TAGGED_ROUTE, TAGGED_ROUTE_LABEL)}
 EXTRA_REVIEWED = {
     "initial": {},
-    "circulation": {CIRCULATION_ID: (CIRCULATION, CIRCULATION_LABEL)},
-    "tagged-route": {CIRCULATION_ID: (CIRCULATION, CIRCULATION_LABEL), TAGGED_ROUTE_ID: (TAGGED_ROUTE, TAGGED_ROUTE_LABEL)},
+    "circulation": CIRCULATION_SOURCES,
+    "tagged-route": TAGGED_ROUTE_SOURCES,
+    "withdrawal": {**TAGGED_ROUTE_SOURCES, TAGGED_ROUTE_ID: (TAGGED_ROUTE, HISTORICAL_ROUTE_LABEL),
+                   WITHDRAWAL_ID: (WITHDRAWAL, WITHDRAWAL_LABEL)},
 }
 
 
@@ -44,19 +56,25 @@ def _evidence(source, record):
             "source_record_sha256": inbox.source_record_digest(source, record)}
 
 
-def _tagged_route_row(ref, tag):
-    row = {"id": TAGGED_ROUTE_ID, "label": TAGGED_ROUTE_LABEL, "text": ref["quote"],
-           "citation": {key: ref[key] for key in ("source", "startByte", "endByte", "sha256")}}
+def _tagged_route_row(ref, tag, *, withdrawal=None):
+    # The withdrawal is an explicitly reviewed record, not a newer-text heuristic.
+    withdrawn = withdrawal is not None and tag != "not-yellow"
+    basis = withdrawal if withdrawn else ref
+    row = {"id": basis["source"], "label": WITHDRAWAL_LABEL if withdrawn else TAGGED_ROUTE_LABEL, "text": basis["quote"],
+           "citation": {key: basis[key] for key in ("source", "startByte", "endByte", "sha256")}}
+    yellow = ({"outcome": "withdrawn", "prohibited_destination": "locked cabinet"} if withdrawn else
+              {"outcome": "established", "destination": "locked cabinet"})
     if tag == "yellow":
-        return {**row, "outcome": "established", "destination": "locked cabinet"}
+        return {**row, **yellow}
     if tag == "not-yellow":
         return {**row, "label": "Unstaffed route not established for this tag", "outcome": "not-established",
                 "text": "These reviewed sources establish no unstaffed route for completed returns without a yellow tag."}
     if tag == "unknown":
         return {**row, "label": "Unstaffed routing depends on the tag", "outcome": "conditional",
-                "text": "The reviewed cabinet route requires a yellow tag. The tag is unknown; no destination is selected.",
-                "branches": [{"tag": "yellow", "outcome": "established", "destination": "locked cabinet"},
-                             {"tag": "not-yellow", "outcome": "not-established"}]}
+                "text": ("The yellow-tag cabinet route was withdrawn. The tag is unknown; no destination is selected."
+                         if withdrawn else
+                         "The reviewed cabinet route requires a yellow tag. The tag is unknown; no destination is selected."),
+                "branches": [{"tag": "yellow", **yellow}, {"tag": "not-yellow", "outcome": "not-established"}]}
     return row
 
 
@@ -101,13 +119,15 @@ def _view(state, positions, task, hours, review, *, proposed_placement=None, max
         view = result["view"]
         visible_extra = None
         if TAGGED_ROUTE_ID in extras and hours == "unstaffed" and task in ("route", "both"):
-            row = _tagged_route_row(_evidence(TAGGED_ROUTE_ID, received[TAGGED_ROUTE_ID]), tag)
+            route_ref = _evidence(TAGGED_ROUTE_ID, received[TAGGED_ROUTE_ID])
+            withdrawal = _evidence(WITHDRAWAL_ID, received[WITHDRAWAL_ID]) if WITHDRAWAL_ID in extras else None
+            row = _tagged_route_row(route_ref, tag, withdrawal=withdrawal)
             if task == "route":
                 view["initial"] = row
                 result["placement"] = "reviewed-route-first"
             else:
                 view["rows"][0] = {"task": "route", **row}
-            visible_extra = TAGGED_ROUTE_ID
+            visible_extra = row["id"]
         elif tag is not None:
             route = view["initial"] if task == "route" else view["rows"][0]
             route["outcome"] = "not-established"
@@ -137,13 +157,16 @@ def view(path, task, hours, *, review="initial", at_position=None, proposed_plac
 def _route_outcomes(view, task, tag):
     """Compare outcomes for the fixture's explicit tag classes, not row formatting."""
     row = next(row for row in view["rows"] if row["task"] == "route") if task == "both" else view["initial"]
-    outcome = (row["outcome"], row.get("destination"))
+
+    def outcome(item):
+        return item["outcome"], item.get("destination"), item.get("prohibited_destination")
+
     if tag != "unknown":
-        return {tag: outcome}
+        return {tag: outcome(row)}
     if row["outcome"] != "conditional":
         # The earlier reviewed no-answer applies uniformly to both tag classes.
-        return dict.fromkeys(TAG_BRANCHES, outcome)
-    return {branch["tag"]: (branch["outcome"], branch.get("destination")) for branch in row["branches"]}
+        return dict.fromkeys(TAG_BRANCHES, outcome(row))
+    return {branch["tag"]: outcome(branch) for branch in row["branches"]}
 
 
 def compare_initial(path, task, hours, *, review="initial", at_position=None, max_rows=1, tag=None):

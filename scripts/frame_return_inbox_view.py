@@ -134,9 +134,19 @@ def view(path, task, hours, *, review="initial", at_position=None, proposed_plac
 
 
 def compare_initial(path, task, hours, *, review="initial", at_position=None, max_rows=1, tag=None):
-    """Compare the same request at the initial prefix and a selected view, in one snapshot."""
+    """Compare against the initial reviewed prefix."""
+    return compare_reviews(path, task, hours, from_review="initial", review=review,
+                           at_position=at_position, max_rows=max_rows, tag=tag)
+
+
+def compare_reviews(path, task, hours, *, from_review, review, at_position=None, max_rows=1, tag=None):
+    """Compare an earlier reviewed prefix and the same request on a selected view, in one snapshot."""
+    _check_review(from_review, None)
     _check_review(review, at_position)
     _check_tag(task, hours, tag)
+    before_position = REVIEWED_POSITIONS[from_review]
+    if at_position is not None and before_position > at_position:
+        raise ValueError("the before prefix cannot follow the selected after prefix")
     state, positions = inbox._reader_state(path)
 
     def pinned(key, position):
@@ -145,7 +155,7 @@ def compare_initial(path, task, hours, *, review="initial", at_position=None, ma
         prefix = workbench.reconciliation_prefix(state, position)
         return _view(prefix, {"reconciliation": position, "intake": None}, task, hours, key, max_rows=max_rows, tag=tag)
 
-    before = pinned("initial", REVIEWED_POSITIONS["initial"])
+    before = pinned(from_review, before_position)
     after = (_view(state, positions, task, hours, review, max_rows=max_rows, tag=tag) if at_position is None
              else pinned(review, at_position))
     result = {"before": before, "after": after,
@@ -154,13 +164,17 @@ def compare_initial(path, task, hours, *, review="initial", at_position=None, ma
         return {**result, "status": "uncompared", "changes": None}
     old, new = before["evidence"], after["evidence"]
     visible = "rows" if task == "both" else "initial"
-    return {**result, "status": "compared", "changes": {
+    changes = {
         f"{visible}_changed": before["view"][visible] != after["view"][visible],
         "links_changed": before["view"]["follow"] != after["view"]["follow"],
         "evidence_added": sorted(new.keys() - old.keys()),
         "evidence_removed": sorted(old.keys() - new.keys()),
         "evidence_changed": sorted(key for key in old.keys() & new.keys() if old[key] != new[key]),
-    }}
+    }
+    if task == "both":
+        left, right = ({row["task"]: row for row in side["view"]["rows"]} for side in (before, after))
+        changes["changed_tasks"] = [key for key in ("route", "decision") if left[key] != right[key]]
+    return {**result, "status": "compared", "changes": changes}
 
 
 def main(argv=None):
@@ -174,20 +188,22 @@ def main(argv=None):
     parser.add_argument("--at-position", type=int, choices=tuple(REVIEWED_POSITIONS.values()))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--compare-initial", action="store_true", help="Compare with the first reviewed prefix")
+    mode.add_argument("--from-review", choices=tuple(REVIEWED_POSITIONS), help="Compare with this pinned review")
     mode.add_argument("--proposed-placement", choices=trial.PLACEMENTS, help="Check only this placement without a fallback")
     args = parser.parse_args(argv)
     if args.at_position is not None and args.at_position != REVIEWED_POSITIONS[args.review]:
         parser.error("--at-position must match the selected coverage review")
     options = {"review": args.review, "at_position": args.at_position, "max_rows": args.row_limit, "tag": args.tag}
+    baseline = "initial" if args.compare_initial else args.from_review
     try:
-        if args.compare_initial:
-            result = compare_initial(args.db, args.task, args.hours, **options)
+        if baseline is not None:
+            result = compare_reviews(args.db, args.task, args.hours, from_review=baseline, **options)
         else:
             result = view(args.db, args.task, args.hours, proposed_placement=args.proposed_placement, **options)
     except ValueError as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
-    ready = result["status"] == "compared" if args.compare_initial else result["view"] is not None
+    ready = result["status"] == "compared" if baseline is not None else result["view"] is not None
     return 0 if ready else 2
 
 

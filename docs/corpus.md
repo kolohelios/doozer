@@ -10,7 +10,7 @@ keys and raw local responses are not model inputs.
 | Case | What it tests and what happened | Where to look |
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
-| **Question-only task choice** | **Prepared, not run.** Six fresh questions test task interpretation separately from evidence review and placement. | [Tool-wallet preview](#choosing-the-task-before-rendering) |
+| **Question-only task choice** | **Failed task contrast.** All six responses chose `decision`. The two decision questions passed, but both route requests and both required holds failed. The cue baseline got 3/6. | [Tool-wallet result](#choosing-the-task-before-rendering) |
 | **Reader-task cues** | **Small offline gain, low answer coverage.** Question cues got 10/16 first-slot tasks right versus 9/16 for each baseline, with six unnecessary holds and no wrong visible slots in this probe. | [Offline comparison](#choosing-a-slot-from-question-cues) |
 | **Display-label grouping** | **Failed choice contrast.** Both responses grouped. The routing question got both routes, but the wording question lost side-by-side visibility. All originals remained reachable. | [Grouping result](#choosing-whether-to-group) |
 | **Map sleeve placement** | **Bounded placement success.** Both choices put the requested reviewed bundle first. The fixed guidance-first baseline did so for only the routing question. No guidance or evidence changed. | [Placement result](#choosing-the-first-reader-bundle) |
@@ -58,10 +58,20 @@ nix develop --command python -m scripts.reader_intent_preview --out "$run/previe
 ```
 
 The exact requests, rendered views, baselines, and separate key are local at
-`runs/reader-intent-preview.X8sykx/`. The local execution binding passed
-verify-only (`runs/reader-intent-execution.UL2mjk/review.md`). No arm ran;
-execution requires explicit approval of that binding. This tests task
-interpretation given reviewed views, not policy extraction or reader effort.
+`runs/reader-intent-preview.X8sykx/`. The approved local run made one attempt
+per question. All six complete responses passed the task-only contract and
+chose `decision`. This answered both decision questions but missed the two
+route requests and showed a note for both questions that needed a hold.
+The result matches fixed decision at 2/6 and falls short of the cue baseline
+(3/6 with three unnecessary holds). The selected note stayed labeled pending;
+both exact sources remained reachable. Correct selections for the paraphrase
+and negated question do not show either was understood: the choice was constant.
+
+The saved captures are at `runs/reader-intent-execution.UL2mjk/`; the scores
+and evaluation are at `runs/reader-intent-result.zrZGH9/`. No response was
+applied, repaired, or resampled. This is a negative development result for
+question-only task selection, not an estimate of general reliability or
+reader effort.
 
 ### Choosing a slot from question cues
 

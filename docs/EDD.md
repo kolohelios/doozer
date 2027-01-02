@@ -1006,7 +1006,12 @@ requirement, not a solution for inferring intent or evidence coverage. The
 [offline cue probe](corpus.md#choosing-a-slot-from-question-cues) improved
 first-slot fit by one question over either baseline, but withheld half of the
 answerable questions. Report answer coverage alongside wrong placements;
-withholding a bad choice is not the same as answering the reader.
+withholding a bad choice is not the same as answering the reader. The
+[question-only trial](corpus.md#choosing-the-task-before-rendering) also failed:
+with no source text or layouts in the request, the model returned `decision`
+for all six questions. It got 2/6 versus 3/6 for cues, missing both routes and
+both holds. Separating intent from evidence made the failure easier to locate;
+this trial does not establish why the model repeated the choice.
 
 Judge material qualifications and citations before utility; a supported
 read-only change is sufficient. Any new execution needs separate approval.

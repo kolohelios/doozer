@@ -133,6 +133,12 @@ def view(path, task, hours, *, review="initial", at_position=None, proposed_plac
     return _view(state, positions, task, hours, review, proposed_placement=proposed_placement, max_rows=max_rows, tag=tag)
 
 
+def _route_outcome(view, task):
+    row = next(row for row in view["rows"] if row["task"] == "route") if task == "both" else view["initial"]
+    branches = {branch["tag"]: (branch["outcome"], branch.get("destination")) for branch in row.get("branches", ())}
+    return row["outcome"], row.get("destination"), branches
+
+
 def compare_initial(path, task, hours, *, review="initial", at_position=None, max_rows=1, tag=None):
     """Compare against the initial reviewed prefix."""
     return compare_reviews(path, task, hours, from_review="initial", review=review,
@@ -174,6 +180,8 @@ def compare_reviews(path, task, hours, *, from_review, review, at_position=None,
     if task == "both":
         left, right = ({row["task"]: row for row in side["view"]["rows"]} for side in (before, after))
         changes["changed_tasks"] = [key for key in ("route", "decision") if left[key] != right[key]]
+    if tag is not None:
+        changes["route_outcome_changed"] = _route_outcome(before["view"], task) != _route_outcome(after["view"], task)
     return {**result, "status": "compared", "changes": changes}
 
 

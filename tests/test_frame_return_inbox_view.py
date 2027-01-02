@@ -195,7 +195,8 @@ class FrameReturnInboxViewTests(unittest.TestCase):
         self.assertEqual(result["before"]["positions"], {"reconciliation": 2, "intake": None})
         self.assertEqual(result["after"]["positions"], {"reconciliation": 3, "intake": 4})
         self.assertEqual(result["changes"], {"rows_changed": True, "links_changed": False, "changed_tasks": ["route"],
-                                            "evidence_added": [reader.TAGGED_ROUTE_ID], "evidence_removed": [], "evidence_changed": []})
+                                            "evidence_added": [reader.TAGGED_ROUTE_ID], "evidence_removed": [], "evidence_changed": [],
+                                            "route_outcome_changed": True})
         self.assertEqual(result["before"]["view"]["rows"][0]["outcome"], "not-established")
         self.assertEqual(result["after"]["view"]["rows"][0]["outcome"], "conditional")
         self.assertNotIn("destination", result["after"]["view"]["rows"][0])
@@ -207,6 +208,16 @@ class FrameReturnInboxViewTests(unittest.TestCase):
         pinned = json.loads(output.getvalue())
         self.assertEqual(pinned["changes"], result["changes"])
         self.assertIsNone(pinned["after"]["pending_count"])
+        for tag, expected in (("yellow", "established"), ("not-yellow", "not-established")):
+            with self.subTest(tag=tag):
+                item = reader.compare_reviews(self.path, "route", "unstaffed", **{**context, "tag": tag})
+                self.assertTrue(item["changes"]["initial_changed"])
+                self.assertEqual(item["changes"]["evidence_added"], [reader.TAGGED_ROUTE_ID])
+                self.assertEqual(item["changes"]["route_outcome_changed"], tag == "yellow")
+                self.assertEqual(item["before"]["view"]["initial"]["outcome"], "not-established")
+                self.assertEqual(item["after"]["view"]["initial"]["outcome"], expected)
+        general = reader.compare_reviews(self.path, "both", "unstaffed", **{**context, "tag": None})
+        self.assertNotIn("route_outcome_changed", general["changes"])
         with self.assertRaisesRegex(ValueError, "cannot follow"):
             reader.compare_reviews(self.path, "both", "unstaffed", from_review="tagged-route", review="circulation",
                                    at_position=2, max_rows=2)

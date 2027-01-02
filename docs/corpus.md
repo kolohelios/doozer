@@ -349,8 +349,13 @@ nix develop --command python -m scripts.frame_return_inbox_view \
 This reports a changed route row and one new evidence record, with the decision
 row and prior links unchanged. The tag stays unknown on both sides; the newer
 route row is conditional, not a selected destination. The comparison concerns
-exact rendered rows, not inferred policy equivalence. Omit `--at-position 3`
-to compare with live coverage; a hold still yields no change verdict.
+exact rendered rows, not inferred policy equivalence. With an explicit tag,
+`route_outcome_changed` separately compares the reviewed disposition,
+destination, and conditional branches. For a known non-yellow tag, the
+row and citation change but the route outcome remains `not-established`.
+A yellow tag gains an established route; an unknown tag gains conditions
+without a selected destination. Omit `--at-position 3` to compare with live
+coverage; a hold still yields no change verdict.
 
 ### Caption routing after a decision
 

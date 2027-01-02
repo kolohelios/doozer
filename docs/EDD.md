@@ -1011,7 +1011,11 @@ withholding a bad choice is not the same as answering the reader. The
 with no source text or layouts in the request, the model returned `decision`
 for all six questions. It got 2/6 versus 3/6 for cues, missing both routes and
 both holds. Separating intent from evidence made the failure easier to locate;
-this trial does not establish why the model repeated the choice.
+this trial does not establish why the model repeated the choice. Restricting
+the cue baseline to [unquoted question clauses](corpus.md#question-clauses-are-not-the-whole-request)
+improved the count on a fresh fixture but dropped an imperative second request.
+Keep explicit task selection available; punctuation alone does not identify
+all parts of a reader's request.
 
 Judge material qualifications and citations before utility; a supported
 read-only change is sufficient. Any new execution needs separate approval.

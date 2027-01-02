@@ -8,13 +8,24 @@ from pathlib import Path
 from scripts import frame_return_placement as trial, frame_return_reader as reader, source_inbox as inbox, workbench
 
 
-REVIEWED_POSITIONS = {"initial": 1, "circulation": 2}
+REVIEWED_POSITIONS = {"initial": 1, "circulation": 2, "tagged-route": 3}
 CIRCULATION_ID = "after-hours-update"
 # The fixture review accepts this record as evidence of circulation only.
 CIRCULATION = {"kind": "document", "scope": "Completed exhibition frame returns",
                "anchor": "fixture://frame-return/after-hours-update",
                "text": "A new after-hours procedure has been circulated."}
 CIRCULATION_LABEL = "Circulation notice — does not state a route"
+TAGGED_ROUTE_ID = "yellow-tag-route"
+TAGGED_ROUTE = {"kind": "document", "scope": "Completed exhibition frame returns",
+                "anchor": "fixture://frame-return/yellow-tag-route",
+                "text": "During unstaffed hours, place completed frame returns with a yellow tag in the locked cabinet. "
+                        "This notice does not decide the separate return-rack proposal or establish a route for other after-hours returns."}
+TAGGED_ROUTE_LABEL = "Reviewed unstaffed route — yellow tag only"
+EXTRA_REVIEWED = {
+    "initial": {},
+    "circulation": {CIRCULATION_ID: (CIRCULATION, CIRCULATION_LABEL)},
+    "tagged-route": {CIRCULATION_ID: (CIRCULATION, CIRCULATION_LABEL), TAGGED_ROUTE_ID: (TAGGED_ROUTE, TAGGED_ROUTE_LABEL)},
+}
 
 
 def records(fixture=None):
@@ -50,28 +61,41 @@ def _view(state, positions, task, hours, review, *, proposed_placement=None, max
     if pending:
         return {**base, "status": "pending-intake", "view": None}
     fixture = json.loads(trial.FIXTURE.read_bytes())
-    expected = records(fixture)
-    if review == "circulation":
-        expected[CIRCULATION_ID] = CIRCULATION
+    extras = EXTRA_REVIEWED[review]
+    expected = records(fixture) | {key: record for key, (record, _) in extras.items()}
     if received.keys() - expected.keys():
         return {**base, "status": "coverage-unreviewed", "view": None}
     if any(received[key] != expected[key] for key in processed):
         return {**base, "status": "source-record-mismatch", "view": None}
-    if review == "circulation" and processed != expected.keys():
+    if extras and processed != expected.keys():
         return {**base, "status": "coverage-unreviewed", "view": None}
 
-    fixture["sources"] = {key: received[key]["text"] for key in processed if key != CIRCULATION_ID}
+    fixture["sources"] = {key: received[key]["text"] for key in processed - extras.keys()}
     result = reader.read(fixture, task, hours, max_rows=max_rows)
     if result["view"] is not None:
+        view = result["view"]
+        visible_extra = None
+        if TAGGED_ROUTE_ID in extras and hours == "unstaffed" and task in ("route", "both"):
+            source = received[TAGGED_ROUTE_ID]
+            ref = _evidence(TAGGED_ROUTE_ID, source)
+            row = {"id": TAGGED_ROUTE_ID, "label": TAGGED_ROUTE_LABEL, "text": ref["quote"],
+                   "citation": {key: ref[key] for key in ("source", "startByte", "endByte", "sha256")}}
+            if task == "route":
+                view["initial"] = row
+                result["placement"] = "reviewed-route-first"
+            else:
+                view["rows"][0] = {"task": "route", **row}
+            visible_extra = TAGGED_ROUTE_ID
         if proposed_placement is not None and result["placement"] != proposed_placement:
             return {**base, "status": "proposal-does-not-fit", "view": None}
         evidence = {}
         for key in sorted(reader.REVIEWED.keys() - set(result["withheld_bundles"])):
             source = fixture["bundles"][key]["source"]
             evidence[key] = _evidence(source, received[source])
-        if review == "circulation":
-            result["view"]["follow"].append({"id": CIRCULATION_ID, "label": CIRCULATION_LABEL})
-            evidence[CIRCULATION_ID] = _evidence(CIRCULATION_ID, received[CIRCULATION_ID])
+        for key, (_, label) in extras.items():
+            if key != visible_extra:
+                view["follow"].append({"id": key, "label": label})
+            evidence[key] = _evidence(key, received[key])
         result["evidence"] = evidence
     return {**base, **result}
 

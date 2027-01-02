@@ -131,6 +131,53 @@ class FrameReturnInboxViewTests(unittest.TestCase):
                                               "evidence_added": [LATER_ID], "evidence_removed": [], "evidence_changed": []})
         self.assertEqual(self.read(task="both", max_rows=2, at_position=1), pinned)
 
+    def test_reviewed_tagged_route_changes_only_the_eligible_row(self):
+        self.seed()
+        inbox.receive(self.path, LATER_ID, LATER)
+        reconcile(self.path, LATER_ID)
+        earlier = self.read(task="both", max_rows=2, review="circulation", at_position=2)
+        staffed = self.read(hours="staffed", review="circulation")["view"]["initial"]
+        route_id = reader.TAGGED_ROUTE_ID
+        self.assertEqual(self.read(review="tagged-route")["status"], "coverage-unreviewed")
+        inbox.receive(self.path, route_id, reader.TAGGED_ROUTE)
+        pending = self.read(task="both", max_rows=2, review="tagged-route")
+        self.assertEqual((pending["status"], pending["view"]), ("pending-intake", None))
+        self.assertNotIn(reader.TAGGED_ROUTE["text"], json.dumps(pending))
+        committed = reconcile(self.path, route_id)
+        self.assertEqual(self.read(review="circulation")["status"], "coverage-unreviewed")
+
+        current = self.read(task="both", max_rows=2, review="tagged-route")
+        route, decision = current["view"]["rows"]
+        self.assertEqual(decision, earlier["view"]["rows"][1])
+        self.assertIn("not guidance", decision["label"])
+        self.assertEqual(self.read(hours="staffed", review="tagged-route")["view"]["initial"], staffed)
+        self.assertEqual(route["id"], route_id)
+        self.assertIn("with a yellow tag", route["text"])
+        self.assertIn("does not decide the separate return-rack proposal", route["text"])
+        self.assertIn("or establish a route for other after-hours returns", route["text"])
+        self.assertEqual(current["view"]["follow"], earlier["view"]["follow"])
+        self.assertEqual({k: current["evidence"][k] for k in earlier["evidence"]}, earlier["evidence"])
+        ref = current["evidence"][route_id]
+        opened = inbox.source_span(self.path, route_id, start=ref["startByte"], end=ref["endByte"],
+                                   expected_source_record_sha256=ref["source_record_sha256"], at_position=3)
+        self.assertEqual((opened["status"], opened["quote"]), ("source-span", route["text"]))
+        singular = self.read(review="tagged-route")
+        self.assertEqual(singular["view"]["initial"], {k: v for k, v in route.items() if k != "task"})
+        stale = self.read(review="tagged-route", proposed_placement="insufficient-first")
+        self.assertEqual((stale["status"], stale["view"]), ("proposal-does-not-fit", None))
+        self.assertEqual(self.read(task="both", review="tagged-route")["status"], "does-not-fit")
+
+        pinned = self.read(task="both", max_rows=2, review="tagged-route", at_position=3)
+        self.assertEqual(self.read(task="both", max_rows=2, review="circulation", at_position=2), earlier)
+        restored = inbox.restore(self.path, "restore-before-route", base_position=committed["position"], request={
+            "baseRevision": committed["revision"], "targetPosition": 2, "reason": "Reopen the routing notice."})
+        self.assertEqual(self.read(review="tagged-route")["status"], "pending-intake")
+        self.assertEqual(self.read(task="both", max_rows=2, review="tagged-route", at_position=3), pinned)
+        inbox.replay(self.path, "replay-tagged-route", base_position=restored["position"], journal_position=2,
+                     base_revision=restored["revision"])
+        self.assertEqual(self.read(task="both", max_rows=2, review="tagged-route"),
+                         {**current, "positions": {"reconciliation": 5, "intake": 4}})
+
     def test_same_proposal_passes_decision_but_not_either_routing_task(self):
         self.seed()
         proposed = "discussion-first"

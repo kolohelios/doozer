@@ -320,6 +320,16 @@ circulation review, the comparison adds the notice link without changing
 either row. These behaviors are checked in a disposable inbox, not by
 inferring multiple tasks from punctuation.
 
+A later synthetic notice establishes a route only for yellow-tagged completed
+returns during unstaffed hours. With the explicit `--review tagged-route`,
+the combined view replaces the route limitation with that exact scoped
+instruction. It still gives no route for other after-hours returns, and the
+separate return-rack proposal remains undecided. The staffed answer is
+unchanged. Processing alone does not select the review. The position-2 view
+still shows the earlier limitation, and position 3 retains the new citation
+across restore and replay. This is an authored review of those exact records,
+not inferred supersession or approval from circulation.
+
 ### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests

@@ -330,6 +330,13 @@ still shows the earlier limitation, and position 3 retains the new citation
 across restore and replay. This is an authored review of those exact records,
 not inferred supersession or approval from circulation.
 
+For a specific unstaffed return, `--tag yellow` selects the cabinet route;
+`--tag not-yellow` reports no established route for that item. `--tag unknown`
+shows the two conditions without selecting a destination. Each result retains
+the same exact notice citation. Tag selection does not expand review coverage
+or settle the rack proposal, and the previous pinned view still has no route
+for a yellow-tagged return.
+
 ### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests

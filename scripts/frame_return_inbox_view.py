@@ -21,6 +21,7 @@ TAGGED_ROUTE = {"kind": "document", "scope": "Completed exhibition frame returns
                 "text": "During unstaffed hours, place completed frame returns with a yellow tag in the locked cabinet. "
                         "This notice does not decide the separate return-rack proposal or establish a route for other after-hours returns."}
 TAGGED_ROUTE_LABEL = "Reviewed unstaffed route — yellow tag only"
+TAGS = ("yellow", "not-yellow", "unknown")
 EXTRA_REVIEWED = {
     "initial": {},
     "circulation": {CIRCULATION_ID: (CIRCULATION, CIRCULATION_LABEL)},
@@ -42,6 +43,27 @@ def _evidence(source, record):
             "source_record_sha256": inbox.source_record_digest(source, record)}
 
 
+def _tagged_route_row(ref, tag):
+    row = {"id": TAGGED_ROUTE_ID, "label": TAGGED_ROUTE_LABEL, "text": ref["quote"],
+           "citation": {key: ref[key] for key in ("source", "startByte", "endByte", "sha256")}}
+    if tag == "yellow":
+        return {**row, "outcome": "established", "destination": "locked cabinet"}
+    if tag == "not-yellow":
+        return {**row, "label": "Unstaffed route not established for this tag", "outcome": "not-established",
+                "text": "These reviewed sources establish no unstaffed route for completed returns without a yellow tag."}
+    if tag == "unknown":
+        return {**row, "label": "Unstaffed routing depends on the tag", "outcome": "conditional",
+                "text": "The reviewed cabinet route requires a yellow tag. The tag is unknown; no destination is selected.",
+                "branches": [{"tag": "yellow", "outcome": "established", "destination": "locked cabinet"},
+                             {"tag": "not-yellow", "outcome": "not-established"}]}
+    return row
+
+
+def _check_tag(task, hours, tag):
+    if tag is not None and (tag not in TAGS or hours != "unstaffed" or task not in ("route", "both")):
+        raise ValueError("tag selection requires an unstaffed routing task and a reviewed tag value")
+
+
 def _check_review(review, at_position):
     if review not in REVIEWED_POSITIONS:
         raise ValueError("unknown frame-return coverage review")
@@ -49,7 +71,7 @@ def _check_review(review, at_position):
         raise ValueError("only the reviewed frame-return prefix can be opened historically")
 
 
-def _view(state, positions, task, hours, review, *, proposed_placement=None, max_rows=1):
+def _view(state, positions, task, hours, review, *, proposed_placement=None, max_rows=1, tag=None):
     received, processed = state["received"], set(state["processed"])
     historical = positions["intake"] is None
     pending = None if historical else len(received.keys() - processed)
@@ -58,6 +80,8 @@ def _view(state, positions, task, hours, review, *, proposed_placement=None, max
                          if historical else "Local fixture inventory only; not a complete source universe.")}
     if proposed_placement is not None:
         base.update(task=task, hours=hours, proposed_placement=proposed_placement)
+    if tag is not None:
+        base["tag"] = tag
     if pending:
         return {**base, "status": "pending-intake", "view": None}
     fixture = json.loads(trial.FIXTURE.read_bytes())
@@ -76,16 +100,16 @@ def _view(state, positions, task, hours, review, *, proposed_placement=None, max
         view = result["view"]
         visible_extra = None
         if TAGGED_ROUTE_ID in extras and hours == "unstaffed" and task in ("route", "both"):
-            source = received[TAGGED_ROUTE_ID]
-            ref = _evidence(TAGGED_ROUTE_ID, source)
-            row = {"id": TAGGED_ROUTE_ID, "label": TAGGED_ROUTE_LABEL, "text": ref["quote"],
-                   "citation": {key: ref[key] for key in ("source", "startByte", "endByte", "sha256")}}
+            row = _tagged_route_row(_evidence(TAGGED_ROUTE_ID, received[TAGGED_ROUTE_ID]), tag)
             if task == "route":
                 view["initial"] = row
                 result["placement"] = "reviewed-route-first"
             else:
                 view["rows"][0] = {"task": "route", **row}
             visible_extra = TAGGED_ROUTE_ID
+        elif tag is not None:
+            route = view["initial"] if task == "route" else view["rows"][0]
+            route["outcome"] = "not-established"
         if proposed_placement is not None and result["placement"] != proposed_placement:
             return {**base, "status": "proposal-does-not-fit", "view": None}
         evidence = {}
@@ -100,27 +124,29 @@ def _view(state, positions, task, hours, review, *, proposed_placement=None, max
     return {**base, **result}
 
 
-def view(path, task, hours, *, review="initial", at_position=None, proposed_placement=None, max_rows=1):
+def view(path, task, hours, *, review="initial", at_position=None, proposed_placement=None, max_rows=1, tag=None):
     _check_review(review, at_position)
+    _check_tag(task, hours, tag)
     if proposed_placement is not None and proposed_placement not in trial.PLACEMENTS:
         raise ValueError("unknown proposed frame-return placement")
     state, positions = inbox._reader_state(path, at_position)
-    return _view(state, positions, task, hours, review, proposed_placement=proposed_placement, max_rows=max_rows)
+    return _view(state, positions, task, hours, review, proposed_placement=proposed_placement, max_rows=max_rows, tag=tag)
 
 
-def compare_initial(path, task, hours, *, review="initial", at_position=None, max_rows=1):
+def compare_initial(path, task, hours, *, review="initial", at_position=None, max_rows=1, tag=None):
     """Compare the same request at the initial prefix and a selected view, in one snapshot."""
     _check_review(review, at_position)
+    _check_tag(task, hours, tag)
     state, positions = inbox._reader_state(path)
 
     def pinned(key, position):
         if position > positions["reconciliation"]:
             return {"status": "prefix-not-recorded", "requested_position": position, "view": None}
         prefix = workbench.reconciliation_prefix(state, position)
-        return _view(prefix, {"reconciliation": position, "intake": None}, task, hours, key, max_rows=max_rows)
+        return _view(prefix, {"reconciliation": position, "intake": None}, task, hours, key, max_rows=max_rows, tag=tag)
 
     before = pinned("initial", REVIEWED_POSITIONS["initial"])
-    after = (_view(state, positions, task, hours, review, max_rows=max_rows) if at_position is None
+    after = (_view(state, positions, task, hours, review, max_rows=max_rows, tag=tag) if at_position is None
              else pinned(review, at_position))
     result = {"before": before, "after": after,
               "boundary": "Compares exact reviewed views, not source entailment or policy authority."}
@@ -143,6 +169,7 @@ def main(argv=None):
     parser.add_argument("--task", choices=reader.TASKS, required=True)
     parser.add_argument("--row-limit", type=int, choices=(1, 2), default=1)
     parser.add_argument("--hours", choices=("staffed", "unstaffed"), required=True)
+    parser.add_argument("--tag", choices=TAGS, help="Explicit tag status for an unstaffed route")
     parser.add_argument("--review", choices=tuple(REVIEWED_POSITIONS), default="initial")
     parser.add_argument("--at-position", type=int, choices=tuple(REVIEWED_POSITIONS.values()))
     mode = parser.add_mutually_exclusive_group()
@@ -151,11 +178,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.at_position is not None and args.at_position != REVIEWED_POSITIONS[args.review]:
         parser.error("--at-position must match the selected coverage review")
-    options = {"review": args.review, "at_position": args.at_position, "max_rows": args.row_limit}
-    if args.compare_initial:
-        result = compare_initial(args.db, args.task, args.hours, **options)
-    else:
-        result = view(args.db, args.task, args.hours, proposed_placement=args.proposed_placement, **options)
+    options = {"review": args.review, "at_position": args.at_position, "max_rows": args.row_limit, "tag": args.tag}
+    try:
+        if args.compare_initial:
+            result = compare_initial(args.db, args.task, args.hours, **options)
+        else:
+            result = view(args.db, args.task, args.hours, proposed_placement=args.proposed_placement, **options)
+    except ValueError as exc:
+        parser.error(str(exc))
     print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
     ready = result["status"] == "compared" if args.compare_initial else result["view"] is not None
     return 0 if ready else 2

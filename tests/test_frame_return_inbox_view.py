@@ -178,6 +178,44 @@ class FrameReturnInboxViewTests(unittest.TestCase):
         self.assertEqual(self.read(task="both", max_rows=2, review="tagged-route"),
                          {**current, "positions": {"reconciliation": 5, "intake": 4}})
 
+    def test_item_tag_does_not_broaden_the_reviewed_after_hours_route(self):
+        self.seed()
+        inbox.receive(self.path, LATER_ID, LATER)
+        reconcile(self.path, LATER_ID)
+        old = self.read(review="circulation", at_position=2, tag="yellow")
+        self.assertEqual(old["view"]["initial"]["outcome"], "not-established")
+        inbox.receive(self.path, reader.TAGGED_ROUTE_ID, reader.TAGGED_ROUTE)
+        held = self.read(review="tagged-route", tag="unknown")
+        self.assertEqual((held["status"], held["view"]), ("pending-intake", None))
+        self.assertNotIn("evidence", held)
+        reconcile(self.path, reader.TAGGED_ROUTE_ID)
+
+        yes = self.read(review="tagged-route", tag="yellow")["view"]["initial"]
+        no = self.read(review="tagged-route", tag="not-yellow")["view"]["initial"]
+        self.assertEqual((yes["outcome"], yes["destination"]), ("established", "locked cabinet"))
+        self.assertEqual(no["outcome"], "not-established")
+        self.assertNotIn("destination", no)
+        self.assertNotIn("locked cabinet", no["text"])
+        self.assertEqual(yes["citation"], no["citation"])
+
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(reader.main(["--db", str(self.path), "--task", "both", "--row-limit", "2",
+                                          "--hours", "unstaffed", "--tag", "unknown", "--review", "tagged-route"]), 0)
+        report = json.loads(output.getvalue())
+        conditional, decision = report["view"]["rows"]
+        self.assertEqual((report["tag"], conditional["outcome"]), ("unknown", "conditional"))
+        self.assertNotIn("destination", conditional)
+        self.assertEqual(conditional["branches"], [
+            {"tag": "yellow", "outcome": "established", "destination": "locked cabinet"},
+            {"tag": "not-yellow", "outcome": "not-established"},
+        ])
+        self.assertEqual(conditional["citation"], yes["citation"])
+        self.assertEqual(decision, {"task": "decision", **self.read(task="decision", review="tagged-route")["view"]["initial"]})
+        self.assertEqual(self.read(review="circulation", at_position=2, tag="yellow"), old)
+        for task, hours in (("route", "staffed"), ("decision", "unstaffed")):
+            with self.subTest(task=task, hours=hours), self.assertRaisesRegex(ValueError, "unstaffed routing task"):
+                self.read(task=task, hours=hours, review="tagged-route", tag="yellow")
+
     def test_same_proposal_passes_decision_but_not_either_routing_task(self):
         self.seed()
         proposed = "discussion-first"

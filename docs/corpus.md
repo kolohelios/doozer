@@ -353,9 +353,11 @@ exact rendered rows, not inferred policy equivalence. With an explicit tag,
 `route_outcome_changed` separately compares the reviewed disposition,
 destination, and conditional branches. For a known non-yellow tag, the
 row and citation change but the route outcome remains `not-established`.
-A yellow tag gains an established route; an unknown tag gains conditions
-without a selected destination. Omit `--at-position 3` to compare with live
-coverage; a hold still yields no change verdict.
+A yellow tag gains an established route. For an unknown tag, the comparison
+names only `yellow` in `changed_tag_branches`, and the view still selects no
+destination. This agrees with comparing the two known tag classes separately:
+the non-yellow branch remains unresolved. Omit `--at-position 3` to compare
+with live coverage; a hold still yields no change verdict.
 
 ### Caption routing after a decision
 

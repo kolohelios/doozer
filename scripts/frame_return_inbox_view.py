@@ -21,7 +21,8 @@ TAGGED_ROUTE = {"kind": "document", "scope": "Completed exhibition frame returns
                 "text": "During unstaffed hours, place completed frame returns with a yellow tag in the locked cabinet. "
                         "This notice does not decide the separate return-rack proposal or establish a route for other after-hours returns."}
 TAGGED_ROUTE_LABEL = "Reviewed unstaffed route — yellow tag only"
-TAGS = ("yellow", "not-yellow", "unknown")
+TAG_BRANCHES = ("yellow", "not-yellow")
+TAGS = (*TAG_BRANCHES, "unknown")
 EXTRA_REVIEWED = {
     "initial": {},
     "circulation": {CIRCULATION_ID: (CIRCULATION, CIRCULATION_LABEL)},
@@ -133,10 +134,16 @@ def view(path, task, hours, *, review="initial", at_position=None, proposed_plac
     return _view(state, positions, task, hours, review, proposed_placement=proposed_placement, max_rows=max_rows, tag=tag)
 
 
-def _route_outcome(view, task):
+def _route_outcomes(view, task, tag):
+    """Compare outcomes for the fixture's explicit tag classes, not row formatting."""
     row = next(row for row in view["rows"] if row["task"] == "route") if task == "both" else view["initial"]
-    branches = {branch["tag"]: (branch["outcome"], branch.get("destination")) for branch in row.get("branches", ())}
-    return row["outcome"], row.get("destination"), branches
+    outcome = (row["outcome"], row.get("destination"))
+    if tag != "unknown":
+        return {tag: outcome}
+    if row["outcome"] != "conditional":
+        # The earlier reviewed no-answer applies uniformly to both tag classes.
+        return dict.fromkeys(TAG_BRANCHES, outcome)
+    return {branch["tag"]: (branch["outcome"], branch.get("destination")) for branch in row["branches"]}
 
 
 def compare_initial(path, task, hours, *, review="initial", at_position=None, max_rows=1, tag=None):
@@ -181,7 +188,10 @@ def compare_reviews(path, task, hours, *, from_review, review, at_position=None,
         left, right = ({row["task"]: row for row in side["view"]["rows"]} for side in (before, after))
         changes["changed_tasks"] = [key for key in ("route", "decision") if left[key] != right[key]]
     if tag is not None:
-        changes["route_outcome_changed"] = _route_outcome(before["view"], task) != _route_outcome(after["view"], task)
+        old_routes, new_routes = (_route_outcomes(side["view"], task, tag) for side in (before, after))
+        changes["route_outcome_changed"] = old_routes != new_routes
+        if tag == "unknown":
+            changes["changed_tag_branches"] = [key for key in TAG_BRANCHES if old_routes.get(key) != new_routes.get(key)]
     return {**result, "status": "compared", "changes": changes}
 
 

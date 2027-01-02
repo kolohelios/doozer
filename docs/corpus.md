@@ -337,6 +337,21 @@ the same exact notice citation. Tag selection does not expand review coverage
 or settle the rack proposal, and the previous pinned view still has no route
 for a yellow-tagged return.
 
+To isolate the routing notice from the earlier circulation notice, compare
+those two reviewed prefixes on the same explicit task and tag input:
+
+```sh
+nix develop --command python -m scripts.frame_return_inbox_view \
+  --db "$db" --task both --row-limit 2 --hours unstaffed --tag unknown \
+  --from-review circulation --review tagged-route --at-position 3
+```
+
+This reports a changed route row and one new evidence record, with the decision
+row and prior links unchanged. The tag stays unknown on both sides; the newer
+route row is conditional, not a selected destination. The comparison concerns
+exact rendered rows, not inferred policy equivalence. Omit `--at-position 3`
+to compare with live coverage; a hold still yields no change verdict.
+
 ### Caption routing after a decision
 
 The [synthetic pair](../experiments/workbench/caption-decisions.json) tests

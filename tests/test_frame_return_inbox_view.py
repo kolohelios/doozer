@@ -127,7 +127,7 @@ class FrameReturnInboxViewTests(unittest.TestCase):
         reviewed = reader.compare_initial(self.path, "both", "unstaffed", review="circulation", max_rows=2)
         self.assertEqual(reviewed["before"], pinned)
         self.assertEqual(reviewed["status"], "compared")
-        self.assertEqual(reviewed["changes"], {"rows_changed": False, "links_changed": True,
+        self.assertEqual(reviewed["changes"], {"rows_changed": False, "links_changed": True, "changed_tasks": [],
                                               "evidence_added": [LATER_ID], "evidence_removed": [], "evidence_changed": []})
         self.assertEqual(self.read(task="both", max_rows=2, at_position=1), pinned)
 
@@ -177,6 +177,40 @@ class FrameReturnInboxViewTests(unittest.TestCase):
                      base_revision=restored["revision"])
         self.assertEqual(self.read(task="both", max_rows=2, review="tagged-route"),
                          {**current, "positions": {"reconciliation": 5, "intake": 4}})
+
+    def test_compare_adjacent_reviews_names_only_the_changed_task(self):
+        self.seed()
+        inbox.receive(self.path, LATER_ID, LATER)
+        reconcile(self.path, LATER_ID)
+        context = {"from_review": "circulation", "review": "tagged-route", "max_rows": 2, "tag": "unknown"}
+        inbox.receive(self.path, reader.TAGGED_ROUTE_ID, reader.TAGGED_ROUTE)
+        hold = reader.compare_reviews(self.path, "both", "unstaffed", **context)
+        self.assertEqual((hold["status"], hold["changes"], hold["after"]["status"]), ("uncompared", None, "pending-intake"))
+        self.assertNotIn(reader.TAGGED_ROUTE["text"], json.dumps(hold))
+        reconcile(self.path, reader.TAGGED_ROUTE_ID)
+        before = self.path.read_bytes()
+        with patch.object(inbox, "_reader_state", wraps=inbox._reader_state) as load:
+            result = reader.compare_reviews(self.path, "both", "unstaffed", **context)
+            load.assert_called_once_with(self.path)
+        self.assertEqual(result["before"]["positions"], {"reconciliation": 2, "intake": None})
+        self.assertEqual(result["after"]["positions"], {"reconciliation": 3, "intake": 4})
+        self.assertEqual(result["changes"], {"rows_changed": True, "links_changed": False, "changed_tasks": ["route"],
+                                            "evidence_added": [reader.TAGGED_ROUTE_ID], "evidence_removed": [], "evidence_changed": []})
+        self.assertEqual(result["before"]["view"]["rows"][0]["outcome"], "not-established")
+        self.assertEqual(result["after"]["view"]["rows"][0]["outcome"], "conditional")
+        self.assertNotIn("destination", result["after"]["view"]["rows"][0])
+        self.assertEqual(result["before"]["view"]["rows"][1], result["after"]["view"]["rows"][1])
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(reader.main(["--db", str(self.path), "--task", "both", "--hours", "unstaffed", "--row-limit", "2",
+                                          "--tag", "unknown", "--from-review", "circulation", "--review", "tagged-route",
+                                          "--at-position", "3"]), 0)
+        pinned = json.loads(output.getvalue())
+        self.assertEqual(pinned["changes"], result["changes"])
+        self.assertIsNone(pinned["after"]["pending_count"])
+        with self.assertRaisesRegex(ValueError, "cannot follow"):
+            reader.compare_reviews(self.path, "both", "unstaffed", from_review="tagged-route", review="circulation",
+                                   at_position=2, max_rows=2)
+        self.assertEqual(self.path.read_bytes(), before)
 
     def test_item_tag_does_not_broaden_the_reviewed_after_hours_route(self):
         self.seed()

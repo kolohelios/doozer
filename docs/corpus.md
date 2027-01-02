@@ -11,7 +11,7 @@ keys and raw local responses are not model inputs.
 | --- | --- | --- |
 | **Library pickup** | **Closed as a reader and recovery control.** Extraction failed; reviewed sources preserve the before-chime route and recover after-chime guidance after replacement. | [Reader comparison](#pickup-reader-comparison), [extraction results](#next-trial-library-pickup-fact-extraction) |
 | **Question-only task choice** | **Failed task contrast.** All six responses chose `decision`. The two decision questions passed, but both route requests and both required holds failed. The cue baseline got 3/6. | [Tool-wallet result](#choosing-the-task-before-rendering) |
-| **Reader-task cues** | **Small offline gain, low answer coverage.** Question cues got 10/16 first-slot tasks right versus 9/16 for each baseline, with six unnecessary holds and no wrong visible slots in this probe. | [Offline comparison](#choosing-a-slot-from-question-cues) |
+| **Reader-task cues** | **Small offline gain, low answer coverage.** Whole-text cues got 10/16 with six unnecessary holds. On a fresh probe, clause-only cues scored 8/12 but dropped an explicit second request. | [Offline comparison](#choosing-a-slot-from-question-cues) |
 | **Display-label grouping** | **Failed choice contrast.** Both responses grouped. The routing question got both routes, but the wording question lost side-by-side visibility. All originals remained reachable. | [Grouping result](#choosing-whether-to-group) |
 | **Map sleeve placement** | **Bounded placement success.** Both choices put the requested reviewed bundle first. The fixed guidance-first baseline did so for only the routing question. No guidance or evidence changed. | [Placement result](#choosing-the-first-reader-bundle) |
 | **Frame-return placement** | **Failed placement transfer.** All three responses chose pending discussion first. Only the decision question got the needed first slot; the scoped insufficient-evidence view was never chosen. | [Transfer result](#frame-return-placement-transfer) |
@@ -98,6 +98,24 @@ The exact inputs, evaluator, code, and scores are local at
 `runs/reader-task-choice.VblDcm/`. No model ran and no cases were tuned or
 resampled after scoring. These authored probes do not establish general task
 recognition or measure reader effort.
+
+#### Question clauses are not the whole request
+
+A fresh tripod-return probe compared the same cue rules over the whole text
+with cues limited to exactly one unquoted question-mark clause. Scope, layouts,
+and source links were unchanged across methods. Clause-only cues got **8/12**
+versus **6/12** for whole-text cues and word overlap, and **5/12** for scope
+alone. They answered three questions that whole-text cues had withheld and
+held a quotation-only input. They also withheld an otherwise identical
+approval question when its question mark was removed.
+
+More importantly, the clause rule ignored “Please also tell me whether …”
+following a route question. The combined task needed a hold under the one-slot
+budget, but the rule showed only the route limitation. That failed the frozen
+requirement of no wrong visible slots. Exact originals were still reachable;
+this was a task-selection error. No rule was changed or adopted after scoring.
+The frozen inputs, evaluator, code, and comparison are local at
+`runs/question-clause-choice.syBogX/`. No model ran or inbox changed.
 
 ### Choosing whether to group
 
